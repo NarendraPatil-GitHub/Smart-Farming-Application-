@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,10 +12,17 @@ import {
   FoundationConfigService,
 } from '../../src/backend/foundation/config/foundation-config.service';
 import { DatabaseFoundationService } from '../../src/backend/foundation/database/database-foundation.service';
+import {
+  FoundationMigrationError,
+  MigrationRunnerService,
+} from '../../src/backend/foundation/database/migration-runner.service';
+import { ProductionSafetyGuardService } from '../../src/backend/foundation/security/production-safety-guard.service';
 
-describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundation', () => {
+describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Role Separation, Migration Framework & Safety Guards', () => {
   let app: INestApplication;
   let dbService: DatabaseFoundationService;
+  let migrationRunner: MigrationRunnerService;
+  let safetyGuard: ProductionSafetyGuardService;
 
   beforeAll(async () => {
     app = await createFoundationApp({
@@ -24,6 +32,8 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
       DB_ENGINE_MODE: 'pglite_wasm',
     });
     dbService = app.get(DatabaseFoundationService);
+    migrationRunner = app.get(MigrationRunnerService);
+    safetyGuard = app.get(ProductionSafetyGuardService);
   });
 
   afterAll(async () => {
@@ -69,7 +79,6 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
   });
 
   it('2. [PORT-05 & REQ-P0-DB-002] rejects missing or identical DB URLs in postgres_native mode and rejects invalid DEPLOYMENT_MODE/DB_ENGINE_MODE/WORM retention', () => {
-    // Missing DB_MIGRATOR_URL in postgres_native mode
     expect(() =>
       FoundationConfigService.parseAndValidate({
         DB_ENGINE_MODE: 'postgres_native',
@@ -78,7 +87,6 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
       })
     ).toThrowError(/ERR_MISSING_DB_MIGRATOR_URL/);
 
-    // Missing DB_APP_USER_URL in postgres_native mode
     expect(() =>
       FoundationConfigService.parseAndValidate({
         DB_ENGINE_MODE: 'postgres_native',
@@ -87,7 +95,6 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
       })
     ).toThrowError(/ERR_MISSING_DB_APP_USER_URL/);
 
-    // Identical role between DB_MIGRATOR_URL and DB_APP_USER_URL violates REQ-P0-DB-002
     expect(() =>
       FoundationConfigService.parseAndValidate({
         DB_ENGINE_MODE: 'postgres_native',
@@ -98,7 +105,6 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
       })
     ).toThrowError(/ERR_DB_ROLE_SEPARATION_VIOLATION/);
 
-    // Superuser role on DB_APP_USER_URL violates REQ-P0-DB-002
     expect(() =>
       FoundationConfigService.parseAndValidate({
         DB_ENGINE_MODE: 'postgres_native',
@@ -128,7 +134,7 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
     ).toThrowError(/S3_AUDIT_WORM_RETENTION_DAYS must be at least 2555 days/);
   });
 
-  it('3. [SAFE-01] enforces boot-time fail-closed rejection (ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION) when NODE_ENV=production and ADAPTER_MODE=local_mock', () => {
+  it('3. [SAFE-01] enforces boot-time and runtime fail-closed rejection (ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION) when NODE_ENV=production', () => {
     let capturedError: FoundationConfigError | null = null;
     try {
       FoundationConfigService.parseAndValidate({
@@ -136,9 +142,9 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
         ADAPTER_MODE: 'local_mock',
         DB_ENGINE_MODE: 'postgres_native',
         DB_MIGRATOR_URL:
-          'postgresql://argon_migrator:secret@127.0.0.1:5432/krishisetu_prod',
+          'postgresql://argon_migrator:prod_secret_1@127.0.0.1:5432/krishisetu_prod',
         DB_APP_USER_URL:
-          'postgresql://argon_app_user:secret@127.0.0.1:5432/krishisetu_prod',
+          'postgresql://argon_app_user:prod_secret_2@127.0.0.1:5432/krishisetu_prod',
         LOCAL_DEV_KMS_KEK_ID: 'arn:aws:kms:ap-south-1:123456789012:key/live-kek',
       });
     } catch (err) {
@@ -149,92 +155,214 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
     expect(capturedError?.errorCode).toBe(
       'ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION'
     );
+
+    // Also verify ProductionSafetyGuardService rejects registering a mock adapter in production
+    const prodConfig = new FoundationConfigService({
+      NODE_ENV: 'production',
+      ADAPTER_MODE: 'cloud_live',
+      DB_ENGINE_MODE: 'postgres_native',
+      DB_MIGRATOR_URL:
+        'postgresql://argon_migrator:prod_secret_1@127.0.0.1:5432/krishisetu_prod',
+      DB_APP_USER_URL:
+        'postgresql://argon_app_user:prod_secret_2@127.0.0.1:5432/krishisetu_prod',
+      LOCAL_DEV_KMS_KEK_ID: 'arn:aws:kms:ap-south-1:123456789012:key/live-kek',
+    });
+    const prodGuard = new ProductionSafetyGuardService(prodConfig);
+    prodGuard.onModuleInit();
+
+    expect(() =>
+      prodGuard.registerAdapter({
+        portId: 'INT-01',
+        adapterName: 'LocalDeterministicOtpAdapter',
+        adapterMode: 'local_mock',
+        isMock: true,
+      })
+    ).toThrowError(/ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION/);
   });
 
-  it('4. [SAFE-03] enforces boot-time fail-closed rejection when NODE_ENV=production and local dev KMS KEK or pglite_wasm is active', () => {
-    let kekError: FoundationConfigError | null = null;
-    try {
+  it('4. [SAFE-02 & SAFE-03] verifies crypto self-test and rejects local dev KMS KEK or local_dev_* DB passwords in production', () => {
+    const report = safetyGuard.assertEnvironmentSafety();
+    expect(report.safe01MockIsolation).toBe('ENFORCED');
+    expect(report.safe02CryptoPrimitives).toBe('VERIFIED');
+    expect(report.safe03SecretHygiene).toBe('ENFORCED');
+
+    expect(() =>
       FoundationConfigService.parseAndValidate({
         NODE_ENV: 'production',
         ADAPTER_MODE: 'cloud_live',
         DB_ENGINE_MODE: 'postgres_native',
         DB_MIGRATOR_URL:
-          'postgresql://argon_migrator:secret@127.0.0.1:5432/krishisetu_prod',
+          'postgresql://argon_migrator:prod_secret_1@127.0.0.1:5432/krishisetu_prod',
         DB_APP_USER_URL:
-          'postgresql://argon_app_user:secret@127.0.0.1:5432/krishisetu_prod',
+          'postgresql://argon_app_user:prod_secret_2@127.0.0.1:5432/krishisetu_prod',
         LOCAL_DEV_KMS_KEK_ID: 'krishisetu-local-dev-mock-kek-v1',
-      });
-    } catch (err) {
-      kekError = err as FoundationConfigError;
-    }
+      })
+    ).toThrowError(/ERR_FATAL_DEV_SECRET_IN_PRODUCTION/);
 
-    expect(kekError).toBeInstanceOf(FoundationConfigError);
-    expect(kekError?.errorCode).toBe('ERR_FATAL_DEV_SECRET_IN_PRODUCTION');
+    expect(() =>
+      FoundationConfigService.parseAndValidate({
+        NODE_ENV: 'production',
+        ADAPTER_MODE: 'cloud_live',
+        DB_ENGINE_MODE: 'postgres_native',
+        DB_MIGRATOR_URL:
+          'postgresql://argon_migrator:local_dev_migrator_only@127.0.0.1:5432/krishisetu_prod',
+        DB_APP_USER_URL:
+          'postgresql://argon_app_user:prod_secret_2@127.0.0.1:5432/krishisetu_prod',
+        LOCAL_DEV_KMS_KEK_ID: 'arn:aws:kms:ap-south-1:123456789012:key/live-kek',
+      })
+    ).toThrowError(/ERR_FATAL_DEV_SECRET_IN_PRODUCTION/);
   });
 
-  it('5. [Level A Database Probe & RSK-001] executes genuine PostgreSQL queries via PGLite and truthfully reports postgisAvailable=false on WASM', async () => {
+  it('5. [Level A Migration Framework] applies 0001_foundation_roles_and_rls_latch.sql, verifies idempotency, detects SHA-256 checksum tampering, and skips @requires_postgis migrations on PGLite', async () => {
+    const initialSummary = migrationRunner.getMigrationSummary();
+    expect(initialSummary.ledgerInitialized).toBe(true);
+    expect(initialSummary.appliedVersions).toContain('0001');
+
+    // Re-running against /migrations must be idempotent (ALREADY_APPLIED)
+    const rerunSummary = await migrationRunner.runPendingMigrations();
+    const m0001 = rerunSummary.records.find((r) => r.version === '0001');
+    expect(m0001?.status).toBe('ALREADY_APPLIED');
+
+    // Create an isolated temp migrations folder to test @requires_postgis skipping & checksum tampering
+    const tempDir = mkdtempSync(join(tmpdir(), 'krishisetu-mig-test-'));
+    try {
+      const m0001Original = readFileSync(
+        resolve(
+          process.cwd(),
+          'migrations/0001_foundation_roles_and_rls_latch.sql'
+        ),
+        'utf8'
+      );
+      writeFileSync(
+        join(tempDir, '0001_foundation_roles_and_rls_latch.sql'),
+        m0001Original
+      );
+      writeFileSync(
+        join(tempDir, '9999_native_postgis_probe.sql'),
+        '-- @requires_postgis: true\nSELECT postgis_full_version();'
+      );
+
+      const postgisSkipSummary =
+        await migrationRunner.runPendingMigrations(tempDir);
+      const m9999 = postgisSkipSummary.records.find(
+        (r) => r.version === '9999'
+      );
+      expect(m9999?.status).toBe('SKIPPED_REQUIRES_NATIVE_POSTGIS');
+      expect(postgisSkipSummary.skippedPostgisCount).toBe(1);
+
+      // Tamper with 0001 in tempDir and verify fail-closed ERR_MIGRATION_CHECKSUM_MISMATCH
+      writeFileSync(
+        join(tempDir, '0001_foundation_roles_and_rls_latch.sql'),
+        `${m0001Original}\n-- tampered content`
+      );
+      await expect(
+        migrationRunner.runPendingMigrations(tempDir)
+      ).rejects.toThrowError(FoundationMigrationError);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+      // Restore canonical summary from real /migrations directory
+      await migrationRunner.runPendingMigrations();
+    }
+  });
+
+  it('6. [Level A Role Separation & RSK-001] verifies argon_migrator and argon_app_user (NOBYPASSRLS) exist and queryAsAppUser executes as argon_app_user', async () => {
     const capabilities = await dbService.probeCapabilities();
     expect(capabilities.connected).toBe(true);
     expect(capabilities.engineMode).toBe('pglite_wasm');
     expect(capabilities.postgresVersion).toMatch(/^PostgreSQL (16|17|18|19)/);
     expect(capabilities.postgisAvailable).toBe(false);
     expect(capabilities.supportedVerificationLevels).toEqual(['LEVEL_A']);
+    expect(capabilities.roleSeparation).toEqual({
+      migratorRolePresent: true,
+      appUserRolePresent: true,
+      appUserIsSuperuser: false,
+      appUserCanBypassRls: false,
+      rlsTransactionLatchInstalled: true,
+    });
 
-    const numericRes = await dbService.query<{ total_inr: string }>(
-      'SELECT ($1::NUMERIC(14,2) + $2::NUMERIC(14,2))::TEXT AS total_inr',
-      ['1250.55', '349.45']
-    );
-    expect(numericRes.rows[0]?.total_inr).toBe('1600.00');
+    const appUserProbe = await dbService.queryAsAppUser<{
+      active_role: string;
+    }>('SELECT current_user AS active_role');
+    expect(appUserProbe.rows[0]?.active_role).toBe('argon_app_user');
   });
 
-  it('6. [Level A RLS Readiness Probe] verifies non-superuser NOBYPASSRLS role enforcement and FORCE ROW LEVEL SECURITY in PostgreSQL', async () => {
-    await dbService.exec(`
-      DO $$
-      BEGIN
-        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'argon_app_user_test') THEN
-          CREATE ROLE argon_app_user_test NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-        END IF;
-      END
-      $$;
+  it('7. [Level A Single-Bind Transaction Latch (SEC-RLS-005)] allows idempotent same-tenant rebind and rejects mid-transaction tenant switching with ERR_TENANT_CONTEXT_REBIND_FORBIDDEN', async () => {
+    const tenantA = '00000000-0000-4000-8000-000000000001';
+    const tenantB = '00000000-0000-4000-8000-000000000002';
 
-      CREATE TEMP TABLE wu_p0_29_rls_probe (
+    const boundTenant = await dbService.withTenantTransaction(
+      tenantA,
+      async (tx) => {
+        // Re-binding the exact same tenant UUID within the transaction is allowed
+        await tx.bindTenantContext(tenantA);
+
+        const currentRes = await tx.query<{ tid: string }>(
+          'SELECT public.app_current_tenant_id()::TEXT AS tid'
+        );
+        expect(currentRes.rows[0]?.tid).toBe(tenantA);
+
+        // Attempting to switch to Tenant B mid-transaction must fail with ERR_TENANT_CONTEXT_REBIND_FORBIDDEN
+        await expect(tx.bindTenantContext(tenantB)).rejects.toThrowError(
+          /ERR_TENANT_CONTEXT_REBIND_FORBIDDEN/
+        );
+
+        return currentRes.rows[0]?.tid;
+      }
+    );
+
+    expect(boundTenant).toBe(tenantA);
+  });
+
+  it('8. [Level A Fail-Closed Row-Level Security (ADR-0002)] enforces FORCE ROW LEVEL SECURITY under argon_app_user via withTenantTransaction', async () => {
+    await dbService.execAsMigrator(`
+      CREATE TABLE IF NOT EXISTS public.wu_p0_29_rls_probe (
         tenant_id UUID NOT NULL,
         label TEXT NOT NULL
       );
-      ALTER TABLE wu_p0_29_rls_probe ENABLE ROW LEVEL SECURITY;
-      ALTER TABLE wu_p0_29_rls_probe FORCE ROW LEVEL SECURITY;
-      CREATE POLICY tenant_isolation_probe ON wu_p0_29_rls_probe
-        USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::UUID);
-      GRANT SELECT, INSERT ON wu_p0_29_rls_probe TO argon_app_user_test;
-      INSERT INTO wu_p0_29_rls_probe (tenant_id, label)
+      TRUNCATE TABLE public.wu_p0_29_rls_probe;
+      ALTER TABLE public.wu_p0_29_rls_probe ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE public.wu_p0_29_rls_probe FORCE ROW LEVEL SECURITY;
+      DROP POLICY IF EXISTS tenant_isolation_probe ON public.wu_p0_29_rls_probe;
+      CREATE POLICY tenant_isolation_probe ON public.wu_p0_29_rls_probe
+        USING (tenant_id = public.app_current_tenant_id())
+        WITH CHECK (tenant_id = public.app_current_tenant_id());
+      GRANT SELECT, INSERT ON public.wu_p0_29_rls_probe TO argon_app_user;
+      INSERT INTO public.wu_p0_29_rls_probe (tenant_id, label)
       VALUES
         ('00000000-0000-4000-8000-000000000001', 'Tenant-A'),
         ('00000000-0000-4000-8000-000000000002', 'Tenant-B');
     `);
 
-    // Fail-closed check when app.current_tenant_id is unset under argon_app_user_test
-    await dbService.query('SET ROLE argon_app_user_test');
-    const unsetRes = await dbService.query<{ label: string }>(
-      'SELECT label FROM wu_p0_29_rls_probe'
+    // 1. Fail-closed check: unbound transaction (tenantId = null) returns 0 rows
+    const unboundRows = await dbService.withTenantTransaction(
+      null,
+      async (tx) => {
+        const res = await tx.query<{ label: string }>(
+          'SELECT label FROM public.wu_p0_29_rls_probe'
+        );
+        return res.rows;
+      }
     );
-    expect(unsetRes.rows).toHaveLength(0);
+    expect(unboundRows).toHaveLength(0);
 
-    // Scoped tenant check when app.current_tenant_id is set to Tenant-A
-    await dbService.query(
-      "SELECT set_config('app.current_tenant_id', '00000000-0000-4000-8000-000000000001', false)"
+    // 2. Scoped tenant check: bound to Tenant A returns only Tenant-A
+    const tenantARows = await dbService.withTenantTransaction(
+      '00000000-0000-4000-8000-000000000001',
+      async (tx) => {
+        const res = await tx.query<{ label: string }>(
+          'SELECT label FROM public.wu_p0_29_rls_probe'
+        );
+        return res.rows;
+      }
     );
-    const tenantARes = await dbService.query<{ label: string }>(
-      'SELECT label FROM wu_p0_29_rls_probe'
-    );
-    expect(tenantARes.rows).toEqual([{ label: 'Tenant-A' }]);
+    expect(tenantARows).toEqual([{ label: 'Tenant-A' }]);
 
-    await dbService.query('RESET ROLE');
-    await dbService.query(
-      "SELECT set_config('app.current_tenant_id', '', false)"
+    await dbService.execAsMigrator(
+      'DROP TABLE IF EXISTS public.wu_p0_29_rls_probe;'
     );
   });
 
-  it('7. [GET /api/v1/health/live] returns HTTP 200 UP liveness payload', async () => {
+  it('9. [GET /api/v1/health/live] returns HTTP 200 UP liveness payload', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/v1/health/live')
       .expect(200);
@@ -244,7 +372,7 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
     expect(res.body.workUnit).toBe('WU-P0-29');
   });
 
-  it('8. [GET /api/v1/health/ready] returns HTTP 200 READY with live PostgreSQL capabilities and zeroCostGuardStatus=ENFORCED', async () => {
+  it('10. [GET /api/v1/health/ready] returns HTTP 200 READY with live PostgreSQL capabilities, roleSeparation, migration ledger, and safetyGuard', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/v1/health/ready')
       .expect(200);
@@ -253,12 +381,18 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
     expect(res.body.deploymentMode).toBe('SAAS_SHARED');
     expect(res.body.adapterMode).toBe('local_mock');
     expect(res.body.zeroCostGuardStatus).toBe('ENFORCED');
+    expect(res.body.safetyGuard.safe01MockIsolation).toBe('ENFORCED');
+    expect(res.body.safetyGuard.safe02CryptoPrimitives).toBe('VERIFIED');
     expect(res.body.database.engineMode).toBe('pglite_wasm');
-    expect(res.body.database.postgresVersion).toMatch(/^PostgreSQL (16|17|18|19)/);
-    expect(res.body.database.supportedVerificationLevels).toEqual(['LEVEL_A']);
+    expect(res.body.database.roleSeparation.appUserRolePresent).toBe(true);
+    expect(res.body.database.roleSeparation.appUserCanBypassRls).toBe(false);
+    expect(res.body.database.roleSeparation.rlsTransactionLatchInstalled).toBe(
+      true
+    );
+    expect(res.body.migrations.appliedVersions).toContain('0001');
   });
 
-  it('9. [RFC 9457 Problem Details Filter] returns structured application/problem+json on 422 Level B PostGIS guard and 404 routes', async () => {
+  it('11. [RFC 9457 Problem Details Filter] returns structured application/problem+json on 422 Level B PostGIS guard and 404 routes', async () => {
     const postgisGuardRes = await request(app.getHttpServer())
       .get('/api/v1/health/ready?requirePostgis=true')
       .set('x-trace-id', '11111111-2222-4333-8444-555555555555')
@@ -284,7 +418,7 @@ describe('WU-P0-29 — Zero-Cost Local Stack & NestJS Modular Monolith Foundatio
     expect(notFoundRes.body.errorCode).toBe('ERR_RESOURCE_NOT_FOUND');
   });
 
-  it('10. [Frozen Prototype Integrity Guard] verifies /src/App.tsx remains untouched (146 bytes, expected SHA-256)', () => {
+  it('12. [Frozen Prototype Integrity Guard] verifies /src/App.tsx remains untouched (146 bytes, expected SHA-256)', () => {
     const appTsxPath = resolve(process.cwd(), 'src/App.tsx');
     const contentBuffer = readFileSync(appTsxPath);
     const sha256 = createHash('sha256').update(contentBuffer).digest('hex');

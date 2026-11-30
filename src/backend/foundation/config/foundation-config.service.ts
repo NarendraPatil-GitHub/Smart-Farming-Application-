@@ -262,6 +262,17 @@ export class FoundationConfigService {
         );
       }
 
+      if (
+        rawNodeEnv === 'production' &&
+        (rawMigratorUrl.includes('local_dev_') ||
+          rawAppUserUrl.includes('local_dev_'))
+      ) {
+        throw new FoundationConfigError(
+          'ERR_FATAL_DEV_SECRET_IN_PRODUCTION',
+          'SAFE-03 Violation: Local development database passwords ("local_dev_*") are prohibited when NODE_ENV="production".'
+        );
+      }
+
       dbMigratorUrl = rawMigratorUrl;
       dbAppUserUrl = rawAppUserUrl;
     }

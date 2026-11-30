@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { FoundationConfigError } from '../config/foundation-config.service';
+import { FoundationMigrationError } from '../database/migration-runner.service';
 
 export interface Rfc9457ProblemDetails {
   readonly type: string;
@@ -53,6 +54,11 @@ export class Rfc9457ProblemDetailsFilter implements ExceptionFilter {
       detail = exception.message;
       errorCode = exception.errorCode;
       title = 'Configuration Safety Guard Violation';
+    } else if (exception instanceof FoundationMigrationError) {
+      status = HttpStatus.INTERNAL_SERVER_ERROR;
+      detail = exception.message;
+      errorCode = exception.errorCode;
+      title = 'Database Migration Integrity Violation';
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       title = HTTP_STATUS_TITLES[status] ?? exception.name;

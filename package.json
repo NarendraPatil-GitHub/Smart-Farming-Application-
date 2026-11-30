@@ -4,12 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:foundation": "vitest run tests/foundation/foundation.spec.ts"
+    "test:foundation": "vitest run tests/foundation",
+    "test:foundation:pglite": "vitest run tests/foundation/foundation.spec.ts",
+    "test:foundation:postgis": "vitest run tests/foundation/postgis-level-b.native.spec.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

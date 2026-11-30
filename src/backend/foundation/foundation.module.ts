@@ -1,7 +1,9 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { FoundationConfigService } from './config/foundation-config.service';
 import { DatabaseFoundationService } from './database/database-foundation.service';
+import { MigrationRunnerService } from './database/migration-runner.service';
 import { HealthController } from './health/health.controller';
+import { ProductionSafetyGuardService } from './security/production-safety-guard.service';
 
 @Module({})
 export class FoundationModule {
@@ -20,9 +22,16 @@ export class FoundationModule {
           provide: FoundationConfigService,
           useFactory: () => new FoundationConfigService(envSource),
         },
+        ProductionSafetyGuardService,
         DatabaseFoundationService,
+        MigrationRunnerService,
       ],
-      exports: [FoundationConfigService, DatabaseFoundationService],
+      exports: [
+        FoundationConfigService,
+        ProductionSafetyGuardService,
+        DatabaseFoundationService,
+        MigrationRunnerService,
+      ],
     };
   }
 }
