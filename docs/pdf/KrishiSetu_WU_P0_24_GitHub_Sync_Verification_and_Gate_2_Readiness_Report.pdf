@@ -1,0 +1,1172 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R 24 0 R 26 0 R 28 0 R 30 0 R 32 0 R 34 0 R] /Count 16 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 4532 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 1 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(================================================================================================) Tj T*
+(KRISHISETU \(ARGON\) SMART FARM PLATFORM - OFFICIAL DELIVERABLE REPORT) Tj T*
+(Work Unit: WU-P0-24 - GitHub Sync Verification & Gate 2 Owner Approval Readiness Assessment) Tj T*
+(Verified GitHub main Commit: a444f742b58fbc5557971b080d97fd464fa3b986 \(2026-11-30T16:49:21Z\)) Tj T*
+(Gate Status: MANDATORY GATE 2 HOLD ACTIVE \(Gate 2 Approval Not Granted / Gate 3 Not Authorized\)) Tj T*
+(================================================================================================) Tj T*
+() Tj T*
+(================================================================================================) Tj T*
+(WU-P0-24 -- GITHUB SYNC VERIFICATION & GATE 2 OWNER APPROVAL READINESS ASSESSMENT REPORT) Tj T*
+(================================================================================================) Tj T*
+() Tj T*
+(- Document ID: DOC-GOV-WU-P0-24) Tj T*
+(- Title: GitHub Sync Verification \(a444f742b58fbc5557971b080d97fd464fa3b986\) & Consolidated) Tj T*
+(  Gate 2 Project Owner Approval Readiness Assessment Package \(DEC-001..009, ADR-0001..0008,) Tj T*
+(  CP-P0-001..004\)) Tj T*
+(- Version: 1.0.0) Tj T*
+(- Status: Submitted for Project Owner Gate 2 Adjudication \(Mandatory Gate 2 Hold Active\)) Tj T*
+(- Owner Agent: Agent 1 \(Engineering Orchestrator\) & Agent 10 \(Technical Documentation &) Tj T*
+(  Release Governance\)) Tj T*
+(- Reviewer Agent: Agent 8 \(Independent QA\) & Agent 9 \(Security & Privacy Review\)) Tj T*
+(- Approval Authority: Project Owner) Tj T*
+(- Phase: Phase 0 -- Foundation \(At Mandatory Gate 2 Hold Before Gate 3\)) Tj T*
+(- Work Unit: WU-P0-24) Tj T*
+(- Created Date: 2026-11-30) Tj T*
+(- Last Updated Date: 2026-11-30) Tj T*
+(- Related Repository Commit: a444f742b58fbc5557971b080d97fd464fa3b986) Tj T*
+(  \(https://github.com/NarendraPatil-GitHub/Smart-Farming-Application-, branch main\)) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(1. EXECUTIVE SUMMARY) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(- Work Unit: WU-P0-24 -- GitHub Sync Verification & Gate 2 Owner Approval Readiness) Tj T*
+(  Assessment.) Tj T*
+(- Evidence Classification Legend Used in This Report:) Tj T*
+(- [Independently Verified]: Directly verified via live GitHub REST API, raw GitHub blob) Tj T*
+(  downloads, SHA-256 cryptographic checksums, or direct file inspection in /app/applet.) Tj T*
+(- [Evidence Reported]: Documented in the synchronized v1.0.0 / v1.1.0 / v1.1.1 engineering) Tj T*
+(  specifications on GitHub main.) Tj T*
+(- [Inferred]: Logical architectural or operational deduction from documented constraints.) Tj T*
+(- [Not Verified]: Runtime implementation or live database/cloud execution that has not) Tj T*
+(  occurred due to the Mandatory Gate 2 Hold \(0 runtime tests executed\).) Tj T*
+(- [Pending Owner Action]: Requires explicit written decision or authorization by the Project) Tj T*
+(  Owner.) Tj T*
+(- GitHub Synchronization Verification \(Phase A -- [Independently Verified]\):) Tj T*
+(- Live GitHub REST API inspection and raw blob SHA-256 verification confirm that the Project) Tj T*
+(  Owner synchronized the WU-P0-23 \(v1.1.1\) changes to https://github.com/NarendraPatil-) Tj T*
+(  GitHub/Smart-Farming-Application- \(main branch\).) Tj T*
+(- Verified GitHub main Commit: a444f742b58fbc5557971b080d97fd464fa3b986 \(2026-11-30T16:49:21Z) Tj T*
+(  / 08:49:21-08:00 PST\), parent commit: b2f1875a0abdd781a59caa62e7af5d0024576b09.) Tj T*
+(- 100% Repository Parity Across All 35 Tracked Files: Every one of the 35 tracked files in) Tj T*
+(  commit a444f742b58fbc5557971b080d97fd464fa3b986 \(including all 4 v1.1.1 WU-P0-23 governance) Tj T*
+(  files, all 9 v1.1.0 corrective technical specifications, all 11 v1.0.0 baseline/immutable) Tj T*
+(  documents, and the frozen /src/App.tsx placeholder\) matched byte-for-byte \(MATCH=True\)) Tj T*
+(  between the AI Studio workspace \(/app/applet\) and GitHub main.) Tj T*
+(- Gate 2 Owner Approval Readiness Assessment \(Phases B-E\):) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 4628 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 2 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(- All 9 Project Owner Decisions \(DEC-001..DEC-009\), 8 Architecture Decision Records) Tj T*
+(  \(ADR-0001..ADR-0008\), and 4 Explicit Change Proposals \(CP-P0-001..CP-P0-004\) are fully) Tj T*
+(  documented, cross-referenced, and ready for formal Project Owner adjudication.) Tj T*
+(- All 21 items currently remain in Pending Owner Approval / Proposed status. Zero) Tj T*
+(  recommendations in this report constitute an approval.) Tj T*
+(- Mandatory Gate 2 Hold remains strictly active, and Gate 3 implementation remains) Tj T*
+(  unauthorized.) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(2. WORK UNIT SCOPE & 15. SCOPE COMPLIANCE) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(  Governance Constraint / Scope Boundary | Compliance Status | Verification Evidence) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  Strictly limited to repo inspection, GitHub sync verification, and Gate 2 Owner Approval) Tj T*
+(      Readiness Assessment | COMPLIANT \([Independently Verified]\) | Zero code, schema, or pre-) Tj T*
+(      existing documentation files modified in WU-P0-24.) Tj T*
+(  Do NOT begin Gate 3, implement backend services, create migrations, or build farmer UI |) Tj T*
+(      COMPLIANT \([Independently Verified]\) | No /src/server/ or /sql/ files exist;) Tj T*
+(      /src/App.tsx remains 146 B \(d3368453...\).) Tj T*
+(  Do NOT accept/approve ADRs, DECs, or Change Proposals on behalf of the Project Owner |) Tj T*
+(      COMPLIANT \([Independently Verified]\) | All 8 ADRs, 9 DECs, and 4 CPs remain in Proposed) Tj T*
+(      / Pending Owner Approval.) Tj T*
+(  Do NOT lift Gate 2 Hold or claim runtime tests / PostGIS / RLS have been executed |) Tj T*
+(      COMPLIANT \([Independently Verified]\) | 0 tests implemented, 0 executed, 0 passed \([Not) Tj T*
+(      Verified] at runtime\).) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(3. GITHUB SYNCHRONIZATION VERIFICATION \(PHASE A.1 & A.2 -- `[INDEPENDENTLY VERIFIED]`\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(3.1 Live GitHub `main` Branch Commit Audit) Tj T*
+(................................................) Tj T*
+() Tj T*
+(  Attribute | Verified Value from GitHub REST API \(api.github.com/repos/NarendraPatil-) Tj T*
+(      GitHub/Smart-Farming-Application-\) | Verification Status) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  Repository URL | https://github.com/NarendraPatil-GitHub/Smart-Farming-Application- |) Tj T*
+(      [Independently Verified]) Tj T*
+(  Branch | main \(default and only branch\) | [Independently Verified]) Tj T*
+(  Verified HEAD Commit SHA | a444f742b58fbc5557971b080d97fd464fa3b986 | [Independently) Tj T*
+(      Verified]) Tj T*
+(  Commit Author & Committer Date | 2026-11-30T16:49:21Z \(2026-11-30T08:49:21-08:00 PST\) |) Tj T*
+(      [Independently Verified]) Tj T*
+(  Commit Message | docs: reconcile project documentation and sync status\\n\\nUpdate versioning) Tj T*
+(      and metadata across tracking, requirement, and index files to reflect the completion of) Tj T*
+(      WU-P0-23 and synchronization with the GitHub main branch. | [Independently Verified]) Tj T*
+(  Parent Commit SHA | b2f1875a0abdd781a59caa62e7af5d0024576b09 \(2026-11-30T16:36:42Z, "docs:) Tj T*
+(      perform phase 0 gate 2 corrective review"\) | [Independently Verified]) Tj T*
+(  Prior Commit History | 0d332d567e219e05ec213b0139de0d3970372ead \(14:59:08Z\) <-) Tj T*
+(      34126eb1934fe40bcd718c8d8945111c78e731c4 \(14:58:46Z\) | [Independently Verified]) Tj T*
+(  Modified File Count in a444f742 | Exactly 4 files \(the 4 WU-P0-23 v1.1.1 reconciliation) Tj T*
+(      documents; zero unexpected files modified\) | [Independently Verified]) Tj T*
+(  Frozen Source Files Unchanged? | Yes \(/src/App.tsx untouched at 146 bytes, SHA-256) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 4539 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 3 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(      d3368453f5c1ad2b23a61c54d00be974916a0ad0d2f7db55e34eaddaa9f46577\) | [Independently) Tj T*
+(      Verified]) Tj T*
+() Tj T*
+(3.2 Byte-Level & SHA-256 Verification of the Four `WU-P0-23` \(`v1.1.1`\) Documents) Tj T*
+(................................................) Tj T*
+() Tj T*
+(  # | Document ID | File Path | Diff in Commit a444f742 | Local Workspace Size & SHA-256 |) Tj T*
+(      GitHub main \(a444f742\) Size & SHA-256 | Exact Match?) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  1 | DOC-IDX-000 | /docs/README.md | +42 / -40 | 9,417 B \\ |) Tj T*
+(      feeb69076850f8fd85c6f3f02718d86ec6484f9c6df4a2579315be354a4a0a68 | 9,417 B \\ |) Tj T*
+(      feeb69076850f8fd85c6f3f02718d86ec6484f9c6df4a2579315be354a4a0a68 | EXACT MATCH \(v1.1.1\)) Tj T*
+(      [Independently Verified]) Tj T*
+(  2 | DOC-TRK-001 | /docs/16-phase-tracking/PHASE_0_WORK_UNIT_AND_GATE_TRACKER.md | +37 / -36) Tj T*
+(      | 13,068 B \\ | a26a132646ea1457542eb7ab9f325311595aedea8410d19546cc670ea346eec4 | 13,068) Tj T*
+(      B \\ | a26a132646ea1457542eb7ab9f325311595aedea8410d19546cc670ea346eec4 | EXACT MATCH) Tj T*
+(      \(v1.1.1\) [Independently Verified]) Tj T*
+(  3 | DOC-PRJ-003 | /docs/00-project/RISK_AND_DECISION_LOG.md | +6 / -6 | 15,049 B \\ |) Tj T*
+(      39859b8110c48e24722f40c7148b122d91f23ecc800fb7f5d626015d7a2877b3 | 15,049 B \\ |) Tj T*
+(      39859b8110c48e24722f40c7148b122d91f23ecc800fb7f5d626015d7a2877b3 | EXACT MATCH \(v1.1.1\)) Tj T*
+(      [Independently Verified]) Tj T*
+(  4 | DOC-REQ-002 | /docs/01-requirements/REQUIREMENTS_TRACEABILITY_AND_DEFERRED_REGISTER.md |) Tj T*
+(      +8 / -7 | 14,175 B \\ | ff9dd26367271d95aa8cd01ad93c0bc58649d75fb833b95d20e0b5a3e42d5345) Tj T*
+(      | 14,175 B \\ | ff9dd26367271d95aa8cd01ad93c0bc58649d75fb833b95d20e0b5a3e42d5345 | EXACT) Tj T*
+(      MATCH \(v1.1.1\) [Independently Verified]) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(4. REPOSITORY INTEGRITY VERIFICATION & 5. DOCUMENTATION INTEGRITY VERIFICATION \(`[INDEPENDENTLY) Tj T*
+(VERIFIED]`\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(Every one of the 35 tracked files in the GitHub main tree) Tj T*
+(  \(a444f742b58fbc5557971b080d97fd464fa3b986\) was downloaded from GitHub and compared via) Tj T*
+(  SHA-256 against /app/applet:) Tj T*
+() Tj T*
+(  Category | File Path | Version | Size \(Bytes\) | Verified SHA-256 \(Identical in Local) Tj T*
+(      Workspace & GitHub a444f742\) | Status) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  Governance \(v1.1.1\) | /docs/README.md | 1.1.1 | 9,417 |) Tj T*
+(      feeb69076850f8fd85c6f3f02718d86ec6484f9c6df4a2579315be354a4a0a68 | In Sync \(a444f742\)) Tj T*
+(  Governance \(v1.1.1\) | /docs/16-phase-tracking/PHASE_0_WORK_UNIT_AND_GATE_TRACKER.md | 1.1.1) Tj T*
+(      | 13,068 | a26a132646ea1457542eb7ab9f325311595aedea8410d19546cc670ea346eec4 | In Sync) Tj T*
+(      \(a444f742\)) Tj T*
+(  Governance \(v1.1.1\) | /docs/00-project/RISK_AND_DECISION_LOG.md | 1.1.1 | 15,049 |) Tj T*
+(      39859b8110c48e24722f40c7148b122d91f23ecc800fb7f5d626015d7a2877b3 | In Sync \(a444f742\)) Tj T*
+(  Traceability \(v1.1.1\) |) Tj T*
+(      /docs/01-requirements/REQUIREMENTS_TRACEABILITY_AND_DEFERRED_REGISTER.md | 1.1.1 |) Tj T*
+(      14,175 | ff9dd26367271d95aa8cd01ad93c0bc58649d75fb833b95d20e0b5a3e42d5345 | In Sync) Tj T*
+(      \(a444f742\)) Tj T*
+(  Core Spec \(v1.1.0\) | /docs/01-requirements/PHASE_0_REQUIREMENTS_AND_BUSINESS_RULES.md |) Tj T*
+(      1.1.0 | 20,915 | 3704651171c0392432b057dbe0d4fd14bca55ae471786a4c8b24bc165f39da0a | In) Tj T*
+(      Sync \(b2f1875a & a444f742\)) Tj T*
+(  Core Spec \(v1.1.0\) | /docs/02-architecture/CLOUD_PROVIDER_COMPARISON_AND_COST_MODEL.md |) Tj T*
+(      1.1.0 | 29,983 | ac678de5828e8c3710e6a74e9ee00e252b99b71dc9e798d95ff5bd03bd7d0487 | In) Tj T*
+(      Sync \(b2f1875a & a444f742\)) Tj T*
+(  Core Spec \(v1.1.0\) | /docs/03-adr/ADR_0001_TO_0008_PHASE0_DECISIONS.md | 1.1.0 | 12,380 |) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 4765 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 4 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(      a82b6ff877757dfefc465f099d0017b6fcc3bb62d4f2bfe65a79025142a2fc94 | In Sync \(b2f1875a &) Tj T*
+(      a444f742\)) Tj T*
+(  Core Spec \(v1.1.0\) | /docs/04-domain/DOMAIN_MODEL_AND_DATA_DICTIONARY.md | 1.1.0 | 25,700 |) Tj T*
+(      47dd45ec6201ef59ddc6b51d33f42a1d23723e1bc215134baaf3b3aafac63307 | In Sync \(b2f1875a &) Tj T*
+(      a444f742\)) Tj T*
+(  Core Spec \(v1.1.0\) | /docs/05-database/DATABASE_POSTGIS_RLS_ARCHITECTURE_AND_FEASIBILITY.md) Tj T*
+(      | 1.1.0 | 19,301 | 25ffd64c05e65107f72f7669397606acdd1e992088de6d4d0943254ce8106229 | In) Tj T*
+(      Sync \(b2f1875a & a444f742\)) Tj T*
+(  Core Spec \(v1.1.0\) | /docs/06-security/SECURITY_THREAT_MODEL_AUDIT_AND_PRIVACY.md | 1.1.0 |) Tj T*
+(      35,425 | 36dcc6d52fa0a6fb3beaac4bc4c5b3bf358bdb58cb298b6587c7381fb0aada10 | In Sync) Tj T*
+(      \(b2f1875a & a444f742\)) Tj T*
+(  Core Spec \(v1.1.0\) | /docs/07-integrations/INTEGRATION_CONTRACTS_14_INTERFACES.md | 1.1.0 |) Tj T*
+(      24,324 | 234bbea3228b52ab56d9cbc15330d745113f11398c7b30eb00efb34e426e35d6 | In Sync) Tj T*
+(      \(b2f1875a & a444f742\)) Tj T*
+(  Core Spec \(v1.1.0\) | /docs/08-api/API_STANDARDS_AND_OPENAPI_V0_1.md | 1.1.0 | 9,840 |) Tj T*
+(      3fd514829da2ee5d4b7e9e588b8e09d759b62f9e8c300efa22010d750f4c8c93 | In Sync \(b2f1875a &) Tj T*
+(      a444f742\)) Tj T*
+(  Core Spec \(v1.1.0\) | /docs/12-testing/QA_STRATEGY_AND_PRE_IMPLEMENTATION_TEST_CATALOG.md |) Tj T*
+(      1.1.0 | 40,061 | 055260574560bbf8c79b74aa9d26fa392046b8da7dbcb41ef394f3106456c7fa | In) Tj T*
+(      Sync \(b2f1875a & a444f742\)) Tj T*
+(  Baseline \(v1.0.0\) | /docs/00-project/GATE_0_REPOSITORY_AUDIT_AND_ARCHIVE_PLAN.md | 1.0.0 |) Tj T*
+(      7,886 | 7726635549cef8bf6046de004abeab4c3d015a24d21f33255ca1a6509927efc8 | In Sync) Tj T*
+(      \(0d332d56..a444f742\)) Tj T*
+(  Baseline \(v1.0.0\) | /docs/00-project/PROJECT_CHARTER_AND_GOVERNANCE.md | 1.0.0 | 9,979 |) Tj T*
+(      bd6409b48beb6c1bb789bd0931653f9484d78b446638cf308fcb18726f09d9ae | In Sync) Tj T*
+(      \(0d332d56..a444f742\)) Tj T*
+(  Baseline \(v1.0.0\) | /docs/02-architecture/OFFLINE_SYNC_VOICE_AND_CLIENT_FOUNDATION.md |) Tj T*
+(      1.0.0 | 11,689 | 6ebcdc34dd9dc6f745f1c95af919510840f25a6706fe023faa5ee00e1a3ec91c | In) Tj T*
+(      Sync \(0d332d56..a444f742\)) Tj T*
+(  Baseline \(v1.0.0\) | /docs/02-architecture/SYSTEM_ARCHITECTURE_AND_TOPOGRAPHY.md | 1.0.0 |) Tj T*
+(      10,241 | c8baec41f5c0cbb9f3d1ff99de0b1f3dbad2de4d6f06fbecc49b8073c923c39b | In Sync) Tj T*
+(      \(0d332d56..a444f742\)) Tj T*
+(  Baseline \(v1.0.0\) | /docs/11-infrastructure/INFRASTRUCTURE_CICD_AND_OPERATIONS_FOUNDATION.md) Tj T*
+(      | 1.0.0 | 5,613 | 519ed7c9cd582fd4f6d5c64ebda755ed3251eef55c96ed244c09d51a7cc1b3ea | In) Tj T*
+(      Sync \(0d332d56..a444f742\)) Tj T*
+(  Baseline \(v1.0.0\) | /docs/archive/TURN_1_PROTOTYPE_DISPOSITION.md | 1.0.0 | 4,584 |) Tj T*
+(      b59684932e9f7515255076b4dba8e4bcb418807a988ce8e0820726cafa991fba | In Sync) Tj T*
+(      \(0d332d56..a444f742\)) Tj T*
+(  Baseline \(v1.0.0\) | /docs/templates/DOCUMENT_TEMPLATES_A_TO_H.md | 1.0.0 | 11,058 |) Tj T*
+(      1f0a19673ac728f454eccdcc5f94357bfe45a8d9209e6b9744d1024d66b3da19 | In Sync) Tj T*
+(      \(0d332d56..a444f742\)) Tj T*
+(  Immutable Baseline | /docs/MASTER_SPECIFICATION.md | 1.0.0 | 15,102 |) Tj T*
+(      7fdb4a6ddefe782dfcfa0e7b8e3ef24a54c770f852b76e4c11a965183e43ce64 | Immutable In Sync) Tj T*
+(  Immutable Baseline | /docs/DOCUMENTATION_GOVERNANCE.md | 1.0.0 | 4,142 |) Tj T*
+(      9de6bc8c321f8e4444a017469a1e4bcfea271550ba0cb0b16c34768adb73fd71 | Immutable In Sync) Tj T*
+(  Analysis Report \(MD\) | /docs/MASTER_SPECIFICATION_ANALYSIS_AND_ASSESSMENT.md \(and) Tj T*
+(      /public/...\) | 1.0.0 | 63,393 |) Tj T*
+(      db7ee8a8f519fe657389ea9f02108c080c0eac2dbae8e7f8c7864d827f61e764 | Immutable In Sync) Tj T*
+(  Analysis Report \(PDF\) |) Tj T*
+(      /docs/pdf/KrishiSetu_Master_Specification_Analysis_and_Assessment.pdf \(and /public/...\)) Tj T*
+(      | 1.0.0 | 77,763 | 7a67155b6bdadb05c5273b83b8b06c65b8723922c7a1dedb022f694806aa9c6d |) Tj T*
+(      Immutable In Sync) Tj T*
+(  Frozen App Source | /src/App.tsx | Frozen | 146 |) Tj T*
+(      d3368453f5c1ad2b23a61c54d00be974916a0ad0d2f7db55e34eaddaa9f46577 | Frozen Placeholder In) Tj T*
+(      Sync) Tj T*
+(  Frozen App Config | /src/main.tsx, /src/index.css, /index.html, /package.json,) Tj T*
+(      /tsconfig.json, /vite.config.ts, /metadata.json, /.env.example, /.gitignore | Frozen |) Tj T*
+(      -- | 100% SHA-256 Match \(30d02ee5..., dbe2c6ee..., 7c5b7447..., 1dde28ec...,) Tj T*
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 5619 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 5 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(      cbc91414..., 5c317b39..., e5da0888..., b6d12c72..., db691f14...\) | Frozen Config In Sync) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(6. PROJECT OWNER DECISIONS ASSESSMENT \(`DEC-001` THROUGH `DEC-009` -- PHASE B.1\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(> Explicit Governance Notice: Every recommended disposition below is an engineering) Tj T*
+(  recommendation only and is NOT an approval. All 9 decisions remain strictly in Pending Owner) Tj T*
+(  Approval status until the Project Owner issues explicit written sign-off.) Tj T*
+() Tj T*
+(  Decision ID & Exact Decision Statement | Context, Options Available & Argon Recommended) Tj T*
+(      Option | Technical, Security, Operational & Financial Implications | Dependencies,) Tj T*
+(      Related ADRs/CPs/Reqs & Risks \(Approving vs. Rejecting/Deferring\) | Mandatory for Gate) Tj T*
+(      2? & Recommended Disposition) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  DEC-001: Primary Cloud Provider & Portability Objective; Select the primary India cloud) Tj T*
+(      provider for Phase 0/1 deployment and confirm cross-cloud portability as an engineering) Tj T*
+(      design objective validated via migration tests. | Context: DPDP Act 2023 India) Tj T*
+(      residency, managed PG16+PostGIS, WORM Object Lock, and Standalone tenant automation) Tj T*
+(      \(DOC-ARC-003 v1.1.0\).; Options:; * Option A \(AWS India\): ap-south-1 Mumbai + ap-south-2) Tj T*
+(      Hyderabad DR \(4.72/5 Balanced; wins IoT/CCTV 4.79/5\).; * Option B \(GCP India\): asia-) Tj T*
+(      south1 Mumbai + asia-south2 Delhi DR \(4.74/5 Balanced; wins Serverless/Marathi Voice) Tj T*
+(      4.82/5\).; * Option C \(Azure India\): Central India Pune + South India Chennai \(4.28/5\).;) Tj T*
+(      Recommended: Option A \(AWS India\) *or* Option B \(GCP India\) \(co-equal Tier-1 leaders;) Tj T*
+(      Owner selects strategic preference\) + Portability via 14 Hexagonal Adapters & OCI/PG16) Tj T*
+(      standards. | * Financial: Base SaaS cost is virtually identical \(80.83/mo Dev, 257.91/mo) Tj T*
+(      Stage, 940.58/mo Prod-1K, 2,756.39/mo Prod-10K, 648.62/mo Standalone inc. 18% GST\).; *) Tj T*
+(      Technical/Ops: Phase 0 code uses provider-neutral TypeScript interfaces \(INT-01..INT-14\)) Tj T*
+(      and standard PG16+PostGIS DDL, so Gate 3 local/CI code is identical under Option A or) Tj T*
+(      Option B. | * Dependencies: Governs ADR-0001 and target Terraform provider in Gate 3/5) Tj T*
+(      \(DOC-INF-001\).; * Related: ADR-0001, REQ-P0-TEN-001, REQ-P0-INT-001, NFR-P0-PERF-001,) Tj T*
+(      NFR-P0-AVAIL-001, NFR-P0-RPO-001.; * Risk of Approving: Selects primary cloud vendor for) Tj T*
+(      IaC templates.; * Risk of Rejecting/Deferring: Blocks cloud-specific Terraform modules,) Tj T*
+(      though provider-neutral Gate 3 domain/DB code remains cloud-agnostic. | Mandatory for) Tj T*
+(      Gate 2: YES; Recommended Disposition: Approve \(Owner selects Option A: AWS India or) Tj T*
+(      Option B: GCP India\); *\(Recommendation is NOT an approval\)*) Tj T*
+(  DEC-002: Dual-Tier Multi-Tenancy & RLS Trust Boundary; Confirm single-codebase SAAS_SHARED +) Tj T*
+(      STANDALONE_DEDICATED architecture, composite \(tenant_id, id\) FKs, RESTRICTIVE PostgreSQL) Tj T*
+(      FORCE ROW LEVEL SECURITY, single-bind latch app_bind_tenant_context\(\), and explicit) Tj T*
+(      disclosure of shared-role residual risk in SAAS_SHARED. | Context: Smallholder SaaS) Tj T*
+(      tenants share a PostgreSQL cluster while Standalone Enterprise tenants receive dedicated) Tj T*
+(      DB + storage \(DOC-DB-001 v1.1.0\).; Options:; * Option A \(Recommended\): Single codebase,) Tj T*
+(      composite \(tenant_id, id\) FKs across all 23 tenant tables, RESTRICTIVE FORCE ROW LEVEL) Tj T*
+(      SECURITY, single-bind transaction latch app_bind_tenant_context\(\), NOBYPASSRLS runtime) Tj T*
+(      role, and explicit disclosure that SAAS_SHARED RLS mitigates query bugs but not) Tj T*
+(      arbitrary SQL execution on a compromised runtime DB role.; * Option B: Separate) Tj T*
+(      codebases for SaaS vs. Standalone \(violates Master Spec Sec 1\).; * Option C: Per-tenant) Tj T*
+(      PostgreSQL schemas/roles inside shared DB \(breaks connection pooling at 10,000 tenants\).) Tj T*
+(      | * Security: Blocks cross-tenant foreign-key splicing \(SEC-RLS-009\), mid-transaction) Tj T*
+(      tenant switching \(SEC-RLS-005\), and pool leakage \(SEC-RLS-007\).; * Operational: Single) Tj T*
+(      build artifact deployed to both tiers via DEPLOYMENT_MODE. | * Dependencies: Required by) Tj T*
+(      ADR-0002, ADR-0003, and all Gate 3 SQL migrations.; * Related: ADR-0002,) Tj T*
+(      REQ-P0-TEN-001..003, REQ-P0-DB-001..004, RSK-002.; * Risk of Approving: Accepts) Tj T*
+(      documented residual shared-role risk in SAAS_SHARED \(mitigated by 100% parameterized) Tj T*
+(      queries + single-bind latch\).; * Risk of Rejecting/Deferring: Blocks all database schema) Tj T*
+(      and tenancy implementation. | Mandatory for Gate 2: YES; Recommended Disposition:) Tj T*
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 5897 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 6 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(      Approve \(Option A\); *\(Recommendation is NOT an approval\)*) Tj T*
+(  DEC-003: Four-Level PostgreSQL & PostGIS Verification Strategy; Confirm strict separation of) Tj T*
+(      Level A \(PG16 SQL/RLS\), Level B \(Native PG+PostGIS integration\), Level C \(TypeScript) Tj T*
+(      WGS84 geodesic engine\), and Level D \(Production PostGIS DDL migrations\), and select the) Tj T*
+(      execution mechanism for Levels B & D. | Context: @electric-sql/pglite@0.6.1 supports) Tj T*
+(      genuine PG16 SQL/RLS \(Level A\) but lacks the C/C++ postgis extension \(Levels B & D\), and) Tj T*
+(      /var/lib/apt/lists/ in the gVisor container is empty unless refreshed \(RSK-001, DOC-) Tj T*
+(      DB-001 Sec 2\).; Options:; * Option A \(Recommended\): Approve the 4-Level Verification) Tj T*
+(      Architecture \(never claiming Level A+C equals Level B+D\); execute Level A + Level C) Tj T*
+(      inside the workspace and execute Level B + Level D via B1 \(native) Tj T*
+(      postgresql-16-postgis-3 in container if apt-get update succeeds\), B2 \(GitHub Actions CI) Tj T*
+(      postgis/postgis:16-3.4 container on push\), or B3 \(Owner-provided managed PG16+PostGIS) Tj T*
+(      test URI\), withholding any claim of Level B/D pass until actually executed.; * Option B:) Tj T*
+(      Claim PGLite + TS math satisfies PostGIS verification \(prohibited by Gate 2 governance\).) Tj T*
+(      | * Technical: Guarantees 100% honesty in verification reporting and prevents mock-) Tj T*
+(      PostGIS shortcuts.; * Operational: If container network policy blocks apt-get update,) Tj T*
+(      Level B/D runs in GitHub Actions CI \(postgis/postgis:16-3.4\) or against an external test) Tj T*
+(      DB before Gate 4 sign-off. | * Dependencies: Governs ADR-0003, RSK-001, and Gate 4) Tj T*
+(      verification criteria.; * Related: ADR-0003, CP-P0-001, REQ-P0-DB-001..004,) Tj T*
+(      REQ-P0-DOM-001..003, RSK-001.; * Risk of Approving: If container apt-get is restricted,) Tj T*
+(      Level B/D execution requires GitHub Actions CI or an external PG+PostGIS endpoint during) Tj T*
+(      Gate 4.; * Risk of Rejecting/Deferring: Blocks Gate 3 database and spatial module) Tj T*
+(      design. | Mandatory for Gate 2: YES; Recommended Disposition: Approve \(Option A\);) Tj T*
+(      *\(Recommendation is NOT an approval\)*) Tj T*
+(  DEC-004: Identifiers \(UUIDv7\), Public Display IDs \(UNK Fallback\) & Aliases; Confirm RFC 9562) Tj T*
+(      UUIDv7 internal PKs, immutable <TENANT>-<FARM | UNK>-<PLOT | UNK>-<NNNNNN> public) Tj T*
+(      display IDs, and mutable UTF-8 display_alias. | Context: Master Spec Sec 4 requires) Tj T*
+(      time-ordered UUIDv7 PKs, human-readable immutable display IDs even when farm/plot) Tj T*
+(      context is unbound, and multilingual aliases \(DOC-DOM-001 Sec 1\).; Options:; * Option A) Tj T*
+(      \(Recommended\): RFC 9562 UUIDv7 \(12-bit monotonic counter\), immutable public_display_id) Tj T*
+(      using UNK for unbound hierarchy tokens \(ERR_IMMUTABLE_DISPLAY_ID on update\), and mutable) Tj T*
+(      UTF-8 display_alias.; * Option B: UUIDv4 random keys + nullable display IDs \(causes) Tj T*
+(      B-tree fragmentation and breaks human traceability\). | * Technical: Sequential B-tree) Tj T*
+(      locality on all PK indexes and deterministic human reference IDs for offline/voice) Tj T*
+(      users.; * Security: Prevents sequential integer ID enumeration across tenants. | *) Tj T*
+(      Dependencies: Required by ADR-0004 and all 23 table schemas.; * Related: ADR-0004,) Tj T*
+(      REQ-P0-ID-001..003, BR-P0-02, QA-ID-001..005.; * Risk of Approving: None \(aligns 100%) Tj T*
+(      with Master Spec Sec 4\).; * Risk of Rejecting/Deferring: Blocks all entity primary key) Tj T*
+(      and table definitions. | Mandatory for Gate 2: YES; Recommended Disposition: Approve) Tj T*
+(      \(Option A\); *\(Recommendation is NOT an approval\)*) Tj T*
+(  DEC-005: Canonical 15-Capability Authorization Matrix & Cooldowns; Confirm OTP-only auth in) Tj T*
+(      Phase 0 \(PIN/Biometric disabled\), 30m OTP lockout, 15m phone-change cooldown, token-) Tj T*
+(      family reuse revocation, and the Canonical 15-Capability Matrix \(CP-P0-004\). | Context:) Tj T*
+(      Master Spec Sec 5 & 6 require strict role boundaries between LAND_OWNER, FARM_MANAGER,) Tj T*
+(      WORKER, and PLATFORM_ADMIN \(DOC-SEC-001 Sec 4-5\).; Options:; * Option A \(Recommended\):) Tj T*
+(      Approve ADR-0005 + CP-P0-004 \(15-capability matrix where LAND_OWNER has exclusive) Tj T*
+(      authority over ownership shares, delegations, KYC/banking, and >20% spatial overrides;) Tj T*
+(      FARM_MANAGER/WORKER require active temporal FarmManagementAssignment; PLATFORM_ADMIN is) Tj T*
+(      barred from farmer domain mutations\).; * Option B: Allow PLATFORM_ADMIN to override farm) Tj T*
+(      geometries or domain records \(creates insider-tampering and legal liability\). | *) Tj T*
+(      Security: Eliminates privilege escalation by support admins \(SEC-AUTHZ-001..003\) and) Tj T*
+(      enforces temporal revocation on offline sync \(SEC-AUTHZ-004\). | * Dependencies: Linked) Tj T*
+(      to ADR-0005, CP-P0-004, and DEC-009 \(CP-P0-003\).; * Related: ADR-0005, CP-P0-004,) Tj T*
+(      REQ-P0-SEC-001..005, BR-P0-03..06, BR-P0-12.; * Risk of Approving: Platform admins) Tj T*
+(      cannot directly edit farm polygons on a farmer's behalf without owner sign-off.; * Risk) Tj T*
+(      of Rejecting/Deferring: Leaves RBAC matrix ambiguous across API, DB, and domain docs. |) Tj T*
+(      Mandatory for Gate 2: YES; Recommended Disposition: Approve \(Option A\); *\(Recommendation) Tj T*
+(      is NOT an approval\)*) Tj T*
+ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 17 0 R >>
+endobj
+17 0 obj
+<< /Length 5881 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 7 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  DEC-006: Serialized Hash-Chained Audit & External WORM Witness Anchoring; Confirm append-) Tj T*
+(      only audit_events with audit_tenant_heads FOR UPDATE serialization, RFC 8785 JCS) Tj T*
+(      canonicalization, 1-hour audit_checkpoints, and immediate export of checkpoint_hash to) Tj T*
+(      an independent external witness anchor \(AuditWitnessAnchorPort\). | Context: In-DB hash) Tj T*
+(      chains alone can be rewritten if an attacker compromises superuser/DBA credentials) Tj T*
+(      \(RSK-004, DOC-SEC-001 Sec 2\).; Options:; * Option A \(Recommended\): Per-tenant) Tj T*
+(      audit_tenant_heads FOR UPDATE serialization + RFC 8785 JCS UTF-8 NFC hashing + 1-hour) Tj T*
+(      audit_checkpoints + immediate external witness anchoring \(AuditWitnessAnchorPort / WORM) Tj T*
+(      Object Lock bucket\).; * Option B: In-database hash chain only without external witness) Tj T*
+(      anchoring \(vulnerable to DBA/superuser history rewrite\). | * Security: Detects) Tj T*
+(      privileged DB tampering via ERR_EXTERNAL_ANCHOR_MISMATCH \(SEC-AUD-004\) and prevents) Tj T*
+(      concurrent race forks \(SEC-AUD-003\).; * Financial/Ops: Negligible storage cost \(<) Tj T*
+(      0.05/mo for 1-hour 64-byte SHA-256 checkpoint receipts in WORM storage\). | *) Tj T*
+(      Dependencies: Governs ADR-0006 and AuditWitnessAnchorPort in Gate 3.; * Related:) Tj T*
+(      ADR-0006, REQ-P0-AUD-001..003, BR-P0-13, RSK-004.; * Risk of Approving: Slightly) Tj T*
+(      serializes concurrent writes *within the same tenant* \(sub-millisecond lock on) Tj T*
+(      audit_tenant_heads\).; * Risk of Rejecting/Deferring: Leaves audit log vulnerable to) Tj T*
+(      concurrency forks or privileged rewrites. | Mandatory for Gate 2: YES; Recommended) Tj T*
+(      Disposition: Approve \(Option A\); *\(Recommendation is NOT an approval\)*) Tj T*
+(  DEC-007: Voice Draft Quarantine \(VOICE-001..022\) & Confidence Gate; Confirm ephemeral) Tj T*
+(      VoiceDraft \(DRAFT_PENDING_CONFIRMATION\), <0.60 low-confidence block, prompt-injection) Tj T*
+(      sanitization, ban on administrative voice targets, and mandatory human confirmation. |) Tj T*
+(      Context: Rural noisy audio or malicious speech transcripts must never silently corrupt) Tj T*
+(      authoritative farm/harvest records \(DOC-ARC-004, ADR-0007\).; Options:; * Option A) Tj T*
+(      \(Recommended\): Enforce all 22 voice safety rules \(VOICE-001..VOICE-022\), staging every) Tj T*
+(      voice input in voice_drafts and blocking confirmation until any <0.60 field is) Tj T*
+(      explicitly resolved.; * Option B: Auto-commit high-confidence \(>=0.85\) voice transcripts) Tj T*
+(      without user confirmation \(violates Master Spec Sec 9\). | * Security & Data Integrity:) Tj T*
+(      Blocks prompt/SQL injection via speech \(SEC-VOI-001\) and prevents accidental) Tj T*
+(      financial/ownership mutations via voice. | * Dependencies: Governs ADR-0007 and) Tj T*
+(      INT-12/13/14 contracts.; * Related: ADR-0007, REQ-P0-VOI-001..002, BR-P0-14, RSK-008.; *) Tj T*
+(      Risk of Approving: Requires 1 tap confirmation from farmer in UI.; * Risk of) Tj T*
+(      Rejecting/Deferring: High risk of silent data corruption from ASR misrecognition. |) Tj T*
+(      Mandatory for Gate 2: YES; Recommended Disposition: Approve \(Option A\); *\(Recommendation) Tj T*
+(      is NOT an approval\)*) Tj T*
+(  DEC-008: WGS84 Spheroidal Geodesic Spatial Rules, Offline Sync & DPDP Nullifying Erasure;) Tj T*
+(      Approve CP-P0-001 \(WGS84 spheroidal geodesic area + 2D interior intersection sibling-) Tj T*
+(      plot rules\), CP-P0-002 \(phone_e164 = NULL under REDACTED_ERASED + DEK crypto-shredding +) Tj T*
+(      backup erasure tombstones\), and offline sync temporal revocation checks \(revoked_at >) Tj T*
+(      occurred_at\). | Context: Consolidates the spatial \(CP-P0-001\), privacy \(CP-P0-002\), and) Tj T*
+(      offline sync temporal authority corrections from the Independent Gate 2 Review \(DOC-) Tj T*
+(      DOM-001, DOC-SEC-001\).; Options:; * Option A \(Recommended\): Approve CP-P0-001,) Tj T*
+(      CP-P0-002, and ADR-0008 offline sync temporal revocation rules.; * Option B: Retain per-) Tj T*
+(      zone UTM area projection, ST_Overlaps-only checks, and dummy E.164 placeholder strings) Tj T*
+(      on erasure \(re-introduces UTM meridian seam bugs, nested-plot loopholes, and SQL) Tj T*
+(      constraint failures\). | * Technical: Seamless area computation across all Indian) Tj T*
+(      longitudes \(68^\\circ\\text{E}-97.5^\\circ\\text{E}\) and mathematically sound sibling-plot) Tj T*
+(      topology.; * Privacy/Legal: Full DPDP Act 2023 erasure compliance even across PITR) Tj T*
+(      backup restores \(DR-RESTORE-04\). | * Dependencies: Directly approves CP-P0-001,) Tj T*
+(      CP-P0-002, ADR-0003 \(spatial rules\), and ADR-0008.; * Related: ADR-0003, ADR-0008,) Tj T*
+(      CP-P0-001, CP-P0-002, REQ-P0-DOM-002..003, REQ-P0-PRV-002, REQ-P0-SYN-001, RSK-003,) Tj T*
+(      RSK-006, RSK-009.; * Risk of Approving: None; resolves 3 major independent review) Tj T*
+(      findings.; * Risk of Rejecting/Deferring: Blocks spatial validation, user schema DDL,) Tj T*
+(      and offline sync engine. | Mandatory for Gate 2: YES; Recommended Disposition: Approve) Tj T*
+(      \(Option A\); *\(Recommendation is NOT an approval\)*) Tj T*
+(  DEC-009: OTP Abuse Protection & Challenge-Bound Third-Party Lockout DoS Mitigation; Approve) Tj T*
+(      CP-P0-003: store OTPs strictly as HMAC-SHA256, enforce 60s resend + 5/hr per-phone +) Tj T*
+(      15/15m per-IP rate limits, return anti-enumeration 202 Accepted envelopes, and bind OTP) Tj T*
+ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 19 0 R >>
+endobj
+19 0 obj
+<< /Length 5502 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 8 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(      verification to otp_challenge_id + device/subnet. | Context: Without challenge binding,) Tj T*
+(      any attacker who knows a farmer's phone number can send 5 bad OTP guesses and lock the) Tj T*
+(      farmer out for 30 minutes \(RSK-005, DOC-SEC-001 Sec 4\).; Options:; * Option A) Tj T*
+(      \(Recommended\): Approve CP-P0-003 \(21 OTP abuse controls + challenge/device-bound) Tj T*
+(      verification\).; * Option B: Key OTP verification and lockout counters solely by) Tj T*
+(      phone_e164 without otp_challenge_id binding \(vulnerable to trivial remote account) Tj T*
+(      lockout DoS\). | * Security: Prevents remote third-party lockout DoS \(SEC-AUTH-008\), SMS) Tj T*
+(      toll fraud \(SEC-AUTH-005\), and phone enumeration \(SEC-AUTH-006\). | * Dependencies:) Tj T*
+(      Directly approves CP-P0-003 and completes ADR-0005.; * Related: ADR-0005, CP-P0-003,) Tj T*
+(      REQ-P0-SEC-001..002, BR-P0-03, RSK-005.; * Risk of Approving: Client must pass) Tj T*
+(      challengeId returned by /auth/otp/request when calling /auth/otp/verify \(already in) Tj T*
+(      OpenAPI v0.1 DOC-API-001\).; * Risk of Rejecting/Deferring: Exposes all farmer accounts) Tj T*
+(      to trivial remote DoS lockouts. | Mandatory for Gate 2: YES; Recommended Disposition:) Tj T*
+(      Approve \(Option A\); *\(Recommendation is NOT an approval\)*) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(7. ARCHITECTURE DECISION RECORDS ASSESSMENT \(`ADR-0001` THROUGH `ADR-0008` -- PHASE B.2\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(> Governance Notice: All 8 ADRs remain in Status: Proposed in) Tj T*
+(  /docs/03-adr/ADR_0001_TO_0008_PHASE0_DECISIONS.md \([Independently Verified]\).) Tj T*
+() Tj T*
+(  ADR ID & Decision Statement | Proposed Solution & Alternatives Considered | Rationale,) Tj T*
+(      Architectural, Security, Cost & Operational Implications | Dependencies \(Owner Decisions) Tj T*
+(      & Change Proposals\) & Risks / Trade-Offs | Recommended Disposition & Approval Dependency) Tj T*
+(      Status) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  ADR-0001: Primary Cloud Provider, Sensitivity Analysis & Portability Objective | Proposed:) Tj T*
+(      AWS India \(ap-south-1+ap-south-2\) OR GCP India \(asia-south1+asia-south2\) as co-equal) Tj T*
+(      Tier-1 targets + cross-cloud portability via OCI containers, PG16+PostGIS, and 14) Tj T*
+(      hexagonal ports.; Alternatives: Azure India \(4.28/5\), DigitalOcean Bangalore \(fails DR &) Tj T*
+(      managed IoT knock-out gates\), OCI India \(3.95/5\). | * Rationale: AWS \(4.72/5\) and GCP) Tj T*
+(      \(4.74/5\) tie within <0.5% on the 0-5 rubric \(DOC-ARC-003\).; * Cost: 80.83/mo \(Dev\) to) Tj T*
+(      2,756.39/mo \(10K SaaS Prod\) inc. 18% GST.; * Security: Native KMS HSM, WORM Object Lock,) Tj T*
+(      and India data residency in both AWS and GCP. | * Depends on: DEC-001 \(Project Owner) Tj T*
+(      selection of AWS India vs. GCP India\).; * CP Dependencies: None.; * Trade-off:) Tj T*
+(      Portability is treated as an engineered & migration-tested objective rather than zero-) Tj T*
+(      effort runtime switching. | Recommended Disposition: Approve \(upon Owner selection of) Tj T*
+(      AWS India or GCP India in DEC-001\); Current Status: Proposed \([Pending Owner Action]\)) Tj T*
+(  ADR-0002: Dual-Tier Multi-Tenancy Strategy \(SAAS_SHARED vs. STANDALONE_DEDICATED\) & RLS) Tj T*
+(      Trust Boundary | Proposed: Single codebase \(DEPLOYMENT_MODE\), mandatory tenant_id,) Tj T*
+(      composite \(tenant_id, id\) FKs, RESTRICTIVE FORCE ROW LEVEL SECURITY, single-bind latch) Tj T*
+(      app_bind_tenant_context\(\), and honest disclosure of shared-role residual risk in) Tj T*
+(      SAAS_SHARED.; Alternatives: Separate codebases; schema-per-tenant in shared DB. | *) Tj T*
+(      Rationale: Enforces defense-in-depth across app and DB layers while scaling to 10,000+) Tj T*
+(      smallholder tenants on shared pools and dedicated DBs for Standalone.; * Security:) Tj T*
+(      Prevents cross-tenant FK splicing \(SEC-RLS-009\) and mid-tx switching \(SEC-RLS-005\). | *) Tj T*
+(      Depends on: DEC-002.; * CP Dependencies: None.; * Risk/Trade-off: SAAS_SHARED shares the) Tj T*
+(      argon_app_user DB role \(RSK-002\); physical DB separation is reserved for) Tj T*
+(      STANDALONE_DEDICATED. | Recommended Disposition: Approve; Current Status: Proposed) Tj T*
+(      \([Pending Owner Action]\)) Tj T*
+(  ADR-0003: Four-Level PostgreSQL & PostGIS Verification Architecture and WGS84 Spheroidal) Tj T*
+(      Geodesic Spatial Engine | Proposed: Separate Verification Levels A, B, C, D; compute all) Tj T*
+(      areas on the WGS84 oblate spheroid \(ST_Area\(geom::geography, true\)\); enforce 2D interior) Tj T*
+(      intersection sibling-plot topology \(CP-P0-001\).; Alternatives: Claiming PGLite + TS math) Tj T*
+(      equals PostGIS; per-parcel UTM zone projections; ST_Overlaps-only checks. | * Rationale:) Tj T*
+ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 21 0 R >>
+endobj
+21 0 obj
+<< /Length 5713 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 9 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(      Eliminates false verification claims \(RSK-001\), eliminates UTM meridian seams) Tj T*
+(      \(78^\\circ\\text{E}, 84^\\circ\\text{E}, 90^\\circ\\text{E}\), and blocks duplicate/nested) Tj T*
+(      sibling plots \(RSK-003\).; * Ops: Requires Level B/D execution on native PG+PostGIS in) Tj T*
+(      container, CI, or test DB before spatial sign-off. | * Depends on: DEC-003, DEC-008.; *) Tj T*
+(      CP Dependencies: CP-P0-001.; * Risk/Trade-off: Level B/D requires native postgis binary) Tj T*
+(      availability \(RSK-001\). | Recommended Disposition: Approve; Current Status: Proposed) Tj T*
+(      \([Pending Owner Action]\)) Tj T*
+(  ADR-0004: Primary Keys \(UUIDv7\), Public Display IDs \(UNK Fallback\) & Mutable Display Aliases) Tj T*
+(      | Proposed: RFC 9562 UUIDv7 PKs, immutable <TENANT>-<FARM | UNK>-<PLOT | UNK>-<NNNNNN>) Tj T*
+(      public_display_id, and mutable UTF-8 display_alias.; Alternatives: UUIDv4; auto-) Tj T*
+(      increment integers; mutable display codes. | * Rationale: Preserves B-tree index) Tj T*
+(      locality, supports offline client ID generation, and guarantees immutable human-readable) Tj T*
+(      IDs even when farm/plot is unbound \(UNK\). | * Depends on: DEC-004.; * CP Dependencies:) Tj T*
+(      None.; * Risk/Trade-off: Requires DB trigger to block UPDATE on public_display_id. |) Tj T*
+(      Recommended Disposition: Approve; Current Status: Proposed \([Pending Owner Action]\)) Tj T*
+(  ADR-0005: Authentication Abuse Protection, Disabled PIN/Biometric, Cooldowns & Canonical) Tj T*
+(      15-Capability Authorization | Proposed: HMAC-SHA256 OTP storage, 21 abuse controls,) Tj T*
+(      challenge-bound verification \(CP-P0-003\), disabled PIN/Biometric in Phase 0, 30m) Tj T*
+(      lockout, 15m phone-change cooldown, token-family revocation, and 15-capability RBAC) Tj T*
+(      matrix \(CP-P0-004\).; Alternatives: Plaintext OTP storage; phone-only verification) Tj T*
+(      without challenge binding; allowing PLATFORM_ADMIN domain writes. | * Rationale: Defends) Tj T*
+(      against SMS pumping, remote lockout DoS \(RSK-005\), SIM-swap takeovers, and admin) Tj T*
+(      privilege abuse. | * Depends on: DEC-005, DEC-009.; * CP Dependencies: CP-P0-003,) Tj T*
+(      CP-P0-004.; * Risk/Trade-off: Support admins cannot bypass LAND_OWNER approval for >20%) Tj T*
+(      spatial overrides. | Recommended Disposition: Approve; Current Status: Proposed) Tj T*
+(      \([Pending Owner Action]\)) Tj T*
+(  ADR-0006: Serialized Hash-Chained Audit Log, 1-Hour Checkpoints & External WORM Witness) Tj T*
+(      Anchoring | Proposed: Append-only audit_events, per-tenant audit_tenant_heads FOR UPDATE) Tj T*
+(      sequence lock, RFC 8785 JCS UTF-8 NFC hash chain, 1h audit_checkpoints, and external) Tj T*
+(      witness export \(AuditWitnessAnchorPort\).; Alternatives: Unserialized MAX\(sequence_no\)+1;) Tj T*
+(      in-DB checkpoints only without external WORM anchor. | * Rationale: Prevents concurrent) Tj T*
+(      hash-chain forks and ensures even a privileged DBA/superuser rewrite of PostgreSQL) Tj T*
+(      tables is detected against the external witness anchor \(RSK-004\). | * Depends on:) Tj T*
+(      DEC-006.; * CP Dependencies: None.; * Risk/Trade-off: Requires an external WORM) Tj T*
+(      bucket/witness adapter in production \(< 0.05/mo\). | Recommended Disposition: Approve;) Tj T*
+(      Current Status: Proposed \([Pending Owner Action]\)) Tj T*
+(  ADR-0007: Voice Draft Quarantine \(VOICE-001..022\) & Confidence Gating | Proposed: Stage all) Tj T*
+(      voice extractions in voice_drafts \(DRAFT_PENDING_CONFIRMATION\), block confirmation on) Tj T*
+(      <0.60 unresolved fields, sanitize prompt injection, and ban administrative voice) Tj T*
+(      targets.; Alternatives: Direct voice-to-domain DB writes. | * Rationale: Prevents noisy) Tj T*
+(      rural audio or adversarial speech transcripts from corrupting farm, harvest, or) Tj T*
+(      financial records \(RSK-008\). | * Depends on: DEC-007.; * CP Dependencies: None.; *) Tj T*
+(      Risk/Trade-off: Mandatory user confirmation step before saving voice records. |) Tj T*
+(      Recommended Disposition: Approve; Current Status: Proposed \([Pending Owner Action]\)) Tj T*
+(  ADR-0008: Offline-First Outbox Synchronization, Temporal Revocation Check & Conflict) Tj T*
+(      Quarantine | Proposed: Idempotent SyncQueueItem outbox, temporal authority check) Tj T*
+(      \(revoked_at IS NULL OR revoked_at > occurred_at\), CONFLICT_REQUIRES_REVIEW quarantine,) Tj T*
+(      and DPDP nullifying erasure \(phone_e164 = NULL + DEK crypto-shredding + backup) Tj T*
+(      tombstones, CP-P0-002\).; Alternatives: Last-write-wins silent overwrites; checking only) Tj T*
+(      valid_to date without revoked_at timestamp; dummy E.164 strings on erasure. | *) Tj T*
+(      Rationale: Prevents a manager whose delegation was revoked at 10:00 AM from syncing) Tj T*
+(      backdated/post-revocation offline edits at 4:00 PM \(RSK-009\), and ensures clean DPDP) Tj T*
+(      erasure across backups \(RSK-006\). | * Depends on: DEC-008.; * CP Dependencies:) Tj T*
+(      CP-P0-002.; * Risk/Trade-off: Conflicting concurrent offline edits require human) Tj T*
+(      conflict resolution rather than silent overwrite. | Recommended Disposition: Approve;) Tj T*
+(      Current Status: Proposed \([Pending Owner Action]\)) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 23 0 R >>
+endobj
+23 0 obj
+<< /Length 5573 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 10 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(8. CHANGE PROPOSALS ASSESSMENT \(`CP-P0-001` THROUGH `CP-P0-004` -- PHASE B.3\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(  CP ID & Proposed Change | Original Requirement\(s\) Affected & Scope/Business/Technical Impact) Tj T*
+(      | Cost, Security & Testing Implications | Dependencies & Risks | Mandatory for Gate 2? &) Tj T*
+(      Recommended Disposition) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  CP-P0-001: WGS84 Spheroidal Geodesic Area & 2D Interior Intersection Sibling-Plot Rules; 1.) Tj T*
+(      Compute area on the WGS84 oblate spheroid \(ST_Area\(geom::geography, true\) / Karney) Tj T*
+(      geodesic integration\) instead of per-parcel UTM zone projections.; 2. Replace sole) Tj T*
+(      reliance on NOT ST_Overlaps with the 2D Interior Intersection Area Predicate \(blocking) Tj T*
+(      ST_Equals, ST_Within/ST_Contains, and partial overlaps > \\min\(10\\text{ m}^2, 1\\%\) while) Tj T*
+(      allowing ST_Touches bunds and auto-clipping slivers \\le 10\\text{ m}^2\). | * Affected) Tj T*
+(      Reqs: REQ-P0-DOM-002, REQ-P0-DOM-003 \(BR-P0-07..10\).; * Scope Impact: Clarification of) Tj T*
+(      spatial algorithm within Phase 0 scope \(no scope expansion\).; * Business/Technical) Tj T*
+(      Impact: Eliminates distortion across India's 6 UTM zones \(78^\\circ\\text{E},) Tj T*
+(      84^\\circ\\text{E}, 90^\\circ\\text{E} boundaries\) and prevents duplicate or nested plots) Tj T*
+(      from inflating farm area ceilings. | * Cost: Zero additional cloud cost.; *) Tj T*
+(      Security/Integrity: Prevents quota/subsidy fraud via duplicate or nested plot polygons.;) Tj T*
+(      * Testing: Verified by QA-GEO-001..012 and mutants MUT-P0-008, MUT-P0-009. | *) Tj T*
+(      Dependencies: Linked to DEC-008 and ADR-0003.; * Risk: Rejecting CP-P0-001 leaves the) Tj T*
+(      OGC DE-9IM ST_Overlaps loophole open \(ST_Overlaps returns FALSE when Plot B is identical) Tj T*
+(      to or inside Plot A\). | Required for Gate 2: YES; Recommended Disposition: Approve;) Tj T*
+(      *\(Current Status: Proposed\)*) Tj T*
+(  CP-P0-002: DPDP Nullifying Erasure \(phone_e164 = NULL\) & DEK Crypto-Shredding; Allow) Tj T*
+(      user_accounts.phone_e164 to be NULL only when account_lifecycle_status =) Tj T*
+(      'REDACTED_ERASED' \(CHECK \(\(account_lifecycle_status = 'REDACTED_ERASED' AND phone_e164) Tj T*
+(      IS NULL\) OR \(account_lifecycle_status <> 'REDACTED_ERASED' AND phone_e164 ~) Tj T*
+(      '^\\+[1-9][0-9]{7,14}'\)\)\), combined with per-user DEK destruction and external backup) Tj T*
+(      erasure tombstones. | * Affected Reqs: REQ-P0-PRV-002 \(BR-P0-16\).; * Scope Impact:) Tj T*
+(      Schema constraint refinement within Phase 0 privacy scope.; * Business/Technical Impact:) Tj T*
+(      Avoids writing synthetic strings like '+910000000000_abcdef' that violate E.164 regexes) Tj T*
+(      or risk colliding with real phone numbers while keeping historical foreign keys) Tj T*
+(      \(user_id\) and audit hash chains valid. | * Cost: Zero additional cost.; *) Tj T*
+(      Security/Privacy: Guarantees irreversible PII destruction under DPDP Act 2023 even after) Tj T*
+(      PITR backup restores \(DR-RESTORE-04\).; * Testing: Verified by QA-PRV-002..005. | *) Tj T*
+(      Dependencies: Linked to DEC-008, ADR-0005, ADR-0006, ADR-0008.; * Risk: Rejecting) Tj T*
+(      CP-P0-002 causes SQL CHECK constraint failures or non-compliant pseudonymization during) Tj T*
+(      DPDP erasure. | Required for Gate 2: YES; Recommended Disposition: Approve; *\(Current) Tj T*
+(      Status: Proposed\)*) Tj T*
+(  CP-P0-003: HMAC OTP Storage, Sliding-Window Rate Limits & Challenge-Bound Verification;) Tj T*
+(      Retain the 30-minute OTP lockout after 5 failed attempts, and add HMAC-SHA256 OTP) Tj T*
+(      storage, 60s resend + 5/hr phone + 15/15m IP rate limits, constant-envelope 202 Accepted) Tj T*
+(      responses, and otp_challenge_id + device/subnet binding on verification. | * Affected) Tj T*
+(      Reqs: REQ-P0-SEC-001, REQ-P0-SEC-002 \(BR-P0-03\).; * Scope Impact: Security hardening) Tj T*
+(      within Phase 0 authentication scope.; * Business/Technical Impact: Prevents an attacker) Tj T*
+(      who knows a farmer's phone number from locking the farmer out for 30 minutes via) Tj T*
+(      unauthenticated bogus /verify requests, and protects SMS gateway budgets. | * Cost:) Tj T*
+(      Protects against SMS toll-fraud overages \(INT-01\).; * Security: Mitigates RSK-005) Tj T*
+(      \(remote lockout DoS & SMS flooding\).; * Testing: Verified by QA-AUTH-001..002, SEC-) Tj T*
+(      AUTH-005..008, MUT-P0-005. | * Dependencies: Linked to DEC-009 and ADR-0005.; * Risk:) Tj T*
+(      Rejecting CP-P0-003 leaves the 30-minute lockout vulnerable to trivial third-party DoS) Tj T*
+(      attacks. | Required for Gate 2: YES; Recommended Disposition: Approve; *\(Current Status:) Tj T*
+(      Proposed\)*) Tj T*
+(  CP-P0-004: Canonical 15-Capability Role Matrix \(LAND_OWNER Spatial Override Authority &) Tj T*
+(      PLATFORM_ADMIN Boundary\); Clarify that LAND_OWNER is the sole authority to initiate and) Tj T*
+ET
+endstream
+endobj
+24 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 25 0 R >>
+endobj
+25 0 obj
+<< /Length 5218 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 11 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(      approve >20% spatial area discrepancy overrides \(with mandatory reason + evidence) Tj T*
+(      attachment\), while PLATFORM_ADMIN is restricted strictly to platform support/governance) Tj T*
+(      and prohibited from farmer domain mutations. | * Affected Reqs: REQ-P0-SEC-005,) Tj T*
+(      REQ-P0-DOM-003 \(BR-P0-10, BR-P0-12\).; * Scope Impact: Reconciles RBAC tables across DOC-) Tj T*
+(      SEC-001, DOC-DOM-001, DOC-API-001, and DOC-REQ-001.; * Business/Technical Impact:) Tj T*
+(      Preserves strict separation of duties between SaaS platform operators and farm data) Tj T*
+(      owners. | * Cost: Zero cost impact.; * Security: Prevents insider privilege abuse \(SEC-) Tj T*
+(      AUTHZ-001..003\).; * Testing: Verified by QA-GEO-006, SEC-AUTHZ-001..004, MUT-P0-003,) Tj T*
+(      MUT-P0-004, MUT-P0-008, MUT-P0-014. | * Dependencies: Linked to DEC-005 and ADR-0005.; *) Tj T*
+(      Risk: Rejecting CP-P0-004 re-introduces contradiction between LAND_OWNER and) Tj T*
+(      PLATFORM_ADMIN override permissions. | Required for Gate 2: YES; Recommended) Tj T*
+(      Disposition: Approve; *\(Current Status: Proposed\)*) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(9. CONSOLIDATED OWNER DECISION MATRIX \(PHASE C\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(> Status Vocabulary Enforced: Only the authorized statuses \(Proposed, Pending Owner Approval,) Tj T*
+(  Requires Clarification, Approved by Owner, Rejected by Owner, Deferred by Owner\) are used) Tj T*
+(  below.) Tj T*
+() Tj T*
+(  ID | Category | Decision Required | Argon Recommendation | Critical Dependencies | Approval) Tj T*
+(      Impact | Gate 2 Blocker Status | Authoritative Evidence Source | Owner Decision Status) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  DEC-001 | Owner Decision | Select primary India cloud provider \(AWS India vs. GCP India\) &) Tj T*
+(      confirm portability objective | Approve \(Owner chooses AWS India or GCP India\) |) Tj T*
+(      ADR-0001 | Establishes target cloud provider for IaC & managed service adapters |) Tj T*
+(      BLOCKING | DOC-ARC-003 v1.1.0, DOC-PRJ-003 v1.1.1 | Pending Owner Approval) Tj T*
+(  DEC-002 | Owner Decision | Confirm dual-tier multi-tenancy \(SAAS_SHARED /) Tj T*
+(      STANDALONE_DEDICATED\), composite FKs, single-bind RLS latch & residual risk disclosure |) Tj T*
+(      Approve | ADR-0002, ADR-0003 | Unlocks 23-table multi-tenant PostgreSQL schema & RLS) Tj T*
+(      policies | BLOCKING | DOC-DB-001 v1.1.0, DOC-PRJ-003 v1.1.1 | Pending Owner Approval) Tj T*
+(  DEC-003 | Owner Decision | Confirm 4-Level PG/PostGIS Verification Strategy \(Levels A, B, C,) Tj T*
+(      D\) & Level B/D execution path | Approve | ADR-0003, RSK-001 | Defines mandatory Gate 4) Tj T*
+(      database & spatial verification gates | BLOCKING | DOC-DB-001 v1.1.0, DOC-PRJ-003 v1.1.1) Tj T*
+(      | Pending Owner Approval) Tj T*
+(  DEC-004 | Owner Decision | Confirm UUIDv7 PKs, immutable public_display_id \(UNK fallback\) &) Tj T*
+(      mutable display_alias | Approve | ADR-0004 | Unlocks entity primary keys and display ID) Tj T*
+(      triggers across all tables | BLOCKING | DOC-DOM-001 v1.1.0, DOC-PRJ-003 v1.1.1 | Pending) Tj T*
+(      Owner Approval) Tj T*
+(  DEC-005 | Owner Decision | Confirm OTP-only Phase 0 auth, cooldowns, and Canonical) Tj T*
+(      15-Capability RBAC Matrix | Approve | ADR-0005, CP-P0-004, DEC-009 | Unlocks auth) Tj T*
+(      service, session lifecycle, and RBAC middleware | BLOCKING | DOC-SEC-001 v1.1.0, DOC-) Tj T*
+(      PRJ-003 v1.1.1 | Pending Owner Approval) Tj T*
+(  DEC-006 | Owner Decision | Confirm serialized hash-chained audit \(audit_tenant_heads FOR) Tj T*
+(      UPDATE, RFC 8785 JCS\), 1h checkpoints & external WORM witness anchoring | Approve |) Tj T*
+(      ADR-0006 | Unlocks immutable audit engine and external witness anchor port | BLOCKING |) Tj T*
+(      DOC-SEC-001 v1.1.0, DOC-PRJ-003 v1.1.1 | Pending Owner Approval) Tj T*
+(  DEC-007 | Owner Decision | Confirm Voice Draft quarantine \(VOICE-001..022\) & <0.60) Tj T*
+(      confidence gate | Approve | ADR-0007 | Unlocks VoiceDraft state machine and voice) Tj T*
+(      adapter contracts | BLOCKING | DOC-ARC-004 v1.0.0, DOC-PRJ-003 v1.1.1 | Pending Owner) Tj T*
+(      Approval) Tj T*
+(  DEC-008 | Owner Decision | Confirm WGS84 spheroidal geodesic spatial rules \(CP-P0-001\), DPDP) Tj T*
+(      nullifying erasure \(CP-P0-002\), and offline sync temporal revocation check | Approve |) Tj T*
+(      ADR-0003, ADR-0008, CP-P0-001, CP-P0-002 | Unlocks spatial validator, DPDP erasure) Tj T*
+(      workflow, and offline sync engine | BLOCKING | DOC-DOM-001 v1.1.0, DOC-SEC-001 v1.1.0 |) Tj T*
+ET
+endstream
+endobj
+26 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 27 0 R >>
+endobj
+27 0 obj
+<< /Length 4992 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 12 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(      Pending Owner Approval) Tj T*
+(  DEC-009 | Owner Decision | Confirm 21 OTP abuse controls & challenge-bound verification) Tj T*
+(      \(CP-P0-003\) to prevent third-party lockout DoS | Approve | ADR-0005, CP-P0-003, DEC-005) Tj T*
+(      | Unlocks otp_challenges schema and anti-abuse rate limiter | BLOCKING | DOC-SEC-001) Tj T*
+(      v1.1.0, DOC-PRJ-003 v1.1.1 | Pending Owner Approval) Tj T*
+(  ADR-0001 | ADR | Primary Cloud Provider, Sensitivity Analysis & Portability Objective |) Tj T*
+(      Approve \(with Owner choice of AWS or GCP in DEC-001\) | DEC-001 | Transitions ADR-0001) Tj T*
+(      from Proposed to Accepted | BLOCKING | DOC-ADR-001 v1.1.0 | Proposed) Tj T*
+(  ADR-0002 | ADR | Dual-Tier Multi-Tenancy Strategy & RLS Trust Boundary | Approve | DEC-002 |) Tj T*
+(      Transitions ADR-0002 from Proposed to Accepted | BLOCKING | DOC-ADR-001 v1.1.0 |) Tj T*
+(      Proposed) Tj T*
+(  ADR-0003 | ADR | Four-Level PG/PostGIS Verification & WGS84 Spheroidal Geodesic Spatial) Tj T*
+(      Engine | Approve | DEC-003, DEC-008, CP-P0-001 | Transitions ADR-0003 from Proposed to) Tj T*
+(      Accepted | BLOCKING | DOC-ADR-001 v1.1.0 | Proposed) Tj T*
+(  ADR-0004 | ADR | Primary Keys \(UUIDv7\), Public Display IDs \(UNK Fallback\) & Mutable Aliases) Tj T*
+(      | Approve | DEC-004 | Transitions ADR-0004 from Proposed to Accepted | BLOCKING | DOC-) Tj T*
+(      ADR-001 v1.1.0 | Proposed) Tj T*
+(  ADR-0005 | ADR | Auth Abuse Protection, Disabled PIN/Biometric, Cooldowns & Canonical) Tj T*
+(      15-Capability AuthZ | Approve | DEC-005, DEC-009, CP-P0-003, CP-P0-004 | Transitions) Tj T*
+(      ADR-0005 from Proposed to Accepted | BLOCKING | DOC-ADR-001 v1.1.0 | Proposed) Tj T*
+(  ADR-0006 | ADR | Serialized Hash-Chained Audit Log, 1h Checkpoints & External WORM Witness) Tj T*
+(      Anchoring | Approve | DEC-006 | Transitions ADR-0006 from Proposed to Accepted |) Tj T*
+(      BLOCKING | DOC-ADR-001 v1.1.0 | Proposed) Tj T*
+(  ADR-0007 | ADR | Voice Draft Quarantine \(VOICE-001..022\) & Confidence Gating | Approve |) Tj T*
+(      DEC-007 | Transitions ADR-0007 from Proposed to Accepted | BLOCKING | DOC-ADR-001 v1.1.0) Tj T*
+(      | Proposed) Tj T*
+(  ADR-0008 | ADR | Offline-First Outbox Sync, Temporal Revocation Check & DPDP Nullifying) Tj T*
+(      Erasure | Approve | DEC-008, CP-P0-002 | Transitions ADR-0008 from Proposed to Accepted) Tj T*
+(      | BLOCKING | DOC-ADR-001 v1.1.0 | Proposed) Tj T*
+(  CP-P0-001 | Change Proposal | WGS84 Spheroidal Geodesic Area & 2D Interior Intersection) Tj T*
+(      Sibling-Plot Rules | Approve | DEC-008, ADR-0003 | Updates REQ-P0-DOM-002 &) Tj T*
+(      REQ-P0-DOM-003 baseline clarifications | BLOCKING | DOC-REQ-001 v1.1.0 \(Sec 4\) |) Tj T*
+(      Proposed) Tj T*
+(  CP-P0-002 | Change Proposal | DPDP Nullifying Erasure \(phone_e164 = NULL under) Tj T*
+(      REDACTED_ERASED\) & DEK Crypto-Shredding | Approve | DEC-008, ADR-0008 | Updates) Tj T*
+(      REQ-P0-PRV-002 erasure schema constraint | BLOCKING | DOC-REQ-001 v1.1.0 \(Sec 4\) |) Tj T*
+(      Proposed) Tj T*
+(  CP-P0-003 | Change Proposal | HMAC OTP Storage, Sliding Rate Limits & Challenge-Bound OTP) Tj T*
+(      Verification | Approve | DEC-009, ADR-0005 | Updates REQ-P0-SEC-001 & REQ-P0-SEC-002) Tj T*
+(      anti-DoS controls | BLOCKING | DOC-REQ-001 v1.1.0 \(Sec 4\) | Proposed) Tj T*
+(  CP-P0-004 | Change Proposal | Canonical 15-Capability Matrix \(LAND_OWNER >20% Spatial) Tj T*
+(      Override Authority & PLATFORM_ADMIN Boundary\) | Approve | DEC-005, ADR-0005 | Updates) Tj T*
+(      REQ-P0-SEC-005 & REQ-P0-DOM-003 RBAC rules | BLOCKING | DOC-REQ-001 v1.1.0 \(Sec 4\) |) Tj T*
+(      Proposed) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(10. DEPENDENCY AND CONFLICT ANALYSIS \(PHASE D.1\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(  Analysis Area | Cross-Document Finding | Classification | Resolution / Dependency Status) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  1. Conflicting Decision Statements, Requirements, or Architecture Proposals | Zero) Tj T*
+(      contradictions remain across the v1.1.0 / v1.1.1 technical baseline. All 13 corrective) Tj T*
+(      workstreams from WU-P0-21 and the QA test count / GitHub sync reconciliations from) Tj T*
+(      WU-P0-22 and WU-P0-23 are aligned across all 24 /docs/ files. | [Independently Verified]) Tj T*
+(      | Fully reconciled on GitHub main commit a444f742b58fbc5557971b080d97fd464fa3b986.) Tj T*
+ET
+endstream
+endobj
+28 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 29 0 R >>
+endobj
+29 0 obj
+<< /Length 5379 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 13 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  2. Decision-to-Decision & CP-to-ADR Dependency Graph | * DEC-001 <-> ADR-0001: Project Owner) Tj T*
+(      must select Option A \(AWS India\) or Option B \(GCP India\).; * CP-P0-001 -> DEC-008 &) Tj T*
+(      DEC-003 -> ADR-0003.; * CP-P0-002 -> DEC-008 -> ADR-0008.; * CP-P0-003 + CP-P0-004 ->) Tj T*
+(      DEC-005 + DEC-009 -> ADR-0005. | [Evidence Reported] | Co-dependent clusters should be) Tj T*
+(      approved together to avoid partial-state inconsistency.) Tj T*
+(  3. Security Gaps & Residual Trust Boundaries | In SAAS_SHARED, PostgreSQL RLS uses a shared) Tj T*
+(      argon_app_user \(NOBYPASSRLS\) connection pool and session variable app.current_tenant_id) Tj T*
+(      protected by single-bind latch app_bind_tenant_context\(\) \(SEC-RLS-005\) and composite) Tj T*
+(      \(tenant_id, id\) FKs \(SEC-RLS-009\). | [Evidence Reported] | Disclosed transparently in) Tj T*
+(      RSK-002, DOC-DB-001 Sec 1, and ADR-0002; physical DB separation is enforced in) Tj T*
+(      STANDALONE_DEDICATED.) Tj T*
+(  4. Operational & Testing Prerequisites \(RSK-001\) | @electric-sql/pglite@0.6.1 executes) Tj T*
+(      genuine PostgreSQL 16 SQL, roles, and FORCE ROW LEVEL SECURITY \(Level A\), but cannot run) Tj T*
+(      native C/C++ postgis functions \(Levels B & D\). | [Independently Verified] | Governed by) Tj T*
+(      DEC-003 / ADR-0003: Level B & Level D require execution on native PostgreSQL 16 +) Tj T*
+(      PostGIS 3.4 before spatial foundation readiness is declared.) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(11. RISK ASSESSMENT -- `RSK-001` THROUGH `RSK-013` \(PHASE D.2\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(  Risk ID | Current Documented Status \(DOC-PRJ-003 v1.1.1\) | Likelihood / Impact | Documented) Tj T*
+(      Mitigation & Residual Risk | Owner Decision Dependency | Gate Impact & Recommended Next) Tj T*
+(      Action) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  RSK-001 | Open -- Owner Decision Required \(DEC-003\) | High / High | Enforce 4-Level) Tj T*
+(      Verification Architecture \(DOC-DB-001 Sec 2\): never claim Level A \(PGLite\) + Level C \(TS) Tj T*
+(      Geodesic\) equals Level B/D \(native PostGIS\). | DEC-003, ADR-0003 | Blocks Gate 2 Exit) Tj T*
+(      until DEC-003 is approved. Action: Project Owner approves DEC-003.) Tj T*
+(  RSK-002 | Mitigated & Residual Risk Disclosed | Medium / Critical | 100% parameterized SQL,) Tj T*
+(      single-bind latch app_bind_tenant_context\(\) \(SEC-RLS-005\), composite \(tenant_id, id\) FKs) Tj T*
+(      \(SEC-RLS-009\), pool reset hooks \(SEC-RLS-007\), ban SECURITY DEFINER domain functions) Tj T*
+(      \(SEC-RLS-008\). | DEC-002, ADR-0002 | Gate 2 Dependency \(DEC-002\); runtime verification) Tj T*
+(      in Gate 4.) Tj T*
+(  RSK-003 | Mitigated in v1.1.0 \(CP-P0-001\) | High / High | WGS84 spheroidal geodesic area) Tj T*
+(      \(ST_Area\(geom::geography, true\)\) + 2D interior intersection sibling-plot predicate) Tj T*
+(      \(CP-P0-001\). | DEC-008, CP-P0-001, ADR-0003 | Gate 2 Dependency \(DEC-008 / CP-P0-001\);) Tj T*
+(      runtime verification in Gate 4.) Tj T*
+(  RSK-004 | Mitigated in v1.1.0 | Low / Critical | Per-tenant audit_tenant_heads FOR UPDATE) Tj T*
+(      lock \(SEC-AUD-003\) + immediate export of 1h checkpoint_hash to external WORM witness) Tj T*
+(      anchor \(AuditWitnessAnchorPort, SEC-AUD-004\). | DEC-006, ADR-0006 | Gate 2 Dependency) Tj T*
+(      \(DEC-006\); runtime verification in Gate 4.) Tj T*
+(  RSK-005 | Mitigated in v1.1.0 \(CP-P0-003\) | Medium / High | HMAC-SHA256 OTP storage, 60s) Tj T*
+(      resend + 5/hr phone + 15/15m IP rate limits, 202 Accepted anti-enumeration envelopes,) Tj T*
+(      and otp_challenge_id + device/subnet binding \(SEC-AUTH-008\). | DEC-009, CP-P0-003,) Tj T*
+(      ADR-0005 | Gate 2 Dependency \(DEC-009 / CP-P0-003\); runtime verification in Gate 4.) Tj T*
+(  RSK-006 | Mitigated in v1.1.0 \(CP-P0-002\) | Low / High | Set phone_e164 = NULL under) Tj T*
+(      REDACTED_ERASED \(CP-P0-002\), crypto-shred per-user DEK, and replay external erasure) Tj T*
+(      tombstones after backup restore \(DR-RESTORE-04\). | DEC-008, CP-P0-002, ADR-0008 | Gate 2) Tj T*
+(      Dependency \(DEC-008 / CP-P0-002\); runtime verification in Gate 4.) Tj T*
+(  RSK-007 | Mitigated in v1.1.0 | Medium / Critical | 6-level non-title land semantics) Tj T*
+(      \('GOVT_SOURCE_RECORD_MATCHED' + disclaimer, QA-SEM-001\) and 5-level organic semantics) Tj T*
+(      requiring accredited CB certificate before 'CERTIFIED_ORGANIC' \(QA-SEM-002\). | None) Tj T*
+(      \(BR-P0-18\) | Runtime verification in Gate 4 \(QA-SEM-001..002\).) Tj T*
+(  RSK-008 | Mitigated in Design | High / High | Enforce VOICE-001..VOICE-022: VoiceDraft) Tj T*
+(      quarantine, <0.60 low-confidence block, prompt-injection sanitization, ban on admin) Tj T*
+ET
+endstream
+endobj
+30 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 31 0 R >>
+endobj
+31 0 obj
+<< /Length 5194 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 14 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(      voice targets. | DEC-007, ADR-0007 | Gate 2 Dependency \(DEC-007\); runtime verification) Tj T*
+(      in Gate 4.) Tj T*
+(  RSK-009 | Mitigated in v1.1.0 | High / High | Offline sync checks valid_from <=) Tj T*
+(      occurred_at::date <= valid_to AND \(revoked_at IS NULL OR revoked_at > occurred_at\) \(SEC-) Tj T*
+(      AUTHZ-004\) and quarantines version conflicts. | DEC-008, ADR-0008 | Gate 2 Dependency) Tj T*
+(      \(DEC-008\); runtime verification in Gate 4.) Tj T*
+(  RSK-010 | Mitigated in v1.1.0 | Medium / High | Raw-body HMAC-SHA256 webhook verification,) Tj T*
+(      +-300s replay window, idempotency ledger, and monotonic payment state rank ordering) Tj T*
+(      \(BR-P0-17\). | None \(INT-04\) | Runtime verification in Gate 4 \(QA-PAY-001..003\).) Tj T*
+(  RSK-011 | Mitigated in Governance | Low / High | Exclusive Agent 8/9 ownership of) Tj T*
+(      /tests/qa/, /tests/security/, and /tests/mutation/ enforced via SHA-256 test manifest +) Tj T*
+(      15 mutation tests \(MUT-P0-001..015\). | None | Enforced during Gate 3 & Gate 4.) Tj T*
+(  RSK-012 | Enforced | Low / Critical | Mandatory Gate 2 Hold: zero application code, zero) Tj T*
+(      migrations, zero UI, and all ADRs/DECs/CPs kept in Proposed status until Owner sign-off.) Tj T*
+(      | Gate 2 Owner Approval | Active right now; blocks Gate 3 until Project Owner signs off.) Tj T*
+(  RSK-013 | Mitigated -- Residual Operational Control Active | Medium / Medium | Original) Tj T*
+(      WU-P0-21/22 \(b2f1875a0abd\) and WU-P0-23 \(a444f742b58f\) sync events are 100% resolved and) Tj T*
+(      verified on GitHub main. Residual operational control remains active for any future) Tj T*
+(      workspace file creation/edits. | None | Verified at commit) Tj T*
+(      a444f742b58fbc5557971b080d97fd464fa3b986.) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(12. GATE 2 APPROVAL READINESS CHECKLIST \(PHASE E\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(  # | Gate 2 Exit Criterion | Authoritative Evidence | Current Status | Classification | Owner) Tj T*
+(      Action Required) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(  1 | Gate 0 Repository Audit & Prototype Removal Completed | DOC-PRJ-002 v1.0.0, DOC-ARC-001) Tj T*
+(      v1.0.0, frozen /src/App.tsx \(146 B, d3368453...\) on GitHub main \(a444f742\) | SATISFIED) Tj T*
+(      \([Independently Verified]\) | Non-Blocking \(Complete\) | None) Tj T*
+(  2 | Gate 1 Requirements Baseline, Traceability Matrix & Pre-Code QA Catalog Reconciled |) Tj T*
+(      DOC-REQ-001 v1.1.0, DOC-REQ-002 v1.1.1, DOC-TST-001 v1.1.0 \(82 rows / 95 deterministic) Tj T*
+(      IDs + 15 mutants = 97 rows / 110 IDs; 0 executed\) | SATISFIED \(Specs\) / CPs Pending) Tj T*
+(      Approval | BLOCKING \(for CP-P0-001..004\) | Approve CP-P0-001 through CP-P0-004) Tj T*
+(  3 | Independent Gate 2 Review Corrective Workstreams A-M Completed & Synchronized to GitHub) Tj T*
+(      main | All 24 /docs/ files and 11 root/app files verified 100% byte-identical on GitHub) Tj T*
+(      main commit a444f742b58fbc5557971b080d97fd464fa3b986 \(2026-11-30T16:49:21Z\) | SATISFIED) Tj T*
+(      \([Independently Verified]\) | Non-Blocking \(Complete\) | None \(Synchronization Verified\)) Tj T*
+(  4 | Owner Decisions DEC-001 through DEC-009 Explicitly Decided by Project Owner | DOC-) Tj T*
+(      PRJ-003 v1.1.1 Section 2 & Section 6/9 of this report | Pending Owner Approval |) Tj T*
+(      BLOCKING | Project Owner must explicitly approve/decide DEC-001..DEC-009 \(including) Tj T*
+(      selecting AWS India vs. GCP India in DEC-001\)) Tj T*
+(  5 | Architecture Decision Records ADR-0001 through ADR-0008 Approved by Project Owner | DOC-) Tj T*
+(      ADR-001 v1.1.0 & Section 7/9 of this report | Proposed | BLOCKING | Project Owner must) Tj T*
+(      explicitly authorize transitioning ADR-0001..ADR-0008 from Proposed to Accepted) Tj T*
+(  6 | Change Proposals CP-P0-001 through CP-P0-004 Approved by Project Owner | DOC-REQ-001) Tj T*
+(      v1.1.0 Section 4 & Section 8/9 of this report | Proposed | BLOCKING | Project Owner must) Tj T*
+(      explicitly approve CP-P0-001..CP-P0-004) Tj T*
+(  7 | Explicit Written Gate 2 Sign-Off & Authorization to Proceed by Project Owner | Governing) Tj T*
+(      Gate 2 Hold directive | NOT GRANTED \(ON HOLD\) | BLOCKING | Project Owner must issue) Tj T*
+(      explicit written Gate 2 approval and next work-unit authorization) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+ET
+endstream
+endobj
+32 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 33 0 R >>
+endobj
+33 0 obj
+<< /Length 4488 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 15 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(13. OUTSTANDING PROJECT OWNER ACTIONS \(`[PENDING OWNER ACTION]`\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(1. DEC-001 & ADR-0001 \(Primary Cloud Provider Selection\): Specify whether Option A \(AWS India:) Tj T*
+(  ap-south-1 Mumbai + ap-south-2 Hyderabad\) or Option B \(GCP India: asia-south1 Mumbai + asia-) Tj T*
+(  south2 Delhi\) is selected as the primary production cloud target alongside the cross-cloud) Tj T*
+(  portability objective.) Tj T*
+(2. DEC-002 through DEC-009: Confirm approval \(or specify modifications\) for DEC-002 through) Tj T*
+(  DEC-009.) Tj T*
+(3. ADR-0001 through ADR-0008: Authorize transitioning ADR-0001 through ADR-0008 from Status:) Tj T*
+(  Proposed to Status: Accepted.) Tj T*
+(4. CP-P0-001 through CP-P0-004: Authorize transitioning CP-P0-001 through CP-P0-004 from) Tj T*
+(  Status: Proposed to Status: Approved.) Tj T*
+(5. Gate 2 Hold Release: Explicitly state whether Gate 2 is approved and authorize the next) Tj T*
+(  work unit.) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(14. EXPLICIT GATE STATUS \(SECTION 10\)) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(- Gate 0 \(Repository Audit & Prototype Freeze\): COMPLETED & VERIFIED \([Independently Verified]) Tj T*
+(  on GitHub main across commits 0d332d567e21, b2f1875a0abd, and a444f742b58f; no reopening) Tj T*
+(  required\).) Tj T*
+(- Gate 1 \(Requirements Baseline & Pre-Implementation QA Specifications\): BASELINE RETAINED) Tj T*
+(  \(DOC-REQ-001 v1.1.0, DOC-REQ-002 v1.1.1, DOC-TST-001 v1.1.0 synchronized on GitHub main) Tj T*
+(  commit a444f742b58f; explicit proposed clarifications CP-P0-001..004 pending Project Owner) Tj T*
+(  approval\).) Tj T*
+(- Gate 2 \(Architecture Baseline, Corrective Review & Owner Approval Readiness\): DOCUMENTATION) Tj T*
+(  & GITHUB SYNCHRONIZATION \(a444f742b58fbc5557971b080d97fd464fa3b986\) VERIFIED & OWNER) Tj T*
+(  APPROVAL READINESS PACKAGE \(WU-P0-24\) COMPLETED -- GATE 2 APPROVAL NOT GRANTED \(MANDATORY) Tj T*
+(  GATE 2 HOLD ACTIVE\).) Tj T*
+(- Gate 3 \(Phase 0 Foundation Implementation & Migrations\): NOT AUTHORIZED / NOT STARTED \(0) Tj T*
+(  backend files, 0 migrations, 0 UI components\).) Tj T*
+(- Gate 4 \(Independent QA, PostgreSQL RLS, PostGIS & Mutation Verification Execution\): NOT) Tj T*
+(  STARTED \(0 tests implemented, 0 tests executed, 0 tests passed\).) Tj T*
+(- Gate 5 \(Final Documentation Audit & Phase 0 Release Sign-Off\): NOT STARTED.) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(16. EVIDENCE AND VERIFICATION LIMITATIONS) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(1. No Local .git Directory Inside /app/applet \([Independently Verified]\): The AI Studio) Tj T*
+(  container does not contain a .git folder. All GitHub commit, tree, and blob verifications) Tj T*
+(  were performed directly against the live GitHub REST API \(api.github.com\) and raw content) Tj T*
+(  endpoint \(raw.githubusercontent.com\) for commit a444f742b58fbc5557971b080d97fd464fa3b986 and) Tj T*
+(  compared via SHA-256 against the local filesystem.) Tj T*
+(2. Zero Runtime Code or Database Execution \([Not Verified]\): In compliance with the Mandatory) Tj T*
+(  Gate 2 Hold, no PostgreSQL database, PostGIS extension, RLS policy, application service, or) Tj T*
+(  automated test \(QA-* / SEC-* / MUT-P0-*\) has been implemented or executed at runtime. All) Tj T*
+(  technical specifications are verified at the pre-implementation documentation level only.) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+ET
+endstream
+endobj
+34 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 35 0 R >>
+endobj
+35 0 obj
+<< /Length 898 >>
+stream
+BT
+/F1 8.2 Tf
+32 762 Td
+12.5 TL
+(KRISHISETU PHASE 0 | WU-P0-24 GITHUB SYNC & GATE 2 READINESS REPORT | PAGE 16 OF 16) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+(17. RECOMMENDED NEXT WORK UNIT) Tj T*
+(------------------------------------------------------------------------------------------------) Tj T*
+() Tj T*
+(- WU-P0-25 -- Gate 2 Formal Owner Decision Recording & Gate 2 Baseline Lock \(or Gate 3 Kickoff) Tj T*
+(  if Authorized by Project Owner\):) Tj T*
+(- Upon receiving the Project Owner's written decisions on DEC-001..DEC-009,) Tj T*
+(  CP-P0-001..CP-P0-004, and ADR-0001..ADR-0008, update the status fields in DOC-ADR-001, DOC-) Tj T*
+(  REQ-001, DOC-PRJ-003, DOC-TRK-001, and DOC-IDX-000 to record the Project Owner's formal Gate) Tj T*
+(  2 sign-off before commencing any Gate 3 implementation work units.) Tj T*
+ET
+endstream
+endobj
+xref
+0 36
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000219 00000 n 
+0000000287 00000 n 
+0000000413 00000 n 
+0000004997 00000 n 
+0000005123 00000 n 
+0000009803 00000 n 
+0000009929 00000 n 
+0000014520 00000 n 
+0000014648 00000 n 
+0000019466 00000 n 
+0000019594 00000 n 
+0000025266 00000 n 
+0000025394 00000 n 
+0000031344 00000 n 
+0000031472 00000 n 
+0000037406 00000 n 
+0000037534 00000 n 
+0000043089 00000 n 
+0000043217 00000 n 
+0000048983 00000 n 
+0000049111 00000 n 
+0000054737 00000 n 
+0000054865 00000 n 
+0000060136 00000 n 
+0000060264 00000 n 
+0000065309 00000 n 
+0000065437 00000 n 
+0000070869 00000 n 
+0000070997 00000 n 
+0000076244 00000 n 
+0000076372 00000 n 
+0000080913 00000 n 
+0000081041 00000 n 
+trailer
+<< /Size 36 /Root 1 0 R >>
+startxref
+81991
+%%EOF
