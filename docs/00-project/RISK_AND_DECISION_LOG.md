@@ -2,16 +2,16 @@
 
 - **Document ID**: `DOC-PRJ-003`
 - **Title**: Phase 0 Risk Register (`RSK-001`..`013`), Assumptions & Constraints Register, Explicit Change Proposals (`CP-P0-001`..`004`) & Project Owner Decision Log (`DEC-001`..`009`)
-- **Version**: `1.1.0` *(Gate 2 Corrective Review & `WU-P0-22` GitHub Reconciliation Revision)*
-- **Status**: `Under Review` *(At Mandatory Gate 2 Hold — Local Workspace `v1.1.0` Pending UI Export to GitHub `main`)*
+- **Version**: `1.1.1` *(Post-Sync GitHub Reconciliation & `RSK-013` Disposition Revision — `WU-P0-23`)*
+- **Status**: `Under Review` *(At Mandatory Gate 2 Hold — `v1.1.0` Corrective Baseline Synchronized on GitHub `main` Commit `b2f1875a0abd`; `v1.1.1` Reconciled in Workspace)*
 - **Owner Agent**: Agent 1 — Engineering Orchestrator & Release Controller
 - **Reviewer Agent**: Agent 9 — Security & Privacy Review Engineer
 - **Approval Authority**: Project Owner
 - **Phase**: Phase 0 — Foundation
-- **Work Unit**: `WU-P0-01`, `WU-P0-21`, `WU-P0-22`
+- **Work Unit**: `WU-P0-01`, `WU-P0-21`, `WU-P0-22`, `WU-P0-23`
 - **Created Date**: `2026-11-30`
 - **Last Updated Date**: `2026-11-30`
-- **Supersedes**: `DOC-PRJ-003 v1.0.0`
+- **Supersedes**: `DOC-PRJ-003 v1.1.0`
 - **Related Requirements**: `REQ-P0-GOV-001`, `REQ-P0-DB-001`..`004`, `REQ-P0-SEC-001`..`005`, `REQ-P0-DOM-002`..`004`, `REQ-P0-PRV-001`..`002`
 - **Related ADRs**: `ADR-0001` through `ADR-0008` (`Status: Proposed`)
 - **Source Files / Schemas / Tests**: `/docs/05-database/DATABASE_POSTGIS_RLS_ARCHITECTURE_AND_FEASIBILITY.md`, `/docs/06-security/SECURITY_THREAT_MODEL_AUDIT_AND_PRIVACY.md`
@@ -34,7 +34,7 @@
 | `RSK-010` | Payment Webhook Spoofing & Out-of-Order Events | Spoofed or out-of-order payment webhooks (`AUTHORIZED` arriving after `CAPTURED`) could corrupt subscription entitlements. | Medium | High | Raw-body (`Buffer`) HMAC-SHA256 verification, $\pm 300\text{s}$ replay window, `payment_webhook_events` idempotency ledger, and monotonic state rank ordering (`QA-PAY-001`..`003`). | Agent 7 / Agent 9 | Mitigated in `v1.1.0` |
 | `RSK-011` | Builder Weakening of Independent QA Tests | Implementation builders in Gate 3 could be tempted to weaken or alter failing QA/security tests. | Low | High | Exclusive Agent 8/9 ownership of `/tests/qa/**`, `/tests/security/**`, and `/tests/mutation/**` enforced by SHA-256 test manifest lock (`DOC-TST-001` Sec 1.2) + 15 mandatory mutation tests (`MUT-P0-001`..`015`). | Agent 8 / Agent 9 | Mitigated in Governance |
 | `RSK-012` | Premature Implementation Before Gate 2 Sign-Off | Starting Gate 3 code, migrations, or UI before Project Owner & Independent Reviewer approval of the Gate 2 Corrective Package. | Low | Critical | Strict adherence to Mandatory Gate 2 Hold (`Section 18`): zero code, zero migrations, zero UI, and all ADRs maintained in `Status: Proposed`. | Agent 1 | Enforced |
-| **`RSK-013`** | **AI Studio Workspace vs. External GitHub Repository Synchronization Gap (`WU-P0-22`)** | The AI Studio container (`/app/applet`) does not contain a local `.git` repository (`fatal: not a git repository`) or automated GitHub push credentials. Files written in AI Studio remain in the active AI Studio workspace until the Project Owner manually clicks **"Save to GitHub" / "Sync to GitHub"** in the AI Studio UI. Consequently, `github.com/NarendraPatil-GitHub/Smart-Farming-Application-` (`main`) remained at commit `0d332d567e219e05ec213b0139de0d3970372ead` (`2026-11-30T14:59:08Z`, `v1.0.0`) after `WU-P0-21` completed locally at `15:33:54Z`. | **High** (Confirmed in `WU-P0-22`) | **High** |1. Never mark a work unit as "Synchronized to GitHub" until `git ls-remote` / GitHub API confirms the commit SHA on `github.com` matches the local workspace SHA-256 checksums.<br>2. Track **Local AI Studio Workspace Status** separately from **External GitHub `main` Branch Status** in `DOC-TRK-001` and `DOC-IDX-000`.<br>3. Instruct the Project Owner to trigger the AI Studio UI **"Save/Export to GitHub"** action after each turn before external GitHub reviewers inspect `main`. | Agent 1 / Agent 10 | **Open — Requires Owner UI Export to GitHub `main`** |
+| **`RSK-013`** | **AI Studio Workspace vs. External GitHub Repository Synchronization Gap (`WU-P0-22` / `WU-P0-23`)** | **Historical Event (Resolved in Commit `b2f1875a0abd`)**: Because the AI Studio container (`/app/applet`) has no `.git` repository (`fatal: not a git repository`) or autonomous GitHub push credentials, the `WU-P0-21` `v1.1.0` files initially existed only in `/app/applet/docs/**` while GitHub `main` remained at `0d332d567e219e05ec213b0139de0d3970372ead` (`14:59:08Z`, `v1.0.0`). On `2026-11-30T16:36:42Z`, the Project Owner exported the workspace to GitHub `main` in commit **`b2f1875a0abdd781a59caa62e7af5d0024576b09`** (`"docs: perform phase 0 gate 2 corrective review"`), synchronizing all 13 `v1.1.0` documents (`100%` SHA-256 match across all 35 repo files verified at start of `WU-P0-23`).<br>**Residual Operational Control Risk**: Any subsequent workspace edit (including the 4 `v1.1.1` post-sync reconciliation files in `WU-P0-23`) remains local to `/app/applet` until the next Project Owner UI export to GitHub. | **Medium** (Residual Operational Control Risk) | **Medium** |1. **Original Event Disposition**: Closed for the `WU-P0-21`/`WU-P0-22` `v1.1.0` corrective baseline (verified on GitHub `main` commit `b2f1875a0abdd781a59caa62e7af5d0024576b09`).<br>2. **Residual Operational Control**: Maintain explicit separation between **Local AI Studio Workspace Version** and **Verified GitHub `main` Commit Version** in `DOC-IDX-000` and `DOC-TRK-001`; never claim a newly edited workspace file is on GitHub until verified via GitHub API / commit SHA after Project Owner UI export. | Agent 1 / Agent 10 | **Mitigated — Residual Operational Control Active (`WU-P0-21`/`22` `v1.1.0` Synced in `b2f1875a`; `WU-P0-23` `v1.1.1` Awaits Next UI Export)** |
 
 ---
 
@@ -42,7 +42,7 @@
 
 All architectural decisions and requirement clarification proposals below remain strictly in **`Pending Owner Approval` (`Proposed`)** status at the Gate 2 Hold:
 
-| Decision ID | Linked ADR / Change Proposal | Decision Topic | Reconciled Proposal Summary (`v1.1.0`) | Current Status | Approval Authority |
+| Decision ID | Linked ADR / Change Proposal | Decision Topic | Reconciled Proposal Summary (`v1.1.0` / `v1.1.1`) | Current Status | Approval Authority |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`DEC-001`** | `ADR-0001` | Primary Cloud Provider & Portability Objective | **AWS India (`ap-south-1` Mumbai + `ap-south-2` Hyderabad, `4.72/5.00`)** and **GCP India (`asia-south1` Mumbai + `asia-south2` Delhi, `4.74/5.00`)** are co-equal Tier-1 leaders under the reproducible 0–5 rubric (`DOC-ARC-003 v1.1.0`). Select AWS India (if native IoT Core / enterprise VPC templates prioritized) or GCP India (if Cloud Run scale-to-zero / native Marathi `Chirp` STT prioritized), with cross-cloud portability treated as an engineering design objective validated via migration tests. | **Pending Owner Approval** (`Proposed`) | Project Owner |
 | **`DEC-002`** | `ADR-0002` | Dual-Tier Multi-Tenancy & RLS Trust Boundary | Single codebase supporting `SAAS_SHARED` and `STANDALONE_DEDICATED` with composite `(tenant_id, id)` FKs, `RESTRICTIVE` PostgreSQL `FORCE ROW LEVEL SECURITY`, single-bind transaction latch `app_bind_tenant_context()`, and explicit disclosure of shared-role residual risk in `SAAS_SHARED`. | **Pending Owner Approval** (`Proposed`) | Project Owner |

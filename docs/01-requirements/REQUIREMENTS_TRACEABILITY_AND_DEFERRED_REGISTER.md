@@ -1,32 +1,33 @@
-# Requirements Traceability Matrix (78 Pre-Code Tests) & Deferred Phase 1–5 Requirements Register
+# Requirements Traceability Matrix (82 Catalog Rows / 95 Deterministic Test IDs + 15 Mutants) & Deferred Phase 1–5 Requirements Register
 
 - **Document ID**: `DOC-REQ-002`
-- **Title**: Phase 0 Master Requirements Traceability Matrix (Mapped to Expanded 78-Test Catalog) & Deferred Phase 1–5 Requirements Register
-- **Version**: `1.1.0` *(Gate 2 Corrective Review Revision)*
+- **Title**: Phase 0 Master Requirements Traceability Matrix (Mapped to Expanded Test Catalog: 82 Catalog Rows / 95 Deterministic Test IDs + 15 Mutation Test IDs) & Deferred Phase 1–5 Requirements Register
+- **Version**: `1.1.1` *(Post-Sync QA Count Consistency & GitHub Reconciliation Revision — `WU-P0-23`)*
 - **Status**: `Approved Baseline`
 - **Owner Agent**: Agent 2 — Requirements & Domain Architect
 - **Reviewer Agent**: Agent 8 — Independent QA & Verification Engineer
 - **Approval Authority**: Project Owner
 - **Phase**: Phase 0 — Foundation
-- **Work Unit**: `WU-P0-02`
+- **Work Unit**: `WU-P0-02`, `WU-P0-21`, `WU-P0-23`
 - **Created Date**: `2026-11-30`
 - **Last Updated Date**: `2026-11-30`
-- **Supersedes**: `DOC-REQ-002 v1.0.0`
+- **Supersedes**: `DOC-REQ-002 v1.1.0`
 - **Related Requirements**: `REQ-P0-TEN-001` through `REQ-P0-EXT-002`
 - **Related ADRs**: `ADR-0001` through `ADR-0008`
 - **Source Files / Schemas / Tests**: `/docs/01-requirements/PHASE_0_REQUIREMENTS_AND_BUSINESS_RULES.md`, `/docs/12-testing/QA_STRATEGY_AND_PRE_IMPLEMENTATION_TEST_CATALOG.md`
 
 ---
 
-## 1. Governance Note on Traceability Status Accuracy
+## 1. Governance Note on Traceability Status & Reconciled Test Count Accuracy
 
 In strict compliance with Gate 2 Hold instructions:
 - **Zero implementation code has been written** and **zero post-implementation verification tests have been executed**.
 - Every Phase 0 requirement in Section 2 carries **Implementation Status: `Not Started (Gate 3 Blocked)`** and **Verification Status: `Specified (Pre-Implementation)`**.
+- **Reconciled QA Test Count Method (`DOC-TST-001 v1.1.0`)**: The Pre-Implementation Test Catalog contains **82 deterministic catalog table rows** (81 single-test rows + 1 grouped row covering the 14 integration adapter contract tests `QA-INT-001`..`014`) = **95 individual deterministic test IDs**, plus **15 mutation test specifications (`MUT-P0-001`..`015`)** = **97 total catalog rows / 110 total test and mutant IDs** (`0` implemented, `0` executed, `0` passed, `0` independently verified at runtime).
 
 ---
 
-## 2. Phase 0 Master Requirements Traceability Matrix (Mapped to All 78 Test Cases)
+## 2. Phase 0 Master Requirements Traceability Matrix (Mapped to All 82 Catalog Rows / 95 Deterministic Test IDs & 15 Mutants)
 
 | Requirement ID | Master Spec Section | Summary | Business Rule(s) | Change Proposal | Linked ADR(s) | Work Unit | Pre-Code QA & Security Test ID(s) | Implementation Status (Gate 2 Hold) | Verification Status (Gate 2 Hold) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
