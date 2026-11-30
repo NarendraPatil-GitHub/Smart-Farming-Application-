@@ -415,7 +415,10 @@ export class CoreDomainService {
       await tx.query(
         `INSERT INTO public.user_accounts (
           id, tenant_id, public_display_id, account_lifecycle_status, phone_e164, display_name, preferred_locale, primary_role
-        ) VALUES ($1::UUID, $2::UUID, $3, 'ACTIVE', $4, $5, $6, $7)`,
+        ) VALUES ($1::UUID, $2::UUID, $3, 'ACTIVE', $4, $5, $6, $7)
+        ON CONFLICT (id) DO UPDATE
+          SET display_name = EXCLUDED.display_name,
+              preferred_locale = EXCLUDED.preferred_locale`,
         [
           userId,
           tenantId,
@@ -433,7 +436,8 @@ export class CoreDomainService {
       await tx.query(
         `INSERT INTO public.tenant_memberships (
           id, tenant_id, user_id, membership_role, can_manage_farms, can_manage_parcels, can_manage_plots, can_view_financials, status
-        ) VALUES ($1::UUID, $2::UUID, $3::UUID, $4, $5, $6, $7, $8, 'ACTIVE')`,
+        ) VALUES ($1::UUID, $2::UUID, $3::UUID, $4, $5, $6, $7, $8, 'ACTIVE')
+        ON CONFLICT (tenant_id, user_id) DO NOTHING`,
         [
           generateUuidV7(),
           tenantId,
@@ -457,6 +461,7 @@ export class CoreDomainService {
       });
 
       return {
+        tenantId,
         workspaceName,
         tenantCode,
         farmer: {

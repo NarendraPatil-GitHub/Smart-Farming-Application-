@@ -93,6 +93,7 @@ export interface FarmerUserAccountResponseDto {
 }
 
 export interface FarmerWorkspaceBootstrapResponseDto {
+  readonly tenantId: string;
   readonly workspaceName: string;
   readonly tenantCode: string;
   readonly farmer: FarmerUserAccountResponseDto;

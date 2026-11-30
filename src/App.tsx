@@ -1,8 +1,2623 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Edit3,
+  FolderPlus,
+  Globe,
+  Home,
+  Layers,
+  MapPin,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Sprout,
+  Tractor,
+  UserCheck,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import { SupportedFarmerLocale } from './backend/core-domain/common/farmer-ux-feedback';
+import {
+  DomainRole,
+  FarmLifecycleStatus,
+  FarmResponseDto,
+  LandParcelResponseDto,
+  LandRelationshipType,
+  PlotLifecycleStatus,
+  PlotResponseDto,
+} from './backend/core-domain/dto/core-domain.dto';
+import {
+  ActiveFarmerSession,
+  defaultKrishiSetuApi,
+  FarmerApiClientError,
+  KrishiSetuApiClient,
+  loadSavedFarmerSession,
+  saveFarmerSession,
+} from './frontend/api/krishisetu-api.client';
+import {
+  BoundaryMapPreview,
+  PlotOverlayItem,
+} from './frontend/components/BoundaryMapPreview';
+import {
+  FarmWorkflowModal,
+  ParcelWorkflowModal,
+  PlotWorkflowModal,
+} from './frontend/components/FarmerWorkflowModals';
+import {
+  FARMER_TRANSLATIONS,
+  INDIAN_LOCATION_PRESETS,
+} from './frontend/i18n/farmer-translations';
+import {
+  buildCalibratedParcelPolygon,
+  buildSubdividedPlotPolygon,
+  hectaresToAcres,
+  lookupDistrictCenter,
+  PlotSubdivisionPreset,
+} from './frontend/spatial/farmer-boundary-helper';
 
-export default function App() {
-  return <div className="min-h-screen bg-white" />;
+const HERO_SUNRISE_IMAGE =
+  '/src/assets/images/krishisetu_indian_farm_sunrise_1796069864475.jpg';
+const PARCEL_AERIAL_IMAGE =
+  '/src/assets/images/krishisetu_parcel_plot_map_1796069865764.jpg';
+
+export type ActiveScreen =
+  | 'HOME'
+  | 'FARMS_LIST'
+  | 'FARM_DETAIL'
+  | 'PARCELS_LIST'
+  | 'PARCEL_DETAIL'
+  | 'PLOTS_LIST';
+
+export type ActiveModal =
+  | null
+  | 'CREATE_FARM'
+  | 'EDIT_FARM'
+  | 'CREATE_PARCEL'
+  | 'EDIT_PARCEL'
+  | 'CREATE_PLOT'
+  | 'EDIT_PLOT';
+
+export interface KrishiSetuAppProps {
+  readonly apiClient?: KrishiSetuApiClient;
+  readonly initialSession?: ActiveFarmerSession | null;
 }
+
+export function App(props: KrishiSetuAppProps) {
+  const apiClient = props.apiClient ?? defaultKrishiSetuApi;
+  const initialSession = props.initialSession;
+  const [session, setSession] = useState<ActiveFarmerSession | null>(() =>
+    initialSession !== undefined ? initialSession : loadSavedFarmerSession()
+  );
+  const [locale, setLocale] = useState<SupportedFarmerLocale>(
+    () => session?.locale ?? 'en'
+  );
+  const t = FARMER_TRANSLATIONS[locale];
+
+  // Navigation & Workflow state
+  const [activeScreen, setActiveScreen] = useState<ActiveScreen>('HOME');
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [selectedFarmId, setSelectedFarmId] = useState<string | null>(null);
+  const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
+  const [editingPlotId, setEditingPlotId] = useState<string | null>(null);
+
+  // Persisted Domain Data
+  const [farms, setFarms] = useState<readonly FarmResponseDto[]>([]);
+  const [parcels, setParcels] = useState<readonly LandParcelResponseDto[]>([]);
+  const [plots, setPlots] = useState<readonly PlotResponseDto[]>([]);
+
+  // UI Feedback & Loading states
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [bannerMessage, setBannerMessage] = useState<{
+    readonly type: 'success' | 'error' | 'info';
+    readonly title: string;
+    readonly detail: string;
+  } | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [heroImgBroken, setHeroImgBroken] = useState<boolean>(false);
+  const [aerialImgBroken, setAerialImgBroken] = useState<boolean>(false);
+
+  // Sign-In Form State
+  const [signInName, setSignInName] = useState<string>('Ramesh Tukaram Patil');
+  const [signInPhone, setSignInPhone] = useState<string>('+919876543210');
+  const [signInVillageGroup, setSignInVillageGroup] = useState<string>(
+    'Pimpalgaon Baswant Krishi Kutumb'
+  );
+  const [signInRole, setSignInRole] = useState<DomainRole>('FARM_OPERATOR');
+
+  // Farm Form State
+  const [farmNameInput, setFarmNameInput] = useState<string>('');
+  const [farmStateCode, setFarmStateCode] = useState<string>('MH');
+  const [farmDistrictName, setFarmDistrictName] = useState<string>('Nashik');
+  const [farmTalukaName, setFarmTalukaName] = useState<string>('Niphad');
+  const [farmVillageName, setFarmVillageName] = useState<string>(
+    'Pimpalgaon Baswant'
+  );
+  const [farmAreaHaInput, setFarmAreaHaInput] = useState<string>('4.0');
+  const [farmNotesInput, setFarmNotesInput] = useState<string>('');
+  const [farmStatusInput, setFarmStatusInput] =
+    useState<FarmLifecycleStatus>('ACTIVE');
+
+  // Parcel Form State
+  const [parcelFarmIdInput, setParcelFarmIdInput] = useState<string>('');
+  const [parcelNameInput, setParcelNameInput] = useState<string>('');
+  const [parcelSurveyInput, setParcelSurveyInput] = useState<string>('');
+  const [parcelAreaHaInput, setParcelAreaHaInput] = useState<string>('4.0');
+  const [parcelInitialMode, setParcelInitialMode] = useState<
+    'PROVISIONAL' | 'DRAFT'
+  >('PROVISIONAL');
+  const [parcelRelationshipType, setParcelRelationshipType] =
+    useState<LandRelationshipType>('OWNER');
+  const [parcelLandownerName, setParcelLandownerName] = useState<string>('');
+  const [parcelGrantOperational, setParcelGrantOperational] =
+    useState<boolean>(true);
+  const [parcelGrantFinancial, setParcelGrantFinancial] =
+    useState<boolean>(false);
+
+  // Plot Form State
+  const [plotParcelIdInput, setPlotParcelIdInput] = useState<string>('');
+  const [plotNameInput, setPlotNameInput] = useState<string>('');
+  const [plotSubdivisionPreset, setPlotSubdivisionPreset] =
+    useState<PlotSubdivisionPreset>('WEST_HALF');
+  const [plotAreaHaInput, setPlotAreaHaInput] = useState<string>('2.0');
+  const [plotSoilType, setPlotSoilType] = useState<string>(
+    'BLACK_COTTON_REGUR'
+  );
+  const [plotIrrigationSource, setPlotIrrigationSource] =
+    useState<string>('DRIP_IRRIGATION');
+  const [plotStatusInput, setPlotStatusInput] =
+    useState<PlotLifecycleStatus>('ACTIVE');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const currentStatePreset = useMemo(
+    () =>
+      INDIAN_LOCATION_PRESETS.find((s) => s.stateCode === farmStateCode) ??
+      INDIAN_LOCATION_PRESETS[0],
+    [farmStateCode]
+  );
+
+  const currentDistrictPreset = useMemo(
+    () =>
+      currentStatePreset.districts.find(
+        (d) => d.districtName === farmDistrictName
+      ) ?? currentStatePreset.districts[0],
+    [currentStatePreset, farmDistrictName]
+  );
+
+  const handleStateChange = (newStateCode: string) => {
+    setFarmStateCode(newStateCode);
+    const st =
+      INDIAN_LOCATION_PRESETS.find((s) => s.stateCode === newStateCode) ??
+      INDIAN_LOCATION_PRESETS[0];
+    const dist = st.districts[0];
+    const tal = dist.talukas[0];
+    setFarmDistrictName(dist.districtName);
+    setFarmTalukaName(tal.talukaName);
+    setFarmVillageName(tal.villages[0]);
+  };
+
+  const handleDistrictChange = (newDistrictName: string) => {
+    setFarmDistrictName(newDistrictName);
+    const dist =
+      currentStatePreset.districts.find(
+        (d) => d.districtName === newDistrictName
+      ) ?? currentStatePreset.districts[0];
+    const tal = dist.talukas[0];
+    setFarmTalukaName(tal.talukaName);
+    setFarmVillageName(tal.villages[0]);
+  };
+
+  const handleTalukaChange = (newTalukaName: string) => {
+    setFarmTalukaName(newTalukaName);
+    const tal =
+      currentDistrictPreset.talukas.find(
+        (tl) => tl.talukaName === newTalukaName
+      ) ?? currentDistrictPreset.talukas[0];
+    setFarmVillageName(tal.villages[0]);
+  };
+
+  const loadAllWorkspaceData = useCallback(
+    async (activeSession: ActiveFarmerSession) => {
+      setIsLoadingData(true);
+      try {
+        await apiClient.ensureSessionReady(activeSession);
+        const [farmsRes, parcelsRes, plotsRes] = await Promise.all([
+          apiClient.listFarms(activeSession),
+          apiClient.listParcels(activeSession),
+          apiClient.listPlots(activeSession),
+        ]);
+        setFarms(farmsRes.items);
+        setParcels(parcelsRes.items);
+        setPlots(plotsRes.items);
+      } catch (err) {
+        const msg =
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Could not load your farm records right now. Please try refreshing.';
+        setBannerMessage({
+          type: 'error',
+          title: 'Unable to Load Records',
+          detail: msg,
+        });
+      } finally {
+        setIsLoadingData(false);
+      }
+    },
+    [apiClient]
+  );
+
+  useEffect(() => {
+    if (session) {
+      void loadAllWorkspaceData(session);
+    }
+  }, [session, loadAllWorkspaceData]);
+
+  const handleLocaleSwitch = (nextLocale: SupportedFarmerLocale) => {
+    setLocale(nextLocale);
+    if (session) {
+      const updated: ActiveFarmerSession = {
+        ...session,
+        locale: nextLocale,
+      };
+      setSession(updated);
+      saveFarmerSession(updated);
+    }
+  };
+
+  const handleSignInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const res = await apiClient.bootstrapWorkspace({
+        farmerName: signInName.trim(),
+        phoneE164: signInPhone.trim(),
+        primaryRole: signInRole,
+        preferredLocale: locale,
+        villageOrFarmGroupName: signInVillageGroup.trim(),
+      });
+
+      const newSession: ActiveFarmerSession = {
+        tenantId: res.tenantId,
+        tenantCode: res.tenantCode,
+        workspaceName: res.workspaceName,
+        userId: res.farmer.userId,
+        publicDisplayId: res.farmer.publicDisplayId,
+        displayName: res.farmer.displayName,
+        phoneE164: res.farmer.phoneE164 ?? signInPhone.trim(),
+        primaryRole: res.farmer.primaryRole,
+        locale,
+      };
+      saveFarmerSession(newSession);
+      setSession(newSession);
+      setBannerMessage({
+        type: 'success',
+        title: res.feedback.message,
+        detail: res.feedback.nextStepHint,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof FarmerApiClientError
+          ? err.farmerFriendlyMessage
+          : 'Please check your name and +91 mobile number and try again.';
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Check Sign-In Details',
+        detail: msg,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSignOut = () => {
+    saveFarmerSession(null);
+    setSession(null);
+    setFarms([]);
+    setParcels([]);
+    setPlots([]);
+    setSelectedFarmId(null);
+    setSelectedParcelId(null);
+    setActiveScreen('HOME');
+    setActiveModal(null);
+    setBannerMessage(null);
+  };
+
+  const selectedFarm = useMemo(
+    () =>
+      farms.find((f) => f.farmId === selectedFarmId) ??
+      farms[0] ??
+      null,
+    [farms, selectedFarmId]
+  );
+
+  const selectedParcel = useMemo(
+    () =>
+      parcels.find((p) => p.parcelId === selectedParcelId) ??
+      parcels.find((p) => p.farmId === selectedFarm?.farmId) ??
+      parcels[0] ??
+      null,
+    [parcels, selectedParcelId, selectedFarm]
+  );
+
+  const parcelsForSelectedFarm = useMemo(
+    () =>
+      selectedFarm
+        ? parcels.filter((p) => p.farmId === selectedFarm.farmId)
+        : [],
+    [parcels, selectedFarm]
+  );
+
+  const plotsForSelectedFarm = useMemo(
+    () =>
+      selectedFarm
+        ? plots.filter((pl) => pl.farmId === selectedFarm.farmId)
+        : [],
+    [plots, selectedFarm]
+  );
+
+  const plotsForSelectedParcel = useMemo(
+    () =>
+      selectedParcel
+        ? plots.filter((pl) => pl.parcelId === selectedParcel.parcelId)
+        : [],
+    [plots, selectedParcel]
+  );
+
+  const openCreateFarmModal = () => {
+    setFarmNameInput('');
+    setFarmStateCode('MH');
+    setFarmDistrictName('Nashik');
+    setFarmTalukaName('Niphad');
+    setFarmVillageName('Pimpalgaon Baswant');
+    setFarmAreaHaInput('4.0');
+    setFarmNotesInput('');
+    setBannerMessage(null);
+    setActiveModal('CREATE_FARM');
+  };
+
+  const openEditFarmModal = (farm: FarmResponseDto) => {
+    setSelectedFarmId(farm.farmId);
+    setFarmNameInput(farm.farmName);
+    setFarmStateCode(farm.location.stateCode);
+    setFarmDistrictName(farm.location.districtName);
+    setFarmTalukaName(farm.location.talukaName);
+    setFarmVillageName(farm.location.villageName);
+    setFarmAreaHaInput(String(farm.declaredAreaHectares));
+    setFarmNotesInput(farm.notes ?? '');
+    setFarmStatusInput(farm.farmStatus);
+    setBannerMessage(null);
+    setActiveModal('EDIT_FARM');
+  };
+
+  const openCreateParcelModal = (targetFarmId?: string) => {
+    const defaultFarm =
+      farms.find((f) => f.farmId === (targetFarmId ?? selectedFarm?.farmId)) ??
+      farms[0];
+    if (!defaultFarm) {
+      openCreateFarmModal();
+      return;
+    }
+    setParcelFarmIdInput(defaultFarm.farmId);
+    setParcelNameInput('');
+    setParcelSurveyInput('');
+    setParcelAreaHaInput(String(defaultFarm.declaredAreaHectares));
+    setParcelInitialMode('PROVISIONAL');
+    setParcelRelationshipType('OWNER');
+    setParcelLandownerName(session?.displayName ?? '');
+    setParcelGrantOperational(true);
+    setParcelGrantFinancial(false);
+    setBannerMessage(null);
+    setActiveModal('CREATE_PARCEL');
+  };
+
+  const openEditParcelModal = (parcel: LandParcelResponseDto) => {
+    setSelectedParcelId(parcel.parcelId);
+    setParcelFarmIdInput(parcel.farmId);
+    setParcelNameInput(parcel.parcelName);
+    setParcelSurveyInput(parcel.surveyOrGatNumber);
+    setParcelAreaHaInput(String(parcel.declaredAreaHectares));
+    setBannerMessage(null);
+    setActiveModal('EDIT_PARCEL');
+  };
+
+  const applyPlotPresetForParcel = (
+    parentParcel: LandParcelResponseDto,
+    preset: PlotSubdivisionPreset
+  ) => {
+    setPlotSubdivisionPreset(preset);
+    const sub = buildSubdividedPlotPolygon({
+      parentBoundary: parentParcel.boundaryGeoJson,
+      preset,
+    });
+    setPlotAreaHaInput(String(sub.computedAreaHectares));
+  };
+
+  const openCreatePlotModal = (targetParcelId?: string) => {
+    const activeParcels = parcels.filter(
+      (p) => p.lifecycleStatus !== 'DISPUTED' && p.lifecycleStatus !== 'ARCHIVED'
+    );
+    const defaultParcel =
+      activeParcels.find(
+        (p) => p.parcelId === (targetParcelId ?? selectedParcel?.parcelId)
+      ) ??
+      activeParcels[0] ??
+      parcels[0];
+
+    if (!defaultParcel) {
+      openCreateParcelModal(selectedFarm?.farmId);
+      return;
+    }
+
+    const existingSiblingCount = plots.filter(
+      (pl) => pl.parcelId === defaultParcel.parcelId
+    ).length;
+    const defaultPreset: PlotSubdivisionPreset =
+      existingSiblingCount === 0
+        ? 'WEST_HALF'
+        : existingSiblingCount === 1
+          ? 'EAST_HALF'
+          : 'SOUTH_QUARTER';
+
+    setPlotParcelIdInput(defaultParcel.parcelId);
+    setPlotNameInput('');
+    setPlotSoilType('BLACK_COTTON_REGUR');
+    setPlotIrrigationSource('DRIP_IRRIGATION');
+    setPlotStatusInput('ACTIVE');
+    applyPlotPresetForParcel(defaultParcel, defaultPreset);
+    setBannerMessage(null);
+    setActiveModal('CREATE_PLOT');
+  };
+
+  const openEditPlotModal = (plot: PlotResponseDto) => {
+    setEditingPlotId(plot.plotId);
+    setPlotParcelIdInput(plot.parcelId);
+    setPlotNameInput(plot.plotName);
+    setPlotAreaHaInput(String(plot.declaredAreaHectares));
+    setPlotSoilType(plot.soilType);
+    setPlotIrrigationSource(plot.irrigationSource);
+    setPlotStatusInput(plot.plotStatus);
+    setBannerMessage(null);
+    setActiveModal('EDIT_PLOT');
+  };
+
+  const createParcelBoundaryPreview = useMemo(() => {
+    const parentFarm =
+      farms.find((f) => f.farmId === parcelFarmIdInput) ?? selectedFarm;
+    const stateCode = parentFarm?.location.stateCode ?? farmStateCode;
+    const districtName = parentFarm?.location.districtName ?? farmDistrictName;
+    const center = lookupDistrictCenter(stateCode, districtName);
+    const areaHa = Math.max(0.01, Number.parseFloat(parcelAreaHaInput) || 1.0);
+    return buildCalibratedParcelPolygon({
+      centerLat: center.lat,
+      centerLon: center.lon,
+      targetAreaHectares: areaHa,
+      parcelIndexOffset: parcels.length,
+    });
+  }, [
+    farms,
+    parcelFarmIdInput,
+    selectedFarm,
+    farmStateCode,
+    farmDistrictName,
+    parcelAreaHaInput,
+    parcels.length,
+  ]);
+
+  const parentParcelForPlotModal = useMemo(
+    () =>
+      parcels.find((p) => p.parcelId === plotParcelIdInput) ??
+      selectedParcel ??
+      parcels[0] ??
+      null,
+    [parcels, plotParcelIdInput, selectedParcel]
+  );
+
+  const createPlotBoundaryPreview = useMemo(() => {
+    if (!parentParcelForPlotModal) return null;
+    return buildSubdividedPlotPolygon({
+      parentBoundary: parentParcelForPlotModal.boundaryGeoJson,
+      preset: plotSubdivisionPreset,
+    });
+  }, [parentParcelForPlotModal, plotSubdivisionPreset]);
+
+  const handleCreateFarmSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const areaHa = Number.parseFloat(farmAreaHaInput);
+      const center = lookupDistrictCenter(farmStateCode, farmDistrictName);
+      const calibrated = buildCalibratedParcelPolygon({
+        centerLat: center.lat,
+        centerLon: center.lon,
+        targetAreaHectares: Number.isFinite(areaHa) && areaHa > 0 ? areaHa : 1,
+        parcelIndexOffset: farms.length,
+      });
+
+      const created = await apiClient.createFarm(session, {
+        farmName: farmNameInput.trim(),
+        stateCode: farmStateCode,
+        districtName: farmDistrictName,
+        talukaName: farmTalukaName,
+        villageName: farmVillageName,
+        declaredAreaHectares: areaHa,
+        boundaryGeoJson: calibrated.polygon,
+        areaDiscrepancyAcknowledged: true,
+        notes: farmNotesInput.trim() || undefined,
+      });
+
+      await loadAllWorkspaceData(session);
+      setSelectedFarmId(created.farmId);
+      setActiveModal(null);
+      setActiveScreen('FARM_DETAIL');
+      setBannerMessage({
+        type: 'success',
+        title: created.feedback?.message ?? 'Farm Added',
+        detail:
+          created.feedback?.nextStepHint ??
+          `Your farm "${created.farmName}" has been saved. Next step: add your 7/12 land parcel.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Please Check Farm Details',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please enter a valid farm name, village, and area in hectares.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEditFarmSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || !selectedFarm) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const updated = await apiClient.updateFarm(session, selectedFarm.farmId, {
+        farmName: farmNameInput.trim(),
+        districtName: farmDistrictName,
+        talukaName: farmTalukaName,
+        villageName: farmVillageName,
+        declaredAreaHectares: Number.parseFloat(farmAreaHaInput),
+        farmStatus: farmStatusInput,
+        notes: farmNotesInput.trim(),
+      });
+
+      await loadAllWorkspaceData(session);
+      setActiveModal(null);
+      setBannerMessage({
+        type: 'success',
+        title: updated.feedback?.message ?? 'Farm Updated',
+        detail:
+          updated.feedback?.nextStepHint ??
+          `Updated details for "${updated.farmName}".`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Could Not Update Farm',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please check the farm name and area.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCreateParcelSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session) return;
+    const parentFarm =
+      farms.find((f) => f.farmId === parcelFarmIdInput) ?? selectedFarm;
+    if (!parentFarm) return;
+
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const areaHa = Number.parseFloat(parcelAreaHaInput);
+      const created = await apiClient.createParcel(session, {
+        farmId: parentFarm.farmId,
+        parcelName: parcelNameInput.trim(),
+        stateCode: parentFarm.location.stateCode,
+        districtName: parentFarm.location.districtName,
+        talukaName: parentFarm.location.talukaName,
+        villageName: parentFarm.location.villageName,
+        surveyOrGatNumber: parcelSurveyInput.trim(),
+        declaredAreaHectares: areaHa,
+        boundaryGeoJson: createParcelBoundaryPreview.polygon,
+        areaDiscrepancyAcknowledged: true,
+        initialStatus: parcelInitialMode,
+        landownerDisplayName:
+          parcelLandownerName.trim() || session.displayName,
+        relationshipType: parcelRelationshipType,
+        grantLandownerOperationalAccess: parcelGrantOperational,
+        grantLandownerFinancialAccess: parcelGrantFinancial,
+      });
+
+      await loadAllWorkspaceData(session);
+      setSelectedFarmId(parentFarm.farmId);
+      setSelectedParcelId(created.parcelId);
+      setActiveModal(null);
+      setActiveScreen('PARCEL_DETAIL');
+      setBannerMessage({
+        type: 'success',
+        title: created.feedback?.message ?? 'Land Parcel Saved',
+        detail:
+          created.feedback?.nextStepHint ??
+          `Saved "${created.parcelName}" (Survey/Gat ${created.surveyOrGatNumber}). You can now add cultivation plots.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Check Land Parcel Details',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please check the parcel name, 7/12 survey number, and land area.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEditParcelSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || !selectedParcel) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const areaHa = Number.parseFloat(parcelAreaHaInput);
+      const center = lookupDistrictCenter(
+        selectedParcel.location.stateCode,
+        selectedParcel.location.districtName
+      );
+      const calibrated = buildCalibratedParcelPolygon({
+        centerLat: center.lat,
+        centerLon: center.lon,
+        targetAreaHectares: areaHa,
+      });
+
+      const updated = await apiClient.updateParcel(
+        session,
+        selectedParcel.parcelId,
+        {
+          parcelName: parcelNameInput.trim(),
+          surveyOrGatNumber: parcelSurveyInput.trim(),
+          declaredAreaHectares: areaHa,
+          boundaryGeoJson: calibrated.polygon,
+          areaDiscrepancyAcknowledged: true,
+        }
+      );
+
+      await loadAllWorkspaceData(session);
+      setActiveModal(null);
+      setBannerMessage({
+        type: 'success',
+        title: updated.feedback?.message ?? 'Land Parcel Updated',
+        detail:
+          updated.feedback?.nextStepHint ??
+          `Updated "${updated.parcelName}" (Survey/Gat ${updated.surveyOrGatNumber}).`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Could Not Update Land Parcel',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please check the land parcel details.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleParcelStatusTransition = async (
+    parcel: LandParcelResponseDto,
+    targetStatus: 'PROVISIONAL' | 'VERIFIED' | 'DISPUTED',
+    disputeNote?: string
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const updated = await apiClient.updateParcel(session, parcel.parcelId, {
+        targetLifecycleStatus: targetStatus,
+        disputeReason: disputeNote,
+      });
+      await loadAllWorkspaceData(session);
+      setBannerMessage({
+        type: 'success',
+        title: updated.feedback?.message ?? 'Land Status Updated',
+        detail:
+          updated.feedback?.nextStepHint ??
+          `Land status updated to ${updated.farmerFriendlyStatusBadge}.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Status Change Not Allowed',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Unable to update land status.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCheckMarketplaceReadiness = async (
+    parcel: LandParcelResponseDto
+  ) => {
+    if (!session) return;
+    setBannerMessage(null);
+    try {
+      await apiClient.checkParcelWorkflowEligibility(
+        session,
+        parcel.parcelId,
+        'MARKETPLACE_LISTING'
+      );
+      setBannerMessage({
+        type: 'success',
+        title: 'Eligible for Marketplace & Organic Certification',
+        detail: `"${parcel.parcelName}" (Survey/Gat ${parcel.surveyOrGatNumber}) is verified and ready for produce marketplace listings and organic certification.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'info',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Verification Needed for Marketplace',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'This land parcel can be used for daily farming and plots, but marketplace selling requires record verification first.',
+      });
+    }
+  };
+
+  const handleCreatePlotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || !parentParcelForPlotModal || !createPlotBoundaryPreview) {
+      return;
+    }
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const areaHa = Number.parseFloat(plotAreaHaInput);
+      const created = await apiClient.createPlot(session, {
+        farmId: parentParcelForPlotModal.farmId,
+        parcelId: parentParcelForPlotModal.parcelId,
+        plotName: plotNameInput.trim(),
+        declaredAreaHectares: areaHa,
+        boundaryGeoJson: createPlotBoundaryPreview.polygon,
+        areaDiscrepancyAcknowledged: true,
+        soilType: plotSoilType,
+        irrigationSource: plotIrrigationSource,
+        initialStatus:
+          plotStatusInput === 'ARCHIVED' ? 'ACTIVE' : plotStatusInput,
+      });
+
+      await loadAllWorkspaceData(session);
+      setSelectedFarmId(parentParcelForPlotModal.farmId);
+      setSelectedParcelId(parentParcelForPlotModal.parcelId);
+      setActiveModal(null);
+      setActiveScreen('PARCEL_DETAIL');
+      setBannerMessage({
+        type: 'success',
+        title: created.feedback?.message ?? 'Cultivation Plot Saved',
+        detail:
+          created.feedback?.nextStepHint ??
+          `Created plot "${created.plotName}" (${created.computedAreaHectares} ha).`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Please Check Plot Section',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please select a plot section that does not overlap an existing plot inside this land parcel.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEditPlotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || !editingPlotId) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const updated = await apiClient.updatePlot(session, editingPlotId, {
+        plotName: plotNameInput.trim(),
+        soilType: plotSoilType,
+        irrigationSource: plotIrrigationSource,
+        plotStatus: plotStatusInput,
+      });
+
+      await loadAllWorkspaceData(session);
+      setActiveModal(null);
+      setEditingPlotId(null);
+      setBannerMessage({
+        type: 'success',
+        title: updated.feedback?.message ?? 'Plot Updated',
+        detail:
+          updated.feedback?.nextStepHint ??
+          `Updated plot "${updated.plotName}" (${updated.farmerFriendlyStatusLabel}).`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Could Not Update Plot',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please check the plot name and details.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const formatSoilLabel = (code: string): string => {
+    switch (code) {
+      case 'BLACK_COTTON_REGUR':
+        return t.soilBlackCotton;
+      case 'RED_LOAM':
+        return t.soilRedLoam;
+      case 'ALLUVIAL_RIVER':
+        return t.soilAlluvial;
+      case 'LATERITE':
+        return t.soilLaterite;
+      default:
+        return code;
+    }
+  };
+
+  const formatIrrigationLabel = (code: string): string => {
+    switch (code) {
+      case 'DRIP_IRRIGATION':
+        return t.irrigationDrip;
+      case 'WELL_BOREWELL':
+        return t.irrigationWell;
+      case 'CANAL_WATER':
+        return t.irrigationCanal;
+      case 'RAINFED':
+        return t.irrigationRainfed;
+      default:
+        return code;
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20 md:pb-12">
+      {/* ====================================================================
+          TOP BAR CONTRACT (3 Zones separated by gap-8: Brand | 4 Nav Links | 1 Primary CTA)
+          ==================================================================== */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 border-b border-slate-200 bg-white/95 px-4 py-3.5 backdrop-blur-md sm:px-6">
+        <a
+          href="#home"
+          onClick={(e) => {
+            e.preventDefault();
+            setActiveScreen('HOME');
+          }}
+          className="font-display text-lg font-bold tracking-tight text-emerald-950 whitespace-nowrap shrink-0"
+        >
+          {t.brandName}
+        </a>
+
+        <nav
+          aria-label="Primary Navigation"
+          className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
+        >
+          <a
+            href="#home"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveScreen('HOME');
+            }}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeScreen === 'HOME'
+                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                : 'hover:text-slate-900'
+            }`}
+          >
+            {t.navHome}
+          </a>
+          <a
+            href="#farms"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveScreen('FARMS_LIST');
+            }}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeScreen === 'FARMS_LIST' || activeScreen === 'FARM_DETAIL'
+                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                : 'hover:text-slate-900'
+            }`}
+          >
+            {t.navFarms}
+          </a>
+          <a
+            href="#parcels"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveScreen('PARCELS_LIST');
+            }}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeScreen === 'PARCELS_LIST' ||
+              activeScreen === 'PARCEL_DETAIL'
+                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                : 'hover:text-slate-900'
+            }`}
+          >
+            {t.navParcels}
+          </a>
+          <a
+            href="#plots"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveScreen('PLOTS_LIST');
+            }}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeScreen === 'PLOTS_LIST'
+                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                : 'hover:text-slate-900'
+            }`}
+          >
+            {t.navPlots}
+          </a>
+        </nav>
+
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (!session) {
+                const el = document.getElementById('farmer-signin-card');
+                el?.scrollIntoView({ behavior: 'smooth' });
+              } else {
+                openCreateFarmModal();
+              }
+            }}
+            className="min-h-[44px] rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 whitespace-nowrap shrink-0"
+          >
+            {t.ctaAddFarm}
+          </button>
+        </div>
+      </header>
+
+      {/* ====================================================================
+          WORKSPACE UTILITY BAR (Language Switcher & Farmer Profile / Offline Indicator)
+          ==================================================================== */}
+      <div className="border-b border-slate-200/80 bg-white px-4 py-2.5 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Globe className="h-4 w-4 text-slate-500" aria-hidden="true" />
+            <span className="text-xs font-medium text-slate-600">
+              {t.languageLabel}:
+            </span>
+            <div
+              role="group"
+              aria-label="Select Language"
+              className="flex items-center gap-1 rounded-lg bg-slate-100 p-1"
+            >
+              {(
+                [
+                  { code: 'en', label: 'English' },
+                  { code: 'hi', label: 'हिन्दी' },
+                  { code: 'mr', label: 'मराठी' },
+                ] as const
+              ).map((lang) => (
+                <button
+                  key={lang.code}
+                  type="button"
+                  onClick={() => handleLocaleSwitch(lang.code)}
+                  className={`min-h-[34px] rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    locale === lang.code
+                      ? 'bg-white text-emerald-950 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {lang.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+            <span className="flex items-center gap-1.5">
+              {isOnline ? (
+                <>
+                  <Wifi
+                    className="h-3.5 w-3.5 text-emerald-700"
+                    aria-hidden="true"
+                  />
+                  <span>{t.connectionOnline}</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff
+                    className="h-3.5 w-3.5 text-amber-700"
+                    aria-hidden="true"
+                  />
+                  <span className="font-medium text-amber-800">
+                    {t.connectionOffline}
+                  </span>
+                </>
+              )}
+            </span>
+
+            {session && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-slate-800">
+                  {session.displayName}
+                </span>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => void loadAllWorkspaceData(session)}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      isLoadingData ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span>Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium text-slate-600 underline hover:text-slate-900 whitespace-nowrap shrink-0"
+                >
+                  {t.signOutLabel}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ====================================================================
+          MAIN CONTENT CONTAINER
+          ==================================================================== */}
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        {bannerMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`mb-6 flex items-start justify-between gap-4 rounded-2xl border p-4 ${
+              bannerMessage.type === 'error'
+                ? 'border-red-200 bg-red-50 text-red-950'
+                : bannerMessage.type === 'info'
+                  ? 'border-amber-200 bg-amber-50 text-amber-950'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-950'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <CheckCircle2
+                className={`mt-0.5 h-5 w-5 shrink-0 ${
+                  bannerMessage.type === 'error'
+                    ? 'text-red-700'
+                    : bannerMessage.type === 'info'
+                      ? 'text-amber-700'
+                      : 'text-emerald-700'
+                }`}
+              />
+              <div>
+                <p className="text-sm font-semibold">{bannerMessage.title}</p>
+                <p className="mt-0.5 text-sm leading-relaxed">
+                  {bannerMessage.detail}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBannerMessage(null)}
+              className="min-h-[36px] min-w-[36px] rounded-lg px-2 text-xs font-semibold hover:bg-black/5 whitespace-nowrap shrink-0"
+            >
+              Close
+            </button>
+          </div>
+        )}
+
+        {/* ==================================================================
+            VIEW 0: FARMER SIGN-IN / ONBOARDING (When no session is active)
+            ================================================================== */}
+        {!session ? (
+          <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
+            <div className="relative flex min-h-[340px] flex-col justify-end overflow-hidden rounded-3xl border border-slate-200 bg-emerald-950 text-white lg:col-span-7">
+              {!heroImgBroken ? (
+                <img
+                  src={HERO_SUNRISE_IMAGE}
+                  alt="Sunrise over green Indian terraced farmland in Maharashtra"
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroImgBroken(true)}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-950" />
+              )}
+              <div className="relative z-10 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-6 sm:p-8">
+                <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
+                  {t.signInHeading}
+                </h1>
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-100 sm:text-base">
+                  {t.signInSubheading}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-emerald-100">
+                  <span>7/12 Survey &amp; Gat Records</span>
+                  <span aria-hidden="true">·</span>
+                  <span>English, हिन्दी &amp; मराठी</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Crop Plot Boundaries</span>
+                </div>
+              </div>
+            </div>
+
+            <div
+              id="farmer-signin-card"
+              className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-5"
+            >
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="font-display text-xl font-bold text-slate-900">
+                  {t.startUsingKrishiSetu}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSignInName('Ramesh Tukaram Patil');
+                    setSignInPhone('+919876543210');
+                    setSignInVillageGroup('Pimpalgaon Baswant Krishi Kutumb');
+                    setSignInRole('FARM_OPERATOR');
+                  }}
+                  className="min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 whitespace-nowrap shrink-0"
+                >
+                  {t.quickFillSampleFarmer}
+                </button>
+              </div>
+
+              <form onSubmit={handleSignInSubmit} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="signin-farmer-name"
+                    className="block text-sm font-semibold text-slate-800"
+                  >
+                    {t.farmerNameLabel} *
+                  </label>
+                  <input
+                    id="signin-farmer-name"
+                    type="text"
+                    required
+                    value={signInName}
+                    onChange={(e) => setSignInName(e.target.value)}
+                    placeholder={t.farmerNamePlaceholder}
+                    className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="signin-phone"
+                    className="block text-sm font-semibold text-slate-800"
+                  >
+                    {t.mobileNumberLabel} *
+                  </label>
+                  <input
+                    id="signin-phone"
+                    type="tel"
+                    required
+                    value={signInPhone}
+                    onChange={(e) => setSignInPhone(e.target.value)}
+                    placeholder="+919876543210"
+                    className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-700 focus:outline-none"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    {t.mobileNumberHint}
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="signin-village-group"
+                    className="block text-sm font-semibold text-slate-800"
+                  >
+                    {t.villageOrFarmGroupLabel}
+                  </label>
+                  <input
+                    id="signin-village-group"
+                    type="text"
+                    value={signInVillageGroup}
+                    onChange={(e) => setSignInVillageGroup(e.target.value)}
+                    placeholder={t.villageOrFarmGroupPlaceholder}
+                    className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="signin-role"
+                    className="block text-sm font-semibold text-slate-800"
+                  >
+                    {t.roleLabel}
+                  </label>
+                  <select
+                    id="signin-role"
+                    value={signInRole}
+                    onChange={(e) =>
+                      setSignInRole(e.target.value as DomainRole)
+                    }
+                    className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+                  >
+                    <option value="FARM_OPERATOR">{t.roleFarmOperator}</option>
+                    <option value="FARM_MANAGER">{t.roleFarmManager}</option>
+                    <option value="LAND_OWNER">{t.roleLandOwner}</option>
+                  </select>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full min-h-[48px] rounded-xl bg-emerald-800 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-900 disabled:opacity-60 whitespace-nowrap shrink-0"
+                >
+                  {isSubmitting ? t.savingLabel : t.startUsingKrishiSetu}
+                </button>
+              </form>
+            </div>
+          </div>
+        ) : (
+          /* ==================================================================
+             AUTHENTICATED FARMER APPLICATION SCREENS
+             ================================================================== */
+          <div className="space-y-8">
+            {/* ==============================================================
+                SCREEN 1: HOME SCREEN
+                ============================================================== */}
+            {activeScreen === 'HOME' && (
+              <div className="space-y-8">
+                {/* Welcome Banner + Summary Strip */}
+                <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
+                  <div className="grid grid-cols-1 items-stretch lg:grid-cols-12">
+                    <div className="flex flex-col justify-between p-6 sm:p-8 lg:col-span-7">
+                      <div>
+                        <p className="text-xs font-medium text-emerald-800">
+                          {session.workspaceName} · {session.publicDisplayId}
+                        </p>
+                        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                          {t.welcomeGreeting}, {session.displayName}
+                        </h1>
+                        <p className="mt-2 max-w-xl text-sm text-slate-600 sm:text-base">
+                          {t.homeTagline}
+                        </p>
+                      </div>
+
+                      {/* Primary Quick Actions (Add Farm, Add Land, Add Plot) */}
+                      <div className="mt-6">
+                        <p className="mb-2.5 text-xs font-semibold text-slate-500">
+                          {t.quickActionsHeading}
+                        </p>
+                        <div className="flex flex-wrap gap-3">
+                          <button
+                            type="button"
+                            onClick={openCreateFarmModal}
+                            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                          >
+                            <Plus className="h-4 w-4" />
+                            <span>{t.actionAddFarm}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openCreateParcelModal()}
+                            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+                          >
+                            <FolderPlus className="h-4 w-4 text-emerald-800" />
+                            <span>{t.actionAddParcel}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openCreatePlotModal()}
+                            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+                          >
+                            <Sprout className="h-4 w-4 text-emerald-800" />
+                            <span>{t.actionAddPlot}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="relative min-h-[220px] bg-emerald-950 lg:col-span-5">
+                      {!heroImgBroken ? (
+                        <img
+                          src={HERO_SUNRISE_IMAGE}
+                          alt="Green irrigated farmland at sunrise"
+                          referrerPolicy="no-referrer"
+                          onError={() => setHeroImgBroken(true)}
+                          className="h-full w-full object-cover lg:h-full"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-900 to-teal-950 p-6 text-white">
+                          <Tractor className="h-12 w-12 opacity-60" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 4-Column Farm Summary Strip (Full-width below hero split) */}
+                  <div className="grid grid-cols-2 gap-4 border-t border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-4 sm:p-6">
+                    <div>
+                      <p className="text-xs font-medium text-slate-500">
+                        {t.summaryFarms}
+                      </p>
+                      <p
+                        data-testid="home-farm-count"
+                        className="mt-1 font-display text-2xl font-bold text-slate-900 tabular-nums"
+                      >
+                        {farms.length}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-slate-500">
+                        {t.summaryParcels}
+                      </p>
+                      <p
+                        data-testid="home-parcel-count"
+                        className="mt-1 font-display text-2xl font-bold text-slate-900 tabular-nums"
+                      >
+                        {parcels.length}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-slate-500">
+                        {t.summaryPlots}
+                      </p>
+                      <p
+                        data-testid="home-plot-count"
+                        className="mt-1 font-display text-2xl font-bold text-slate-900 tabular-nums"
+                      >
+                        {plots.length}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-slate-500">
+                        {t.summaryStatus}
+                      </p>
+                      <p className="mt-1 text-base font-semibold text-emerald-900">
+                        {farms.length > 0
+                          ? t.statusReady
+                          : t.statusSetupNeeded}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                {/* My Farms Section */}
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-xl font-bold text-slate-900">
+                      {t.myFarmsHeading}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={openCreateFarmModal}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{t.actionAddFarm}</span>
+                    </button>
+                  </div>
+
+                  {isLoadingData && farms.length === 0 ? (
+                    <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+                      Loading your farm records...
+                    </div>
+                  ) : farms.length === 0 ? (
+                    <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center sm:p-10">
+                      <Tractor className="mx-auto h-10 w-10 text-emerald-800" />
+                      <h3 className="mt-3 font-display text-lg font-bold text-slate-900">
+                        {t.emptyFarmsTitle}
+                      </h3>
+                      <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+                        {t.emptyFarmsDescription}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={openCreateFarmModal}
+                        className="mt-5 inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-emerald-800 px-6 py-3 text-sm font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>{t.actionAddFarm}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {farms.map((farm) => {
+                        const farmParcelsCount = parcels.filter(
+                          (p) => p.farmId === farm.farmId
+                        ).length;
+                        const farmPlotsCount = plots.filter(
+                          (pl) => pl.farmId === farm.farmId
+                        ).length;
+                        return (
+                          <div
+                            key={farm.farmId}
+                            className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300"
+                          >
+                            <div>
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <h3 className="font-display text-lg font-bold text-slate-900">
+                                    {farm.farmName}
+                                  </h3>
+                                  <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
+                                    <MapPin className="h-3.5 w-3.5 text-emerald-800 shrink-0" />
+                                    <span>
+                                      {farm.location.villageName},{' '}
+                                      {farm.location.talukaName},{' '}
+                                      {farm.location.districtName} (
+                                      {farm.location.stateCode})
+                                    </span>
+                                  </p>
+                                </div>
+                                <span className="text-xs font-medium text-emerald-900">
+                                  {farm.statusLabel}
+                                </span>
+                              </div>
+
+                              {/* Clean unboxed metadata with typographic separators */}
+                              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600 tabular-nums">
+                                <span className="font-semibold text-slate-900">
+                                  {farm.declaredAreaHectares.toFixed(2)}{' '}
+                                  {t.unitHectares} (
+                                  {hectaresToAcres(farm.declaredAreaHectares)}{' '}
+                                  {t.unitAcres})
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {farmParcelsCount} {t.parcelsCountLabel}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {farmPlotsCount} {t.plotsCountLabel}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="mt-4 flex flex-wrap items-center gap-2 pt-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedFarmId(farm.farmId);
+                                  setActiveScreen('FARM_DETAIL');
+                                }}
+                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                              >
+                                <span>{t.viewDetails}</span>
+                                <ChevronRight className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditFarmModal(farm)}
+                                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                <span>{t.editDetails}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openCreateParcelModal(farm.farmId)
+                                }
+                                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 whitespace-nowrap shrink-0"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>{t.actionAddParcel}</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {/* ==============================================================
+                SCREEN 2: ALL FARMS LIST
+                ============================================================== */}
+            {activeScreen === 'FARMS_LIST' && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveScreen('HOME')}
+                      className="inline-flex min-h-[38px] items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span>{t.backToHome}</span>
+                    </button>
+                    <h1 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                      {t.myFarmsHeading} ({farms.length})
+                    </h1>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openCreateFarmModal}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>{t.actionAddFarm}</span>
+                  </button>
+                </div>
+
+                {farms.length === 0 ? (
+                  <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center">
+                    <p className="font-display text-lg font-bold text-slate-900">
+                      {t.emptyFarmsTitle}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-600">
+                      {t.emptyFarmsDescription}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={openCreateFarmModal}
+                      className="mt-4 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{t.actionAddFarm}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {farms.map((farm) => {
+                      const farmParcelsCount = parcels.filter(
+                        (p) => p.farmId === farm.farmId
+                      ).length;
+                      const farmPlotsCount = plots.filter(
+                        (pl) => pl.farmId === farm.farmId
+                      ).length;
+                      return (
+                        <div
+                          key={farm.farmId}
+                          className="rounded-2xl border border-slate-200 bg-white p-5"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <h2 className="font-display text-lg font-bold text-slate-900">
+                                {farm.farmName}
+                              </h2>
+                              <p className="mt-1 text-xs text-slate-600">
+                                {farm.location.villageName},{' '}
+                                {farm.location.talukaName},{' '}
+                                {farm.location.districtName} (
+                                {farm.location.stateCode})
+                              </p>
+                            </div>
+                            <span className="text-xs font-medium text-emerald-900">
+                              {farm.statusLabel}
+                            </span>
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600 tabular-nums">
+                            <span className="font-semibold text-slate-900">
+                              {farm.declaredAreaHectares.toFixed(2)}{' '}
+                              {t.unitHectares}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {farmParcelsCount} {t.parcelsCountLabel}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {farmPlotsCount} {t.plotsCountLabel}
+                            </span>
+                          </div>
+
+                          <div className="mt-4 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedFarmId(farm.farmId);
+                                setActiveScreen('FARM_DETAIL');
+                              }}
+                              className="min-h-[44px] flex-1 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900"
+                            >
+                              {t.viewDetails}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditFarmModal(farm)}
+                              className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              {t.editDetails}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ==============================================================
+                SCREEN 3: FARM DETAILS (Farm Info + Land Parcels + Plots)
+                ============================================================== */}
+            {activeScreen === 'FARM_DETAIL' && selectedFarm && (
+              <div className="space-y-8">
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveScreen('HOME')}
+                    className="inline-flex min-h-[38px] items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    <span>{t.backToHome}</span>
+                  </button>
+
+                  <div className="mt-2 rounded-3xl border border-slate-200 bg-white p-6">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-medium text-slate-500">
+                          {selectedFarm.publicDisplayId} ·{' '}
+                          {selectedFarm.statusLabel}
+                        </p>
+                        <h1 className="mt-1 font-display text-2xl font-bold text-slate-900 sm:text-3xl">
+                          {selectedFarm.farmName}
+                        </h1>
+                        <p className="mt-1 text-sm text-slate-600">
+                          {selectedFarm.location.villageName},{' '}
+                          {selectedFarm.location.talukaName},{' '}
+                          {selectedFarm.location.districtName} (
+                          {selectedFarm.location.stateCode})
+                        </p>
+                        {selectedFarm.notes && (
+                          <p className="mt-1.5 text-xs text-slate-500">
+                            {selectedFarm.notes}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditFarmModal(selectedFarm)}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>{t.editDetails}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCreateParcelModal(selectedFarm.farmId)
+                          }
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="h-4 w-4" />
+                          <span>{t.addLandParcelButton}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-4">
+                      <div>
+                        <p className="text-xs text-slate-500">
+                          {t.totalAreaHectaresLabel}
+                        </p>
+                        <p className="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
+                          {selectedFarm.declaredAreaHectares.toFixed(2)}{' '}
+                          {t.unitHectares} (
+                          {hectaresToAcres(selectedFarm.declaredAreaHectares)}{' '}
+                          {t.unitAcres})
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500">
+                          {t.summaryParcels}
+                        </p>
+                        <p className="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
+                          {parcelsForSelectedFarm.length}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500">
+                          {t.summaryPlots}
+                        </p>
+                        <p className="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
+                          {plotsForSelectedFarm.length}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500">
+                          Operational Authority
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-emerald-900">
+                          {session.displayName}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Land Parcels inside this Farm */}
+                <section className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-display text-xl font-bold text-slate-900">
+                      {t.landParcelsHeading} ({parcelsForSelectedFarm.length})
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => openCreateParcelModal(selectedFarm.farmId)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                    >
+                      <span>{t.addLandParcelButton}</span>
+                    </button>
+                  </div>
+
+                  {parcelsForSelectedFarm.length === 0 ? (
+                    <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center">
+                      <Layers className="mx-auto h-9 w-9 text-emerald-800" />
+                      <h3 className="mt-2 font-display text-lg font-bold text-slate-900">
+                        {t.emptyParcelsTitle}
+                      </h3>
+                      <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+                        {t.emptyParcelsDescription}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCreateParcelModal(selectedFarm.farmId)
+                        }
+                        className="mt-4 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900"
+                      >
+                        <span>{t.addLandParcelButton}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {parcelsForSelectedFarm.map((parcel) => {
+                        const parcelPlots = plots.filter(
+                          (pl) => pl.parcelId === parcel.parcelId
+                        );
+                        return (
+                          <div
+                            key={parcel.parcelId}
+                            className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5"
+                          >
+                            <div>
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <p className="text-xs font-semibold text-emerald-900">
+                                    {t.surveyLabelShort}{' '}
+                                    {parcel.surveyOrGatNumber}
+                                  </p>
+                                  <h3 className="mt-0.5 font-display text-lg font-bold text-slate-900">
+                                    {parcel.parcelName}
+                                  </h3>
+                                </div>
+                                <span className="text-xs font-medium text-slate-700">
+                                  {parcel.farmerFriendlyStatusBadge}
+                                </span>
+                              </div>
+
+                              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600 tabular-nums">
+                                <span className="font-semibold text-slate-900">
+                                  {parcel.computedAreaHectares.toFixed(2)}{' '}
+                                  {t.unitHectares} (
+                                  {hectaresToAcres(parcel.computedAreaHectares)}{' '}
+                                  {t.unitAcres})
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>{parcel.location.villageName}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {parcelPlots.length} {t.plotsCountLabel}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="mt-4 flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedParcelId(parcel.parcelId);
+                                  setActiveScreen('PARCEL_DETAIL');
+                                }}
+                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                              >
+                                <span>{t.viewDetails}</span>
+                                <ChevronRight className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditParcelModal(parcel)}
+                                className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                <span>{t.editDetails}</span>
+                              </button>
+                              {parcel.eligibility
+                                .canAddPlotsAndFarmOperations && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openCreatePlotModal(parcel.parcelId)
+                                  }
+                                  className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 whitespace-nowrap shrink-0"
+                                >
+                                  <span>{t.addPlotButton}</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* Plots inside this Farm */}
+                <section className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-display text-xl font-bold text-slate-900">
+                      {t.plotsHeading} ({plotsForSelectedFarm.length})
+                    </h2>
+                    {parcelsForSelectedFarm.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCreatePlotModal(
+                            parcelsForSelectedFarm[0]?.parcelId
+                          )
+                        }
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                      >
+                        <span>{t.addPlotButton}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {plotsForSelectedFarm.length === 0 ? (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
+                      {t.emptyPlotsDescription}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {plotsForSelectedFarm.map((plot) => {
+                        const parentParcel = parcels.find(
+                          (p) => p.parcelId === plot.parcelId
+                        );
+                        return (
+                          <div
+                            key={plot.plotId}
+                            className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4"
+                          >
+                            <div>
+                              <h3 className="font-display text-base font-bold text-slate-900">
+                                {plot.plotName}
+                              </h3>
+                              <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                                {plot.computedAreaHectares.toFixed(2)}{' '}
+                                {t.unitHectares} ·{' '}
+                                {plot.farmerFriendlyStatusLabel}
+                                {parentParcel
+                                  ? ` · ${parentParcel.parcelName}`
+                                  : ''}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {formatSoilLabel(plot.soilType)} ·{' '}
+                                {formatIrrigationLabel(plot.irrigationSource)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openEditPlotModal(plot)}
+                              className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                            >
+                              {t.editDetails}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {/* ==============================================================
+                SCREEN 4: PARCEL DETAILS (Map + Status + Ownership + Plots)
+                ============================================================== */}
+            {activeScreen === 'PARCEL_DETAIL' && selectedParcel && (
+              <div className="space-y-8">
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedFarmId(selectedParcel.farmId);
+                      setActiveScreen('FARM_DETAIL');
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    <span>{t.backToFarm}</span>
+                  </button>
+
+                  <div className="mt-2 grid grid-cols-1 gap-6 lg:grid-cols-12">
+                    <div className="rounded-3xl border border-slate-200 bg-white p-6 lg:col-span-7">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold text-emerald-900">
+                            {t.surveyLabelShort}{' '}
+                            {selectedParcel.surveyOrGatNumber} ·{' '}
+                            {selectedParcel.farmerFriendlyStatusBadge}
+                          </p>
+                          <h1 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                            {selectedParcel.parcelName}
+                          </h1>
+                          <p className="mt-1 text-sm text-slate-600">
+                            {selectedParcel.location.villageName},{' '}
+                            {selectedParcel.location.talukaName},{' '}
+                            {selectedParcel.location.districtName} (
+                            {selectedParcel.location.stateCode})
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditParcelModal(selectedParcel)}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>{t.editDetails}</span>
+                          </button>
+                          {selectedParcel.eligibility
+                            .canAddPlotsAndFarmOperations && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openCreatePlotModal(selectedParcel.parcelId)
+                              }
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                            >
+                              <span>{t.addPlotButton}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-3 tabular-nums">
+                        <div>
+                          <p className="text-xs text-slate-500">
+                            {t.parcelAreaHectaresLabel}
+                          </p>
+                          <p className="mt-0.5 text-base font-bold text-slate-900">
+                            {selectedParcel.computedAreaHectares.toFixed(2)}{' '}
+                            {t.unitHectares} (
+                            {hectaresToAcres(
+                              selectedParcel.computedAreaHectares
+                            )}{' '}
+                            {t.unitAcres})
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">
+                            {t.plotsCountLabel}
+                          </p>
+                          <p className="mt-0.5 text-base font-bold text-slate-900">
+                            {plotsForSelectedParcel.length}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Record Note</p>
+                          <p className="mt-0.5 text-xs font-medium text-slate-700">
+                            7/12 Farm Record
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Landholding & Operational Permission Summary */}
+                      <div className="mt-5 border-t border-slate-100 pt-4">
+                        <p className="text-xs font-semibold text-slate-700">
+                          {t.ownershipRelationshipLabel}
+                        </p>
+                        <div className="mt-2 space-y-2">
+                          {selectedParcel.relationships.map((rel) => (
+                            <div
+                              key={rel.relationshipId}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700"
+                            >
+                              <span className="font-semibold text-slate-900">
+                                {rel.holderDisplayName} ({rel.relationshipType}{' '}
+                                · {rel.ownershipSharePct}%)
+                              </span>
+                              <span>
+                                {rel.grantsOperationalAccess
+                                  ? 'Daily Farm Operations Enabled'
+                                  : 'Record Owner Only (No Daily Edit)'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Guided Status & Readiness Actions */}
+                      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+                        {selectedParcel.lifecycleStatus !== 'VERIFIED' &&
+                          selectedParcel.lifecycleStatus !== 'ARCHIVED' && (
+                            <button
+                              type="button"
+                              disabled={isSubmitting}
+                              onClick={() =>
+                                void handleParcelStatusTransition(
+                                  selectedParcel,
+                                  'VERIFIED'
+                                )
+                              }
+                              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-700 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                            >
+                              <ShieldCheck className="h-4 w-4 text-emerald-800" />
+                              <span>{t.verifyParcelButton}</span>
+                            </button>
+                          )}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCheckMarketplaceReadiness(selectedParcel)
+                          }
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                        >
+                          <UserCheck className="h-4 w-4 text-slate-600" />
+                          <span>{t.checkMarketplaceEligibilityButton}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Right Column: Live SVG Boundary Map of Parcel + Child Plots */}
+                    <div className="lg:col-span-5">
+                      <BoundaryMapPreview
+                        parcelName={`${selectedParcel.parcelName} (${t.surveyLabelShort} ${selectedParcel.surveyOrGatNumber})`}
+                        parcelAreaHectares={selectedParcel.computedAreaHectares}
+                        parcelBoundary={selectedParcel.boundaryGeoJson}
+                        plots={plotsForSelectedParcel.map((pl) => ({
+                          id: pl.plotId,
+                          name: pl.plotName,
+                          areaHectares: pl.computedAreaHectares,
+                          status: pl.farmerFriendlyStatusLabel,
+                          boundary: pl.boundaryGeoJson,
+                        }))}
+                        unitHectaresLabel={t.unitHectares}
+                        unitAcresLabel={t.unitAcres}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Child Cultivation Plots inside this Land Parcel */}
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-xl font-bold text-slate-900">
+                      {t.plotsHeading} ({plotsForSelectedParcel.length})
+                    </h2>
+                    {selectedParcel.eligibility
+                      .canAddPlotsAndFarmOperations && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCreatePlotModal(selectedParcel.parcelId)
+                        }
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                      >
+                        <span>{t.addPlotButton}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {plotsForSelectedParcel.length === 0 ? (
+                    <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center">
+                      <Sprout className="mx-auto h-9 w-9 text-emerald-800" />
+                      <h3 className="mt-2 font-display text-lg font-bold text-slate-900">
+                        {t.emptyPlotsTitle}
+                      </h3>
+                      <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+                        {t.emptyPlotsDescription}
+                      </p>
+                      {selectedParcel.eligibility
+                        .canAddPlotsAndFarmOperations && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCreatePlotModal(selectedParcel.parcelId)
+                          }
+                          className="mt-4 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900"
+                        >
+                          <span>{t.addPlotButton}</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {plotsForSelectedParcel.map((plot) => (
+                        <div
+                          key={plot.plotId}
+                          className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5"
+                        >
+                          <div>
+                            <h3 className="font-display text-lg font-bold text-slate-900">
+                              {plot.plotName}
+                            </h3>
+                            <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                              {plot.computedAreaHectares.toFixed(2)}{' '}
+                              {t.unitHectares} (
+                              {hectaresToAcres(plot.computedAreaHectares)}{' '}
+                              {t.unitAcres}) · {plot.farmerFriendlyStatusLabel}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {formatSoilLabel(plot.soilType)} ·{' '}
+                              {formatIrrigationLabel(plot.irrigationSource)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openEditPlotModal(plot)}
+                            className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                          >
+                            {t.editDetails}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {/* ==============================================================
+                SCREEN 5: ALL LAND PARCELS LIST
+                ============================================================== */}
+            {activeScreen === 'PARCELS_LIST' && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveScreen('HOME')}
+                      className="inline-flex min-h-[38px] items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span>{t.backToHome}</span>
+                    </button>
+                    <h1 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                      {t.landParcelsHeading} ({parcels.length})
+                    </h1>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openCreateParcelModal()}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                  >
+                    <span>{t.addLandParcelButton}</span>
+                  </button>
+                </div>
+
+                {parcels.length === 0 ? (
+                  <div className="grid grid-cols-1 items-center gap-6 rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 lg:grid-cols-12">
+                    <div className="lg:col-span-7">
+                      <h2 className="font-display text-xl font-bold text-slate-900">
+                        {t.emptyParcelsTitle}
+                      </h2>
+                      <p className="mt-1 text-sm text-slate-600">
+                        {t.emptyParcelsDescription}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => openCreateParcelModal()}
+                        className="mt-5 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900"
+                      >
+                        <span>{t.addLandParcelButton}</span>
+                      </button>
+                    </div>
+                    <div className="overflow-hidden rounded-2xl border border-slate-200 lg:col-span-5">
+                      {!aerialImgBroken ? (
+                        <img
+                          src={PARCEL_AERIAL_IMAGE}
+                          alt="Aerial view of Indian agricultural land parcels and earthen bunds"
+                          referrerPolicy="no-referrer"
+                          onError={() => setAerialImgBroken(true)}
+                          className="h-48 w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-48 items-center justify-center bg-emerald-900 text-white">
+                          <Compass className="h-10 w-10 opacity-70" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {parcels.map((parcel) => {
+                      const parcelPlotsCount = plots.filter(
+                        (pl) => pl.parcelId === parcel.parcelId
+                      ).length;
+                      return (
+                        <div
+                          key={parcel.parcelId}
+                          className="rounded-2xl border border-slate-200 bg-white p-5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-xs font-semibold text-emerald-900">
+                                {t.surveyLabelShort}{' '}
+                                {parcel.surveyOrGatNumber}
+                              </p>
+                              <h2 className="mt-0.5 font-display text-lg font-bold text-slate-900">
+                                {parcel.parcelName}
+                              </h2>
+                            </div>
+                            <span className="text-xs font-medium text-slate-700">
+                              {parcel.farmerFriendlyStatusBadge}
+                            </span>
+                          </div>
+
+                          <p className="mt-2 text-xs text-slate-600 tabular-nums">
+                            {parcel.computedAreaHectares.toFixed(2)}{' '}
+                            {t.unitHectares} · {parcel.location.villageName} ·{' '}
+                            {parcelPlotsCount} {t.plotsCountLabel}
+                          </p>
+
+                          <div className="mt-4 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedParcelId(parcel.parcelId);
+                                setActiveScreen('PARCEL_DETAIL');
+                              }}
+                              className="min-h-[44px] flex-1 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900"
+                            >
+                              {t.viewDetails}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditParcelModal(parcel)}
+                              className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              {t.editDetails}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ==============================================================
+                SCREEN 6: ALL CULTIVATION PLOTS LIST
+                ============================================================== */}
+            {activeScreen === 'PLOTS_LIST' && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveScreen('HOME')}
+                      className="inline-flex min-h-[38px] items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span>{t.backToHome}</span>
+                    </button>
+                    <h1 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                      {t.plotsHeading} ({plots.length})
+                    </h1>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openCreatePlotModal()}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                  >
+                    <span>{t.addPlotButton}</span>
+                  </button>
+                </div>
+
+                {plots.length === 0 ? (
+                  <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center">
+                    <Sprout className="mx-auto h-9 w-9 text-emerald-800" />
+                    <h2 className="mt-2 font-display text-lg font-bold text-slate-900">
+                      {t.emptyPlotsTitle}
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                      {t.emptyPlotsDescription}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => openCreatePlotModal()}
+                      className="mt-4 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900"
+                    >
+                      <span>{t.addPlotButton}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {plots.map((plot) => {
+                      const parentParcel = parcels.find(
+                        (p) => p.parcelId === plot.parcelId
+                      );
+                      return (
+                        <div
+                          key={plot.plotId}
+                          className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5"
+                        >
+                          <div>
+                            <h2 className="font-display text-lg font-bold text-slate-900">
+                              {plot.plotName}
+                            </h2>
+                            <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                              {plot.computedAreaHectares.toFixed(2)}{' '}
+                              {t.unitHectares} ·{' '}
+                              {plot.farmerFriendlyStatusLabel}
+                              {parentParcel
+                                ? ` · ${parentParcel.parcelName} (${t.surveyLabelShort} ${parentParcel.surveyOrGatNumber})`
+                                : ''}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {formatSoilLabel(plot.soilType)} ·{' '}
+                              {formatIrrigationLabel(plot.irrigationSource)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openEditPlotModal(plot)}
+                            className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                          >
+                            {t.editDetails}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* ====================================================================
+          MOBILE THUMB-ZONE BOTTOM NAVIGATION BAR (Only on small screens when signed in)
+          ==================================================================== */}
+      {session && (
+        <nav
+          aria-label="Mobile Bottom Navigation"
+          className="fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-4 items-center border-t border-slate-200 bg-white/95 px-2 backdrop-blur-md md:hidden"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveScreen('HOME')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+              activeScreen === 'HOME' ? 'text-emerald-900' : 'text-slate-500'
+            }`}
+          >
+            <Home className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navHome}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveScreen('FARMS_LIST')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+              activeScreen === 'FARMS_LIST' || activeScreen === 'FARM_DETAIL'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Tractor className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navFarms}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveScreen('PARCELS_LIST')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+              activeScreen === 'PARCELS_LIST' ||
+              activeScreen === 'PARCEL_DETAIL'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Layers className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navParcels}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveScreen('PLOTS_LIST')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+              activeScreen === 'PLOTS_LIST'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Sprout className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navPlots}</span>
+          </button>
+        </nav>
+      )}
+
+      {/* ====================================================================
+          GUIDED WORKFLOW MODALS (Farm, Land Parcel, Cultivation Plot)
+          ==================================================================== */}
+      {(activeModal === 'CREATE_FARM' || activeModal === 'EDIT_FARM') && (
+        <FarmWorkflowModal
+          mode={activeModal}
+          t={t}
+          isSubmitting={isSubmitting}
+          farmNameInput={farmNameInput}
+          setFarmNameInput={setFarmNameInput}
+          farmStateCode={farmStateCode}
+          onStateChange={handleStateChange}
+          farmDistrictName={farmDistrictName}
+          onDistrictChange={handleDistrictChange}
+          farmTalukaName={farmTalukaName}
+          onTalukaChange={handleTalukaChange}
+          farmVillageName={farmVillageName}
+          setFarmVillageName={setFarmVillageName}
+          farmAreaHaInput={farmAreaHaInput}
+          setFarmAreaHaInput={setFarmAreaHaInput}
+          farmNotesInput={farmNotesInput}
+          setFarmNotesInput={setFarmNotesInput}
+          farmStatusInput={farmStatusInput}
+          setFarmStatusInput={setFarmStatusInput}
+          onSubmit={
+            activeModal === 'CREATE_FARM'
+              ? handleCreateFarmSubmit
+              : handleEditFarmSubmit
+          }
+          onCancel={() => setActiveModal(null)}
+        />
+      )}
+
+      {(activeModal === 'CREATE_PARCEL' || activeModal === 'EDIT_PARCEL') && (
+        <ParcelWorkflowModal
+          mode={activeModal}
+          t={t}
+          isSubmitting={isSubmitting}
+          farms={farms}
+          parcelFarmIdInput={parcelFarmIdInput}
+          setParcelFarmIdInput={setParcelFarmIdInput}
+          parcelNameInput={parcelNameInput}
+          setParcelNameInput={setParcelNameInput}
+          parcelSurveyInput={parcelSurveyInput}
+          setParcelSurveyInput={setParcelSurveyInput}
+          parcelAreaHaInput={parcelAreaHaInput}
+          setParcelAreaHaInput={setParcelAreaHaInput}
+          parcelInitialMode={parcelInitialMode}
+          setParcelInitialMode={setParcelInitialMode}
+          parcelRelationshipType={parcelRelationshipType}
+          setParcelRelationshipType={setParcelRelationshipType}
+          parcelLandownerName={parcelLandownerName}
+          setParcelLandownerName={setParcelLandownerName}
+          parcelGrantOperational={parcelGrantOperational}
+          setParcelGrantOperational={setParcelGrantOperational}
+          parcelGrantFinancial={parcelGrantFinancial}
+          setParcelGrantFinancial={setParcelGrantFinancial}
+          previewPolygon={createParcelBoundaryPreview.polygon}
+          previewAreaHectares={createParcelBoundaryPreview.computedAreaHectares}
+          onSubmit={
+            activeModal === 'CREATE_PARCEL'
+              ? handleCreateParcelSubmit
+              : handleEditParcelSubmit
+          }
+          onCancel={() => setActiveModal(null)}
+        />
+      )}
+
+      {(activeModal === 'CREATE_PLOT' || activeModal === 'EDIT_PLOT') && (
+        <PlotWorkflowModal
+          mode={activeModal}
+          t={t}
+          isSubmitting={isSubmitting}
+          parcels={parcels}
+          existingPlotsInParcel={plots.filter(
+            (pl) => pl.parcelId === plotParcelIdInput
+          )}
+          plotParcelIdInput={plotParcelIdInput}
+          onSelectParentParcel={(newParcelId) => {
+            setPlotParcelIdInput(newParcelId);
+            const p = parcels.find((item) => item.parcelId === newParcelId);
+            if (p) {
+              applyPlotPresetForParcel(p, plotSubdivisionPreset);
+            }
+          }}
+          plotNameInput={plotNameInput}
+          setPlotNameInput={setPlotNameInput}
+          plotSubdivisionPreset={plotSubdivisionPreset}
+          onSelectPreset={(preset) => {
+            if (parentParcelForPlotModal) {
+              applyPlotPresetForParcel(parentParcelForPlotModal, preset);
+            } else {
+              setPlotSubdivisionPreset(preset);
+            }
+          }}
+          plotAreaHaInput={plotAreaHaInput}
+          plotSoilType={plotSoilType}
+          setPlotSoilType={setPlotSoilType}
+          plotIrrigationSource={plotIrrigationSource}
+          setPlotIrrigationSource={setPlotIrrigationSource}
+          plotStatusInput={plotStatusInput}
+          setPlotStatusInput={setPlotStatusInput}
+          parentParcel={parentParcelForPlotModal}
+          previewPlotBoundary={createPlotBoundaryPreview?.polygon ?? null}
+          onSubmit={
+            activeModal === 'CREATE_PLOT'
+              ? handleCreatePlotSubmit
+              : handleEditPlotSubmit
+          }
+          onCancel={() => {
+            setActiveModal(null);
+            setEditingPlotId(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;

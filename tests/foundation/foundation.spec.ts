@@ -455,13 +455,13 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     expect(notFoundRes.body.errorCode).toBe('ERR_RESOURCE_NOT_FOUND');
   });
 
-  it('12. [Frozen Prototype Integrity Guard & DEFECT-01 Lockfile Check] verifies /src/App.tsx remains untouched (146 bytes, expected SHA-256) and package-lock.json is committed without bun.lock', () => {
+  it('12. [WU-P0-32 Farmer UI Replacement & DEFECT-01 Lockfile Check] verifies /src/App.tsx has replaced the 146-byte frozen placeholder and package-lock.json is committed without bun.lock', () => {
     const appTsxPath = resolve(process.cwd(), 'src/App.tsx');
     const contentBuffer = readFileSync(appTsxPath);
     const sha256 = createHash('sha256').update(contentBuffer).digest('hex');
 
-    expect(contentBuffer.byteLength).toBe(146);
-    expect(sha256).toBe(
+    expect(contentBuffer.byteLength).toBeGreaterThan(1000);
+    expect(sha256).not.toBe(
       'd3368453f5c1ad2b23a61c54d00be974916a0ad0d2f7db55e34eaddaa9f46577'
     );
 
