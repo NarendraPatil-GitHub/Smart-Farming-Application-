@@ -1,17 +1,17 @@
 # Phase 0 Requirements Baseline, Business Rules Catalog, Change Proposals & Acceptance Criteria
 
 - **Document ID**: `DOC-REQ-001`
-- **Title**: Phase 0 Functional Requirements, Non-Functional Requirements, Reconciled Business Rules Invariants & Explicit Change Proposals
-- **Version**: `1.1.0` *(Gate 2 Corrective Review Revision)*
-- **Status**: `Approved Baseline (With Explicit Proposed Clarifications CP-P0-001..004 Pending Owner Approval)`
+- **Title**: Phase 0 Functional Requirements, Non-Functional Requirements, Reconciled Business Rules Invariants & Approved Change Proposals (`CP-P0-001`..`004`)
+- **Version**: `1.2.0` *(Project Owner Gate 2 Approval Closeout Revision — `WU-P0-29`)*
+- **Status**: `Approved Baseline (With Change Proposals CP-P0-001..004 Approved by Project Owner at Gate 2)`
 - **Owner Agent**: Agent 2 — Requirements & Domain Architect
 - **Reviewer Agent**: Agent 8 — Independent QA & Verification Engineer
 - **Approval Authority**: Project Owner
 - **Phase**: Phase 0 — Foundation
-- **Work Unit**: `WU-P0-02`
+- **Work Unit**: `WU-P0-02`, `WU-P0-21`, `WU-P0-29`
 - **Created Date**: `2026-11-30`
 - **Last Updated Date**: `2026-11-30`
-- **Supersedes**: `DOC-REQ-001 v1.0.0`
+- **Supersedes**: `DOC-REQ-001 v1.1.0`
 - **Related Requirements**: `REQ-P0-TEN-001` through `REQ-P0-EXT-002`
 - **Related ADRs**: `ADR-0001` through `ADR-0008`
 - **Source Files / Schemas / Tests**: `/docs/MASTER_SPECIFICATION.md`, `/docs/12-testing/QA_STRATEGY_AND_PRE_IMPLEMENTATION_TEST_CATALOG.md`
@@ -22,7 +22,7 @@
 
 In compliance with Section 16 of the Gate 2 Corrective Review directive (*"Do not alter the Master Specification baseline. Do not silently change approved requirements. For requirement changes, create explicit change proposals"*):
 1. All 32 approved Gate 1 baseline requirements (`REQ-P0-TEN-001` through `REQ-P0-EXT-002`) remain intact in Section 2 without silent alteration.
-2. All technical refinements and clarifications identified during the Independent GitHub Gate 2 Review (Workstreams A–M) are formalized as explicit **Change Proposals (`CP-P0-001` through `CP-P0-004`)** in Section 4 (`Status: Proposed — Pending Project Owner Approval`) and reflected in the reconciled Business Rule Invariants (`BR-P0-01`..`BR-P0-18`) in Section 3.
+2. All technical refinements and clarifications identified during the Independent GitHub Gate 2 Review (Workstreams A–M) were formalized as explicit **Change Proposals (`CP-P0-001` through `CP-P0-004`)** in Section 4, which were **formally approved by the Project Owner at Gate 2 (`WU-P0-29`)**.
 
 ---
 
@@ -109,11 +109,11 @@ In compliance with Section 16 of the Gate 2 Corrective Review directive (*"Do no
 
 ## 4. Explicit Gate 2 Requirement Clarification & Change Proposals (`CP-P0-001` through `CP-P0-004`)
 
-In accordance with Section 16 of the Corrective Review directive, the following technical refinements are logged as explicit **Change Proposals (`Status: Proposed — Pending Project Owner Approval`)**:
+In accordance with Section 16 of the Corrective Review directive and the Project Owner's Gate 2 approval sign-off (`WU-P0-29`), the following Change Proposals are **`Approved`**:
 
-| Change Proposal ID | Target Requirement(s) | Summary of Proposed Clarification / Enhancement | Technical Justification | Status |
+| Change Proposal ID | Target Requirement(s) | Summary of Approved Clarification / Enhancement | Technical Justification | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **`CP-P0-001`** | `REQ-P0-DOM-002`, `REQ-P0-DOM-003` |1. Use **WGS84 Spheroidal Geodesic Area (`ST_Area(geom::geography, true)`)** as the universal India-wide area calculation method instead of per-parcel UTM zone projections.<br>2. Replace sole reliance on `NOT ST_Overlaps` with the **2D Interior Intersection Area Predicate** (blocking `ST_Equals`, `ST_Within`/`ST_Contains`, and partial overlaps $> \min(10\text{ m}^2, 1\%)$ while allowing shared `ST_Touches` bunds and auto-clipping GPS slivers $\le 10\text{ m}^2$). | Eliminates UTM zone boundary seams ($78^\circ\text{E}$, $84^\circ\text{E}$, $90^\circ\text{E}$) and closes the OGC DE-9IM loophole where `ST_Overlaps` returns `FALSE` for identical or fully nested plots. | **`Proposed` (Pending Owner Approval)** |
-| **`CP-P0-002`** | `REQ-P0-PRV-002` | Make `user_accounts.phone_e164` nullable **only** when `account_lifecycle_status = 'REDACTED_ERASED'` (setting `phone_e164 = NULL` and crypto-shredding the user DEK on DPDP erasure instead of writing dummy strings like `'+910000000000_abcdef'`). | Preserves strict E.164 regex validation on active accounts while achieving genuine non-identifiable erasure and preserving foreign-key and audit-chain integrity. | **`Proposed` (Pending Owner Approval)** |
-| **`CP-P0-003`** | `REQ-P0-SEC-001`, `REQ-P0-SEC-002` | Retain the 30-minute OTP lockout after 5 failed attempts, and add: (a) HMAC-only OTP storage, (b) 60s resend cooldown + 5/hr per-phone + 15/15m per-IP rate limits, (c) challenge-bound OTP verification (`otp_challenge_id` + device/subnet binding) so an unauthenticated remote attacker cannot trigger a third-party lockout DoS against a farmer's phone number. | Protects SMS cost budgets and prevents unauthenticated third-party account lockout DoS attacks while keeping the Master Specification's 30-minute lockout invariant intact. | **`Proposed` (Pending Owner Approval)** |
-| **`CP-P0-004`** | `REQ-P0-SEC-005`, `REQ-P0-DOM-003` | Clarify in the Canonical Authorization Matrix that **`LAND_OWNER` is the primary authority to initiate and approve a `>20%` spatial area discrepancy override** (with reason + evidence attachment), while `PLATFORM_ADMIN` is restricted strictly to platform support/governance and cannot unilaterally mutate farm geometry, ownership shares, or crop/harvest records. | Eliminates ambiguity between support administration and farm domain ownership. | **`Proposed` (Pending Owner Approval)** |
+| **`CP-P0-001`** | `REQ-P0-DOM-002`, `REQ-P0-DOM-003` | 1. Use **WGS84 Spheroidal Geodesic Area (`ST_Area(geom::geography, true)`)** as the universal India-wide area calculation method instead of per-parcel UTM zone projections.<br>2. Replace sole reliance on `NOT ST_Overlaps` with the **2D Interior Intersection Area Predicate** (blocking `ST_Equals`, `ST_Within`/`ST_Contains`, and partial overlaps $> \min(10\text{ m}^2, 1\%)$ while allowing shared `ST_Touches` bunds and auto-clipping GPS slivers $\le 10\text{ m}^2$). | Eliminates UTM zone boundary seams ($78^\circ\text{E}$, $84^\circ\text{E}$, $90^\circ\text{E}$) and closes the OGC DE-9IM loophole where `ST_Overlaps` returns `FALSE` for identical or fully nested plots. | **`Approved` (Gate 2 Sign-Off — `OD-03`)** |
+| **`CP-P0-002`** | `REQ-P0-PRV-002` | Make `user_accounts.phone_e164` nullable **only** when `account_lifecycle_status = 'REDACTED_ERASED'` (setting `phone_e164 = NULL` and crypto-shredding the user DEK on DPDP erasure instead of writing dummy strings like `'+910000000000_abcdef'`). | Preserves strict E.164 regex validation on active accounts while achieving genuine non-identifiable erasure and preserving foreign-key and audit-chain integrity. | **`Approved` (Gate 2 Sign-Off — `OD-07`)** |
+| **`CP-P0-003`** | `REQ-P0-SEC-001`, `REQ-P0-SEC-002` | Retain the 30-minute OTP lockout after 5 failed attempts, and add: (a) HMAC-only OTP storage, (b) 60s resend cooldown + 5/hr per-phone + 15/15m per-IP rate limits, (c) challenge-bound OTP verification (`otp_challenge_id` + device/subnet binding) so an unauthenticated remote attacker cannot trigger a third-party lockout DoS against a farmer's phone number. | Protects SMS cost budgets and prevents unauthenticated third-party account lockout DoS attacks while keeping the Master Specification's 30-minute lockout invariant intact. | **`Approved` (Gate 2 Sign-Off — `OD-05`)** |
+| **`CP-P0-004`** | `REQ-P0-SEC-005`, `REQ-P0-DOM-003` | Clarify in the Canonical Authorization Matrix that **`LAND_OWNER` is the primary authority to initiate and approve a `>20%` spatial area discrepancy override** (with reason + evidence attachment), while `PLATFORM_ADMIN` is restricted strictly to platform support/governance and cannot unilaterally mutate farm geometry, ownership shares, or crop/harvest records. | Eliminates ambiguity between support administration and farm domain ownership. | **`Approved` (Gate 2 Sign-Off — `OD-05`)** |

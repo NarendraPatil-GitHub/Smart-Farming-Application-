@@ -1,0 +1,311 @@
+import { Injectable } from '@nestjs/common';
+
+export type NodeEnvMode = 'development' | 'test' | 'production';
+export type DeploymentMode = 'SAAS_SHARED' | 'STANDALONE_DEDICATED';
+export type AdapterMode = 'local_mock' | 'cloud_live';
+export type DbEngineMode = 'pglite_wasm' | 'postgres_native';
+
+export interface FoundationEnvironmentConfig {
+  readonly nodeEnv: NodeEnvMode;
+  readonly port: number;
+  readonly deploymentMode: DeploymentMode;
+  readonly standaloneImplicitTenantId: string | null;
+  readonly adapterMode: AdapterMode;
+  readonly dbEngineMode: DbEngineMode;
+  readonly dbMigratorUrl: string | null;
+  readonly dbAppUserUrl: string | null;
+  readonly localDevKmsKekId: string;
+  readonly s3Endpoint: string;
+  readonly s3Region: string;
+  readonly s3ForcePathStyle: boolean;
+  readonly s3MediaBucket: string;
+  readonly s3AuditWormBucket: string;
+  readonly s3AuditWormRetentionDays: number;
+}
+
+export class FoundationConfigError extends Error {
+  public readonly errorCode: string;
+
+  constructor(errorCode: string, message: string) {
+    super(`[${errorCode}] ${message}`);
+    this.name = 'FoundationConfigError';
+    this.errorCode = errorCode;
+  }
+}
+
+const VALID_NODE_ENVS: ReadonlySet<NodeEnvMode> = new Set([
+  'development',
+  'test',
+  'production',
+]);
+
+const VALID_DEPLOYMENT_MODES: ReadonlySet<DeploymentMode> = new Set([
+  'SAAS_SHARED',
+  'STANDALONE_DEDICATED',
+]);
+
+const VALID_ADAPTER_MODES: ReadonlySet<AdapterMode> = new Set([
+  'local_mock',
+  'cloud_live',
+]);
+
+const VALID_DB_ENGINE_MODES: ReadonlySet<DbEngineMode> = new Set([
+  'pglite_wasm',
+  'postgres_native',
+]);
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const FORBIDDEN_SUPERUSER_ROLES: ReadonlySet<string> = new Set([
+  'postgres',
+  'rds_superuser',
+  'cloudsqlsuperuser',
+  'root',
+]);
+
+/**
+ * WU-P0-29 Foundation Configuration & Boot-Time Production Safety Guard
+ * Enforces PORT-05 (12-Factor Environment Configuration) and SAFE-01..SAFE-03
+ * (Zero-Cost Local Mock Adapter Isolation & Production Fail-Closed Boot Guard).
+ *
+ * Database URL validation is strictly conditional on `DB_ENGINE_MODE`:
+ * - `pglite_wasm`: In-process PGLite WASM requires zero external connection URLs.
+ *   `dbMigratorUrl` and `dbAppUserUrl` default to `null` when unset (no fake URLs).
+ * - `postgres_native`: Both `DB_MIGRATOR_URL` and `DB_APP_USER_URL` are mandatory,
+ *   must be valid PostgreSQL URLs, must use distinct database roles (`argon_migrator`
+ *   vs `argon_app_user`), and `DB_APP_USER_URL` must never use a superuser principal.
+ */
+@Injectable()
+export class FoundationConfigService {
+  public readonly config: FoundationEnvironmentConfig;
+
+  constructor(rawEnv: Record<string, string | undefined> = process.env) {
+    this.config = FoundationConfigService.parseAndValidate(rawEnv);
+  }
+
+  private static parsePostgresUrl(
+    rawUrl: string,
+    envVarName: 'DB_MIGRATOR_URL' | 'DB_APP_USER_URL'
+  ): URL {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new FoundationConfigError(
+        'ERR_INVALID_DB_CONNECTION_URL',
+        `${envVarName} must be a valid PostgreSQL connection URI starting with postgresql:// or postgres://.`
+      );
+    }
+
+    if (parsed.protocol !== 'postgresql:' && parsed.protocol !== 'postgres:') {
+      throw new FoundationConfigError(
+        'ERR_INVALID_DB_CONNECTION_URL',
+        `${envVarName} must use the postgresql:// or postgres:// protocol (received: "${parsed.protocol}").`
+      );
+    }
+
+    if (!parsed.username || parsed.username.trim().length === 0) {
+      throw new FoundationConfigError(
+        'ERR_INVALID_DB_CONNECTION_URL',
+        `${envVarName} must explicitly specify a database role username in the connection URI.`
+      );
+    }
+
+    if (!parsed.hostname || parsed.hostname.trim().length === 0) {
+      throw new FoundationConfigError(
+        'ERR_INVALID_DB_CONNECTION_URL',
+        `${envVarName} must explicitly specify a database hostname.`
+      );
+    }
+
+    return parsed;
+  }
+
+  public static parseAndValidate(
+    rawEnv: Record<string, string | undefined>
+  ): FoundationEnvironmentConfig {
+    const rawNodeEnv = (rawEnv.NODE_ENV ?? 'development').trim() as NodeEnvMode;
+    if (!VALID_NODE_ENVS.has(rawNodeEnv)) {
+      throw new FoundationConfigError(
+        'ERR_INVALID_NODE_ENV',
+        `NODE_ENV must be one of development | test | production (received: "${rawNodeEnv}").`
+      );
+    }
+
+    const rawDeploymentMode = (
+      rawEnv.DEPLOYMENT_MODE ?? 'SAAS_SHARED'
+    ).trim() as DeploymentMode;
+    if (!VALID_DEPLOYMENT_MODES.has(rawDeploymentMode)) {
+      throw new FoundationConfigError(
+        'ERR_INVALID_DEPLOYMENT_MODE',
+        `DEPLOYMENT_MODE must be SAAS_SHARED or STANDALONE_DEDICATED (received: "${rawDeploymentMode}").`
+      );
+    }
+
+    const standaloneTenantRaw = rawEnv.STANDALONE_IMPLICIT_TENANT_ID?.trim() ?? '';
+    let standaloneImplicitTenantId: string | null = null;
+    if (rawDeploymentMode === 'STANDALONE_DEDICATED') {
+      const candidate =
+        standaloneTenantRaw || '00000000-0000-4000-8000-000000000001';
+      if (!UUID_REGEX.test(candidate)) {
+        throw new FoundationConfigError(
+          'ERR_INVALID_STANDALONE_TENANT_ID',
+          `STANDALONE_IMPLICIT_TENANT_ID must be a valid UUID when DEPLOYMENT_MODE=STANDALONE_DEDICATED (received: "${candidate}").`
+        );
+      }
+      standaloneImplicitTenantId = candidate;
+    } else if (standaloneTenantRaw) {
+      if (!UUID_REGEX.test(standaloneTenantRaw)) {
+        throw new FoundationConfigError(
+          'ERR_INVALID_STANDALONE_TENANT_ID',
+          `STANDALONE_IMPLICIT_TENANT_ID must be a valid UUID (received: "${standaloneTenantRaw}").`
+        );
+      }
+      standaloneImplicitTenantId = standaloneTenantRaw;
+    }
+
+    const rawAdapterMode = (
+      rawEnv.ADAPTER_MODE ?? 'local_mock'
+    ).trim() as AdapterMode;
+    if (!VALID_ADAPTER_MODES.has(rawAdapterMode)) {
+      throw new FoundationConfigError(
+        'ERR_INVALID_ADAPTER_MODE',
+        `ADAPTER_MODE must be local_mock or cloud_live (received: "${rawAdapterMode}").`
+      );
+    }
+
+    const rawDbEngineMode = (
+      rawEnv.DB_ENGINE_MODE ?? 'pglite_wasm'
+    ).trim() as DbEngineMode;
+    if (!VALID_DB_ENGINE_MODES.has(rawDbEngineMode)) {
+      throw new FoundationConfigError(
+        'ERR_INVALID_DB_ENGINE_MODE',
+        `DB_ENGINE_MODE must be pglite_wasm or postgres_native (received: "${rawDbEngineMode}").`
+      );
+    }
+
+    const localDevKmsKekId = (
+      rawEnv.LOCAL_DEV_KMS_KEK_ID ?? 'krishisetu-local-dev-mock-kek-v1'
+    ).trim();
+
+    // SAFE-01: Production Boot-Time Mock Adapter Rejection
+    if (rawNodeEnv === 'production' && rawAdapterMode === 'local_mock') {
+      throw new FoundationConfigError(
+        'ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION',
+        'SAFE-01 Violation: ADAPTER_MODE="local_mock" is strictly prohibited when NODE_ENV="production". Configure live cloud adapters before booting in production.'
+      );
+    }
+
+    // SAFE-01 & SAFE-03: Production Boot-Time WASM DB & Dev Secret Rejection
+    if (rawNodeEnv === 'production' && rawDbEngineMode === 'pglite_wasm') {
+      throw new FoundationConfigError(
+        'ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION',
+        'SAFE-01 Violation: DB_ENGINE_MODE="pglite_wasm" (Level A in-process WASM) cannot be used when NODE_ENV="production". Use DB_ENGINE_MODE="postgres_native" with PostGIS 3.4.'
+      );
+    }
+
+    if (
+      rawNodeEnv === 'production' &&
+      localDevKmsKekId.startsWith('krishisetu-local-dev-mock')
+    ) {
+      throw new FoundationConfigError(
+        'ERR_FATAL_DEV_SECRET_IN_PRODUCTION',
+        'SAFE-03 Violation: Local development KMS KEK identifier ("krishisetu-local-dev-mock*") is prohibited when NODE_ENV="production".'
+      );
+    }
+
+    // Conditional Database Connection URL Validation Based on DB_ENGINE_MODE
+    const rawMigratorUrl = rawEnv.DB_MIGRATOR_URL?.trim() || '';
+    const rawAppUserUrl = rawEnv.DB_APP_USER_URL?.trim() || '';
+
+    let dbMigratorUrl: string | null = null;
+    let dbAppUserUrl: string | null = null;
+
+    if (rawDbEngineMode === 'postgres_native') {
+      if (!rawMigratorUrl) {
+        throw new FoundationConfigError(
+          'ERR_MISSING_DB_MIGRATOR_URL',
+          'DB_MIGRATOR_URL is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the dedicated schema-migrator connection URI.'
+        );
+      }
+      if (!rawAppUserUrl) {
+        throw new FoundationConfigError(
+          'ERR_MISSING_DB_APP_USER_URL',
+          'DB_APP_USER_URL is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the least-privilege argon_app_user connection URI.'
+        );
+      }
+
+      const migratorParsed = FoundationConfigService.parsePostgresUrl(
+        rawMigratorUrl,
+        'DB_MIGRATOR_URL'
+      );
+      const appUserParsed = FoundationConfigService.parsePostgresUrl(
+        rawAppUserUrl,
+        'DB_APP_USER_URL'
+      );
+
+      const migratorRole = decodeURIComponent(migratorParsed.username).toLowerCase();
+      const appUserRole = decodeURIComponent(appUserParsed.username).toLowerCase();
+
+      if (FORBIDDEN_SUPERUSER_ROLES.has(appUserRole)) {
+        throw new FoundationConfigError(
+          'ERR_DB_ROLE_SEPARATION_VIOLATION',
+          `REQ-P0-DB-002 Violation: DB_APP_USER_URL cannot connect as superuser role "${appUserRole}". It must use a non-superuser role with NOBYPASSRLS (e.g., argon_app_user).`
+        );
+      }
+
+      if (migratorRole === appUserRole || rawMigratorUrl === rawAppUserUrl) {
+        throw new FoundationConfigError(
+          'ERR_DB_ROLE_SEPARATION_VIOLATION',
+          `REQ-P0-DB-002 Violation: DB_MIGRATOR_URL ("${migratorRole}") and DB_APP_USER_URL ("${appUserRole}") must use distinct database principals to enforce schema-owner vs. NOBYPASSRLS runtime separation.`
+        );
+      }
+
+      dbMigratorUrl = rawMigratorUrl;
+      dbAppUserUrl = rawAppUserUrl;
+    }
+
+    const rawPort = Number.parseInt(rawEnv.PORT ?? '3000', 10);
+    if (Number.isNaN(rawPort) || rawPort <= 0 || rawPort > 65535) {
+      throw new FoundationConfigError(
+        'ERR_INVALID_PORT',
+        `PORT must be a valid TCP port between 1 and 65535 (received: "${rawEnv.PORT}").`
+      );
+    }
+
+    const s3AuditWormRetentionDays = Number.parseInt(
+      rawEnv.S3_AUDIT_WORM_RETENTION_DAYS ?? '2555',
+      10
+    );
+    if (
+      Number.isNaN(s3AuditWormRetentionDays) ||
+      s3AuditWormRetentionDays < 2555
+    ) {
+      throw new FoundationConfigError(
+        'ERR_INVALID_WORM_RETENTION_DAYS',
+        `S3_AUDIT_WORM_RETENTION_DAYS must be at least 2555 days (7 years per ADR-0006/INT-11; received: "${rawEnv.S3_AUDIT_WORM_RETENTION_DAYS}").`
+      );
+    }
+
+    return {
+      nodeEnv: rawNodeEnv,
+      port: rawPort,
+      deploymentMode: rawDeploymentMode,
+      standaloneImplicitTenantId,
+      adapterMode: rawAdapterMode,
+      dbEngineMode: rawDbEngineMode,
+      dbMigratorUrl,
+      dbAppUserUrl,
+      localDevKmsKekId,
+      s3Endpoint: rawEnv.S3_ENDPOINT?.trim() || 'http://localhost:9000',
+      s3Region: rawEnv.S3_REGION?.trim() || 'ap-south-1',
+      s3ForcePathStyle:
+        (rawEnv.S3_FORCE_PATH_STYLE ?? 'true').trim().toLowerCase() === 'true',
+      s3MediaBucket: rawEnv.S3_MEDIA_BUCKET?.trim() || 'krishisetu-media',
+      s3AuditWormBucket:
+        rawEnv.S3_AUDIT_WORM_BUCKET?.trim() || 'krishisetu-audit-worm',
+      s3AuditWormRetentionDays,
+    };
+  }
+}

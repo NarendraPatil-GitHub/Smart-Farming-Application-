@@ -1,0 +1,24 @@
+import 'reflect-metadata';
+import { INestApplication } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { FoundationModule } from './foundation.module';
+import { Rfc9457ProblemDetailsFilter } from './filters/rfc9457-problem-details.filter';
+
+/**
+ * WU-P0-29 NestJS Modular Monolith Foundation Bootstrap Factory
+ * Attaches the global RFC 9457 Problem Details filter and returns an initialized
+ * NestJS application ready for HTTP server listening or Supertest verification.
+ */
+export async function createFoundationApp(
+  envOverrides?: Record<string, string | undefined>
+): Promise<INestApplication> {
+  const app = await NestFactory.create(
+    FoundationModule.register(envOverrides),
+    {
+      logger: false,
+    }
+  );
+  app.useGlobalFilters(new Rfc9457ProblemDetailsFilter());
+  await app.init();
+  return app;
+}

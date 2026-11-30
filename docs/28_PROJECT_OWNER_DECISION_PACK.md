@@ -1,15 +1,15 @@
 # KrishiSetu (`Argon`) Smart Farm Platform — Project Owner Gate 2 Decision Pack
 
 - **Document ID**: `DOC-GOV-028` (`/docs/28_PROJECT_OWNER_DECISION_PACK.md`)
-- **Work Unit**: `WU-P0-27` / `WU-P0-28` — Project Owner Decision Pack (Reassessed for Zero-Cost MVP Strategy)
-- **Version**: `1.1.0` *(Zero-Cost MVP Reassessment Revision — Supersedes `v1.0.0`)*
-- **Status**: `Prepared for Project Owner Decision (Gate 2 Remains ON HOLD; Gate 3 NOT AUTHORIZED)`
+- **Work Unit**: `WU-P0-27` / `WU-P0-28` / `WU-P0-29` — Project Owner Decision Pack (Gate 2 Approved Closeout)
+- **Version**: `1.2.0` *(Gate 2 Formally Approved by Project Owner & Gate 3 `WU-P0-29` Authorized Revision — Supersedes `v1.1.0`)*
+- **Status**: `Approved by Project Owner (2026-11-30 — Gate 2 Approved; Gate 3 & WU-P0-29 Authorized)`
 - **Prepared By**: Agent 1 (Engineering Orchestrator), Agent 3 (Cloud & Database Architect) & Agent 10 (Release Governance Engineer)
 - **Reviewed By**: Agent 8 (Independent QA) & Agent 9 (Security & Privacy Review Engineer)
-- **Approval Authority**: Project Owner
+- **Approval Authority**: Project Owner (`Approved 2026-11-30`)
 - **Verified GitHub Baseline Commit**: `62dbe8825f82633f5587282f97e76f23d46d4900` (`2026-11-30T18:20:16Z`)
-- **Companion Strategy Document**: `/docs/29_ZERO_COST_MVP_DEVELOPMENT_STRATEGY.md` (`DOC-GOV-029 v1.0.0`)
-- **Governance Scope**: Decision preparation only. Zero application code, database migrations, farmer UI, or test execution claims.
+- **Companion Strategy Document**: `/docs/29_ZERO_COST_MVP_DEVELOPMENT_STRATEGY.md` (`DOC-GOV-029 v1.1.0`)
+- **Governance Scope**: Official record of Project Owner Gate 2 approvals (`CP-GOV-001`, `OD-02`..`OD-09`, `OD-10A`, `OD-11`, `OD-12`) and deferrals (`OD-01`, `OD-10B`).
 
 ---
 
@@ -387,31 +387,30 @@ The following items are **purely internal software engineering mechanics** alrea
 
 ---
 
-## Master Consolidated Gate 2 Decision Register (`v1.1.0` Sign-Off Sheet)
+## Master Consolidated Gate 2 Decision Register (`v1.2.0` Approved Sign-Off Record)
 
-The Project Owner may approve the entire Zero-Cost Gate 2 package in a single response by stating:
-> **"APPROVE CATEGORY 1 (`CP-GOV-001`, `OD-02`..`OD-09`, `OD-11`, `OD-12`) AND CATEGORY 4 (`OD-10A`), AND DEFER `OD-01` (TO PILOT READINESS) AND `OD-10B` (TO GATE 4 RUNTIME EVIDENCE)."**
+On `2026-11-30`, the Project Owner formally issued the Gate 2 directive:
+> **"APPROVE CATEGORY 1 (CP-GOV-001, OD-02, OD-03, OD-04, OD-05, OD-06, OD-07, OD-08, OD-09, OD-11, OD-12) AND CATEGORY 4 (OD-10A). DEFER OD-01 TO PILOT DEPLOYMENT READINESS AND OD-10B TO GATE 4/5 RUNTIME EVIDENCE. AUTHORIZE GATE 3 AND WU-P0-29."**
 
-| Consolidated ID | Governance Category | Legacy IDs Consolidated | Decision Title | Recommended Action at Gate 2 (`$0.00/mo` Upfront Spend) | Owner Decision (`APPROVE` / `DEFER` / `REJECT` / `REQUEST REVISION`) |
+| Consolidated ID | Governance Category | Legacy IDs Consolidated | Decision Title | Recommended Action at Gate 2 (`$0.00/mo` Upfront Spend) | Recorded Project Owner Decision (`2026-11-30`) |
 | :---: | :--- | :--- | :--- | :--- | :--- |
-| **`CP-GOV-001`** | **Cat 1: Required Before Gate 3** | `DOC-GOV-029`, `DOC-PRJ-001` | Authorize Zero-Cost Local/CI Stack (`Docker PostGIS 16-3.4 + MinIO WORM + PGLite + 14 Mocks`) for Gates 3 & 4 | **APPROVE** (`$0.00/mo` MVP development runtime) | `PENDING OWNER DECISION` |
-| **`OD-01`** | **Cat 3: Deferred to Pilot** | `DEC-001`, `ADR-0001` | Commercial Cloud Provider (GCP vs AWS India) & Paid Monthly Topology (`$81/mo` vs `$258/mo`) | **DEFER UNTIL PILOT DEPLOYMENT READINESS** (Enforce Portability Guardrails `PORT-01`..`06`) | `PENDING OWNER DECISION` |
-| **`OD-02`** | **Cat 1: Required Before Gate 3** | `DEC-002`, `ADR-0002` | Dual-Tier Multi-Tenancy (`SAAS_SHARED` + `STANDALONE_DEDICATED`) & 10-Layer PostgreSQL RLS | **APPROVE** Dual-Tier Schema & `FORCE ROW LEVEL SECURITY` + Single-Bind Latch | `PENDING OWNER DECISION` |
-| **`OD-03`** | **Cat 1: Required Before Gate 3** | `DEC-003`, `ADR-0003`, `CP-P0-001`, `RSK-001`, `RSK-003` | 4-Level PostGIS Verification (Docker/CI), WGS84 Spheroidal Area (`CP-P0-001`) & `>20%` `LAND_OWNER` Override | **APPROVE** 4-Level PostGIS Strategy + `CP-P0-001` + `>20%` `LAND_OWNER` Override | `PENDING OWNER DECISION` |
-| **`OD-04`** | **Cat 1: Required Before Gate 3** | `DEC-004`, `ADR-0004`, `ADR-0008`, `RSK-009` | Offline Outbox Sync, Temporal Revocation Check, Conflict Quarantine & Immutable Display IDs (`UNK`) | **APPROVE** Conflict Quarantine + Revoked-Manager Block + `UNK` Display IDs + Mutable Alias | `PENDING OWNER DECISION` |
-| **`OD-05`** | **Cat 1: Required Before Gate 3** | `DEC-005`, `DEC-009`, `ADR-0005`, `CP-P0-003`, `CP-P0-004`, `RSK-005` | OTP-Only Auth (`$0` Mock Adapter), Challenge-Bound 30m Lockout (`CP-P0-003`) & Canonical 15-Capability RBAC (`CP-P0-004`) | **APPROVE** `CP-P0-003` + `CP-P0-004` (`LAND_OWNER` Domain Authority; `PLATFORM_ADMIN` Blocked) | `PENDING OWNER DECISION` |
-| **`OD-06`** | **Cat 1: Required Before Gate 3** | `DEC-006`, `ADR-0006`, `RSK-004` | Serialized Per-Tenant SHA-256 Audit Chain, 1-Hour Checkpoints & External/MinIO WORM Witness Port | **APPROVE** Serialized Audit Chain + 1-Hour Checkpoints + WORM Witness Anchor Port | `PENDING OWNER DECISION` |
-| **`OD-07`** | **Cat 1: Required Before Gate 3** | `DEC-008`, `ADR-0008`, `CP-P0-002`, `RSK-006` | DPDP Nullifying Erasure (`phone_e164 = NULL` `CP-P0-002`), Per-User DEK Crypto-Shredding & Backup Tombstones | **APPROVE** `CP-P0-002` + `LocalVaultKmsAdapter` DEK Crypto-Shredding + Restore Tombstones | `PENDING OWNER DECISION` |
-| **`OD-08`** | **Cat 1: Required Before Gate 3** | `BR-P0-17`, `BR-P0-18`, `RSK-007`, `RSK-010` | `HALF_EVEN` Decimal Precision, Immutable Tax Snapshots & Accredited Organic Certificate Boundary | **APPROVE** `NUMERIC(18,4)`/`(18,2)` `HALF_EVEN` + JSONB Tax Snapshot + Accredited CB Rule | `PENDING OWNER DECISION` |
-| **`OD-09`** | **Cat 1: Required Before Gate 3** | `DEC-007`, `ADR-0007`, `RSK-008` | Voice Draft Quarantine (`VOICE-001`..`022`), `<0.60` Confidence Block & Ban on Admin Voice Commands | **APPROVE** `VoiceDraft` Quarantine + `<0.60` Block + Human Confirmation + Admin Voice Ban | `PENDING OWNER DECISION` |
-| **`OD-10A`** | **Cat 4: Design Trade-Off Ack** | `RSK-002`, `RSK-004` | Pre-Implementation Design Boundary Acknowledgment (`SAAS_SHARED` RLS vs `STANDALONE_DEDICATED` DB & 1h WORM Window) | **APPROVE DESIGN BOUNDARY FOR GATE 3 BUILD** (Does not waive Gate 4 runtime proof) | `PENDING OWNER DECISION` |
-| **`OD-10B`** | **Cat 5: Requires Runtime Proof** | `RSK-001`..`RSK-012` | Final Operational & Security Residual Risk Acceptance (Contingent on 95 Tests + 15 Mutants in Gate 4) | **DEFER TO GATE 4 / GATE 5** (No blanket risk acceptance before runtime test evidence exists) | `PENDING OWNER DECISION` |
-| **`OD-11`** | **Cat 1: Required Before Gate 3** | `REQ-P0-INT-001`, `DOC-INT-001` | Phase 0 Gate 3 Integration Scope (14 Provider-Neutral Ports with `$0` Deterministic Mocks & `SAFE-01`..`04` Guards) | **APPROVE** Deterministic Mocks Behind All 14 Ports in Phase 0 (`Live Status: NOT CONNECTED`) | `PENDING OWNER DECISION` |
-| **`OD-12`** | **Cat 1: Required Before Gate 3** | `REQ-P0-EXT-001`..`002`, `DOC-TST-001` | Day-1 Languages (`en`, `hi`, `mr`), Zero-Cost Gate 3 Foundation Work Plan (`WU-P0-29`..`40`) & 110-Test QA Lock | **APPROVE** `en`/`hi`/`mr` Day-1 Pack + Foundation-Only Gate 3 Work Plan + 110-Test QA Lock | `PENDING OWNER DECISION` |
+| **`CP-GOV-001`** | **Cat 1: Required Before Gate 3** | `DOC-GOV-029`, `DOC-PRJ-001` | Authorize Zero-Cost Local/CI Stack (`Docker PostGIS 16-3.4 + MinIO WORM + PGLite + 14 Mocks`) for Gates 3 & 4 | **APPROVE** (`$0.00/mo` MVP development runtime) | **`APPROVED (2026-11-30)`** |
+| **`OD-01`** | **Cat 3: Deferred to Pilot** | `DEC-001`, `ADR-0001` | Commercial Cloud Provider (GCP vs AWS India) & Paid Monthly Topology (`$81/mo` vs `$258/mo`) | **DEFER UNTIL PILOT DEPLOYMENT READINESS** (Enforce Portability Guardrails `PORT-01`..`06`) | **`DEFERRED UNTIL PILOT DEPLOYMENT READINESS (2026-11-30)`** |
+| **`OD-02`** | **Cat 1: Required Before Gate 3** | `DEC-002`, `ADR-0002` | Dual-Tier Multi-Tenancy (`SAAS_SHARED` + `STANDALONE_DEDICATED`) & 10-Layer PostgreSQL RLS | **APPROVE** Dual-Tier Schema & `FORCE ROW LEVEL SECURITY` + Single-Bind Latch | **`APPROVED (2026-11-30)`** |
+| **`OD-03`** | **Cat 1: Required Before Gate 3** | `DEC-003`, `ADR-0003`, `CP-P0-001`, `RSK-001`, `RSK-003` | 4-Level PostGIS Verification (Docker/CI), WGS84 Spheroidal Area (`CP-P0-001`) & `>20%` `LAND_OWNER` Override | **APPROVE** 4-Level PostGIS Strategy + `CP-P0-001` + `>20%` `LAND_OWNER` Override | **`APPROVED (2026-11-30)`** |
+| **`OD-04`** | **Cat 1: Required Before Gate 3** | `DEC-004`, `ADR-0004`, `ADR-0008`, `RSK-009` | Offline Outbox Sync, Temporal Revocation Check, Conflict Quarantine & Immutable Display IDs (`UNK`) | **APPROVE** Conflict Quarantine + Revoked-Manager Block + `UNK` Display IDs + Mutable Alias | **`APPROVED (2026-11-30)`** |
+| **`OD-05`** | **Cat 1: Required Before Gate 3** | `DEC-005`, `DEC-009`, `ADR-0005`, `CP-P0-003`, `CP-P0-004`, `RSK-005` | OTP-Only Auth (`$0` Mock Adapter), Challenge-Bound 30m Lockout (`CP-P0-003`) & Canonical 15-Capability RBAC (`CP-P0-004`) | **APPROVE** `CP-P0-003` + `CP-P0-004` (`LAND_OWNER` Domain Authority; `PLATFORM_ADMIN` Blocked) | **`APPROVED (2026-11-30)`** |
+| **`OD-06`** | **Cat 1: Required Before Gate 3** | `DEC-006`, `ADR-0006`, `RSK-004` | Serialized Per-Tenant SHA-256 Audit Chain, 1-Hour Checkpoints & External/MinIO WORM Witness Port | **APPROVE** Serialized Audit Chain + 1-Hour Checkpoints + WORM Witness Anchor Port | **`APPROVED (2026-11-30)`** |
+| **`OD-07`** | **Cat 1: Required Before Gate 3** | `DEC-008`, `ADR-0008`, `CP-P0-002`, `RSK-006` | DPDP Nullifying Erasure (`phone_e164 = NULL` `CP-P0-002`), Per-User DEK Crypto-Shredding & Backup Tombstones | **APPROVE** `CP-P0-002` + `LocalVaultKmsAdapter` DEK Crypto-Shredding + Restore Tombstones | **`APPROVED (2026-11-30)`** |
+| **`OD-08`** | **Cat 1: Required Before Gate 3** | `BR-P0-17`, `BR-P0-18`, `RSK-007`, `RSK-010` | `HALF_EVEN` Decimal Precision, Immutable Tax Snapshots & Accredited Organic Certificate Boundary | **APPROVE** `NUMERIC(18,4)`/`(18,2)` `HALF_EVEN` + JSONB Tax Snapshot + Accredited CB Rule | **`APPROVED (2026-11-30)`** |
+| **`OD-09`** | **Cat 1: Required Before Gate 3** | `DEC-007`, `ADR-0007`, `RSK-008` | Voice Draft Quarantine (`VOICE-001`..`022`), `<0.60` Confidence Block & Ban on Admin Voice Commands | **APPROVE** `VoiceDraft` Quarantine + `<0.60` Block + Human Confirmation + Admin Voice Ban | **`APPROVED (2026-11-30)`** |
+| **`OD-10A`** | **Cat 4: Design Trade-Off Ack** | `RSK-002`, `RSK-004` | Pre-Implementation Design Boundary Acknowledgment (`SAAS_SHARED` RLS vs `STANDALONE_DEDICATED` DB & 1h WORM Window) | **APPROVE DESIGN BOUNDARY FOR GATE 3 BUILD** (Does not waive Gate 4 runtime proof) | **`APPROVED — DESIGN BOUNDARY AUTHORIZED (2026-11-30)`** |
+| **`OD-10B`** | **Cat 5: Requires Runtime Proof** | `RSK-001`..`RSK-012` | Final Operational & Security Residual Risk Acceptance (Contingent on 95 Tests + 15 Mutants in Gate 4) | **DEFER TO GATE 4 / GATE 5** (No blanket risk acceptance before runtime test evidence exists) | **`DEFERRED TO GATE 4/5 RUNTIME EVIDENCE (2026-11-30)`** |
+| **`OD-11`** | **Cat 1: Required Before Gate 3** | `REQ-P0-INT-001`, `DOC-INT-001` | Phase 0 Gate 3 Integration Scope (14 Provider-Neutral Ports with `$0` Deterministic Mocks & `SAFE-01`..`04` Guards) | **APPROVE** Deterministic Mocks Behind All 14 Ports in Phase 0 (`Live Status: NOT CONNECTED`) | **`APPROVED (2026-11-30)`** |
+| **`OD-12`** | **Cat 1: Required Before Gate 3** | `REQ-P0-EXT-001`..`002`, `DOC-TST-001` | Day-1 Languages (`en`, `hi`, `mr`), Zero-Cost Gate 3 Foundation Work Plan (`WU-P0-29`..`40`) & 110-Test QA Lock | **APPROVE** `en`/`hi`/`mr` Day-1 Pack + Foundation-Only Gate 3 Work Plan + 110-Test QA Lock | **`APPROVED (2026-11-30)`** |
 
 ---
 
-## Explicit Governance Hold Notice
-- **Gate 2 Status**: **ON HOLD — NOT APPROVED YET**.
-- **Gate 3 Status**: **NOT AUTHORIZED / NOT STARTED**.
-- No ADR, DEC, or CP has been approved on behalf of the Project Owner. Execution is paused awaiting Project Owner decisions on the Revised Gate 2 Decision Register above.
+## Gate 2 Approval & Gate 3 Authorization Record
+- **Gate 2 Status**: **APPROVED BY PROJECT OWNER (`2026-11-30`)**.
+- **Gate 3 Status**: **AUTHORIZED BY PROJECT OWNER (`WU-P0-29` Authorized & Executed)**.

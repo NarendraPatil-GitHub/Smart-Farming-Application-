@@ -1,14 +1,14 @@
 # KrishiSetu (`Argon`) Smart Farm Platform — Zero-Cost MVP Development Strategy & Gate 2 Reassessment
 
 - **Document ID**: `DOC-GOV-029` (`/docs/29_ZERO_COST_MVP_DEVELOPMENT_STRATEGY.md`)
-- **Work Unit**: `WU-P0-28` — Zero-Cost MVP Development Strategy & Gate 2 Reassessment
-- **Version**: `1.0.0`
-- **Status**: `Proposed for Project Owner Approval (Gate 2 Remains ON HOLD; Gate 3 NOT AUTHORIZED)`
+- **Work Unit**: `WU-P0-28` / `WU-P0-29` — Zero-Cost MVP Development Strategy & Gate 2 Reassessment
+- **Version**: `1.1.0` *(Gate 2 Approved & Gate 3 `WU-P0-29` Authorized Revision — Supersedes `v1.0.0`)*
+- **Status**: `Approved by Project Owner (2026-11-30 — CP-GOV-001 Approved; Gate 3 & WU-P0-29 Authorized)`
 - **Prepared By**: Agent 1 (Engineering Orchestrator), Agent 3 (Cloud & Database Architect) & Agent 10 (Release Governance Engineer)
 - **Reviewed By**: Agent 8 (Independent QA) & Agent 9 (Security & Privacy Review Engineer)
-- **Approval Authority**: Project Owner
+- **Approval Authority**: Project Owner (`Approved 2026-11-30`)
 - **Verified GitHub Baseline Commit**: `62dbe8825f82633f5587282f97e76f23d46d4900` (`2026-11-30T18:20:16Z`)
-- **Governance Scope**: Assessment and planning only. Zero application code, database migrations, Gate 2 self-approval, Gate 3 self-authorization, or automatic risk acceptance.
+- **Governance Scope**: Approved zero-cost Phase 0 Gate 3 & Gate 4 development strategy (`$0.00/mo` cloud spend).
 
 ---
 
@@ -206,9 +206,7 @@ With `/docs/28_PROJECT_OWNER_DECISION_PACK.md` updated to `v1.1.0` to incorporat
 
 ---
 
-## 9. Recommended Next Work Unit (Upon Project Owner Approval)
+## 9. Gate 2 Approval & Gate 3 Execution Record (`WU-P0-29`)
 
-- **Recommended Next Work Unit**: **`WU-P0-29` — Gate 3 Zero-Cost Foundation Initialization: Repository Structure, NestJS Modular Monolith Skeleton, Docker Compose (`PostgreSQL 16 + PostGIS 3.4 + MinIO WORM`) & Independent QA Harness Setup**.
-- **Prerequisite**: Explicit Project Owner sign-off on Gate 2 (`CP-GOV-001`, `OD-01` as `DEFERRED`, `OD-02`..`OD-09`, `OD-10A`, `OD-10B` as `DEFERRED TO GATE 4`, `OD-11`, and `OD-12`).
-
-**Gate 2 remains ON HOLD and Gate 3 remains NOT AUTHORIZED until Project Owner approval is received.**
+- **Authorized First Gate 3 Work Unit**: **`WU-P0-29` — Gate 3 Zero-Cost Foundation Initialization: Repository Structure, NestJS Modular Monolith Skeleton, Docker Compose (`PostgreSQL 16 + PostGIS 3.4 + MinIO WORM`) & Independent QA Harness Setup**.
+- **Approval Status (`2026-11-30`)**: **APPROVED BY PROJECT OWNER** (`CP-GOV-001`, `OD-02`..`OD-09`, `OD-10A`, `OD-11`, `OD-12` Approved; `OD-01` Deferred to Pilot Deployment Readiness; `OD-10B` Deferred to Gate 4/5 Runtime Evidence; Gate 3 & `WU-P0-29` Authorized).

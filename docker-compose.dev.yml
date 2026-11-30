@@ -1,0 +1,65 @@
+# ============================================================================
+# KRISHISETU (ARGON) — ZERO-COST LOCAL & CI DOCKER COMPOSE STACK (WU-P0-29)
+# Authorized under CP-GOV-001 & OD-03 / OD-06 ($0.00/mo upfront expenditure)
+# Provides:
+#   1. PostgreSQL 16 + Native PostGIS 3.4 (Verification Levels A, B, D)
+#      with strict argon_migrator vs argon_app_user (NOBYPASSRLS) role separation.
+#   2. MinIO S3-Compatible Object Storage (INT-09) + WORM Object Lock Bucket (INT-11).
+# ============================================================================
+
+services:
+  postgres-postgis:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: krishisetu-postgres-postgis
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local_dev_superuser_only
+      POSTGRES_DB: krishisetu_dev
+    volumes:
+      - ./infrastructure/docker/postgres/init-01-roles-and-postgis.sql:/docker-entrypoint-initdb.d/01-roles-and-postgis.sql:ro
+      - krishisetu_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d krishisetu_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-02-07T23-21-09Z
+    container_name: krishisetu-minio-s3
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: krishisetu_minio_admin
+      MINIO_ROOT_PASSWORD: local_dev_minio_admin_only
+    volumes:
+      - krishisetu_miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-worm-init:
+    image: quay.io/minio/mc:RELEASE.2025-02-08T19-14-21Z
+    container_name: krishisetu-minio-worm-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/scripts/init-worm-buckets.sh"]
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: krishisetu_minio_admin
+      MINIO_ROOT_PASSWORD: local_dev_minio_admin_only
+    volumes:
+      - ./infrastructure/docker/minio/init-worm-buckets.sh:/scripts/init-worm-buckets.sh:ro
+
+volumes:
+  krishisetu_pgdata:
+  krishisetu_miniodata:

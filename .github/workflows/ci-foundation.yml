@@ -1,0 +1,95 @@
+# ============================================================================
+# KRISHISETU (ARGON) — ZERO-COST GITHUB ACTIONS CI PIPELINE (WU-P0-29)
+# Enforces Section 6 Cost Controls (DOC-GOV-029):
+#   - concurrency: cancel-in-progress: true (protects free-tier CI minutes)
+#   - postgis/postgis:16-3.4-alpine service container for native PostGIS verification
+#   - Frozen /src/App.tsx SHA-256 integrity verification
+#   - TypeScript typecheck, build, and foundation verification suite
+# ============================================================================
+
+name: KrishiSetu Phase 0 Foundation CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-foundation:
+    name: Verify Foundation (PGLite Level A & Native PostGIS 16-3.4 Levels A/B/D)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres-postgis:
+        image: postgis/postgis:16-3.4-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_dev_superuser_only
+          POSTGRES_DB: krishisetu_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d krishisetu_dev"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 LTS with npm Cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Verify Frozen /src/App.tsx Integrity Guard
+        run: |
+          ACTUAL_HASH=$(sha256sum src/App.tsx | awk '{print $1}')
+          EXPECTED_HASH="d3368453f5c1ad2b23a61c54d00be974916a0ad0d2f7db55e34eaddaa9f46577"
+          if [ "$ACTUAL_HASH" != "$EXPECTED_HASH" ]; then
+            echo "FATAL: Frozen /src/App.tsx placeholder was modified ($ACTUAL_HASH != $EXPECTED_HASH)"
+            exit 1
+          fi
+          echo "Verified frozen /src/App.tsx SHA-256: $ACTUAL_HASH"
+
+      - name: Initialize Native PostGIS 3.4 & Least-Privilege Roles
+        env:
+          PGPASSWORD: local_dev_superuser_only
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          psql -h localhost -U postgres -d krishisetu_dev -f infrastructure/docker/postgres/init-01-roles-and-postgis.sql
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run TypeScript Typecheck (npm run lint)
+        run: npm run lint
+
+      - name: Run Build Verification (npm run build)
+        run: npm run build
+
+      - name: Run Foundation Verification Suite (In-Process PGLite Level A)
+        env:
+          NODE_ENV: test
+          DB_ENGINE_MODE: pglite_wasm
+          ADAPTER_MODE: local_mock
+          DEPLOYMENT_MODE: SAAS_SHARED
+        run: npx vitest run
+
+      - name: Run Foundation Verification Suite (Native PostGIS 16-3.4 Levels A/B/D)
+        env:
+          NODE_ENV: test
+          DB_ENGINE_MODE: postgres_native
+          ADAPTER_MODE: local_mock
+          DEPLOYMENT_MODE: SAAS_SHARED
+          DB_MIGRATOR_URL: postgresql://argon_migrator:local_dev_migrator_only@localhost:5432/krishisetu_dev
+          DB_APP_USER_URL: postgresql://argon_app_user:local_dev_app_user_only@localhost:5432/krishisetu_dev
+        run: npx vitest run
