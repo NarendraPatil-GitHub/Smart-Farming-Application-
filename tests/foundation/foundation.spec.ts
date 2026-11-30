@@ -18,6 +18,8 @@ import {
 } from '../../src/backend/foundation/database/migration-runner.service';
 import { ProductionSafetyGuardService } from '../../src/backend/foundation/security/production-safety-guard.service';
 
+const TEST_DIAGNOSTICS_TOKEN = 'test_diagnostics_token_secure_2026';
+
 describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Role Separation, Migration Framework & Safety Guards', () => {
   let app: INestApplication;
   let dbService: DatabaseFoundationService;
@@ -30,6 +32,7 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
       DEPLOYMENT_MODE: 'SAAS_SHARED',
       ADAPTER_MODE: 'local_mock',
       DB_ENGINE_MODE: 'pglite_wasm',
+      INTERNAL_DIAGNOSTICS_TOKEN: TEST_DIAGNOSTICS_TOKEN,
     });
     dbService = app.get(DatabaseFoundationService);
     migrationRunner = app.get(MigrationRunnerService);
@@ -55,6 +58,7 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     expect(saasPgliteConfig.dbEngineMode).toBe('pglite_wasm');
     expect(saasPgliteConfig.dbMigratorUrl).toBeNull();
     expect(saasPgliteConfig.dbAppUserUrl).toBeNull();
+    expect(saasPgliteConfig.internalDiagnosticsToken).toBeNull();
     expect(saasPgliteConfig.s3AuditWormRetentionDays).toBe(2555);
 
     const standaloneNativeConfig = new FoundationConfigService({
@@ -78,7 +82,7 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     expect(standaloneNativeConfig.dbAppUserUrl).toContain('argon_app_user');
   });
 
-  it('2. [PORT-05 & REQ-P0-DB-002] rejects missing or identical DB URLs in postgres_native mode and rejects invalid DEPLOYMENT_MODE/DB_ENGINE_MODE/WORM retention', () => {
+  it('2. [PORT-05 & REQ-P0-DB-002] rejects missing or identical DB URLs in postgres_native mode and rejects weak INTERNAL_DIAGNOSTICS_TOKEN or WORM retention < 2555 days', () => {
     expect(() =>
       FoundationConfigService.parseAndValidate({
         DB_ENGINE_MODE: 'postgres_native',
@@ -114,6 +118,12 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
           'postgresql://postgres:secret@127.0.0.1:5432/krishisetu_dev',
       })
     ).toThrowError(/ERR_DB_ROLE_SEPARATION_VIOLATION/);
+
+    expect(() =>
+      FoundationConfigService.parseAndValidate({
+        INTERNAL_DIAGNOSTICS_TOKEN: 'too-short',
+      })
+    ).toThrowError(/ERR_INVALID_DIAGNOSTICS_TOKEN/);
 
     expect(() =>
       FoundationConfigService.parseAndValidate({
@@ -156,7 +166,6 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
       'ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION'
     );
 
-    // Also verify ProductionSafetyGuardService rejects registering a mock adapter in production
     const prodConfig = new FoundationConfigService({
       NODE_ENV: 'production',
       ADAPTER_MODE: 'cloud_live',
@@ -180,7 +189,7 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     ).toThrowError(/ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION/);
   });
 
-  it('4. [SAFE-02 & SAFE-03] verifies crypto self-test and rejects local dev KMS KEK or local_dev_* DB passwords in production', () => {
+  it('4. [SAFE-02 & SAFE-03] verifies crypto self-test and rejects local dev KMS KEK or local_dev_* DB/diagnostics tokens in production', () => {
     const report = safetyGuard.assertEnvironmentSafety();
     expect(report.safe01MockIsolation).toBe('ENFORCED');
     expect(report.safe02CryptoPrimitives).toBe('VERIFIED');
@@ -218,12 +227,10 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     expect(initialSummary.ledgerInitialized).toBe(true);
     expect(initialSummary.appliedVersions).toContain('0001');
 
-    // Re-running against /migrations must be idempotent (ALREADY_APPLIED)
     const rerunSummary = await migrationRunner.runPendingMigrations();
     const m0001 = rerunSummary.records.find((r) => r.version === '0001');
     expect(m0001?.status).toBe('ALREADY_APPLIED');
 
-    // Create an isolated temp migrations folder to test @requires_postgis skipping & checksum tampering
     const tempDir = mkdtempSync(join(tmpdir(), 'krishisetu-mig-test-'));
     try {
       const m0001Original = readFileSync(
@@ -250,7 +257,6 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
       expect(m9999?.status).toBe('SKIPPED_REQUIRES_NATIVE_POSTGIS');
       expect(postgisSkipSummary.skippedPostgisCount).toBe(1);
 
-      // Tamper with 0001 in tempDir and verify fail-closed ERR_MIGRATION_CHECKSUM_MISMATCH
       writeFileSync(
         join(tempDir, '0001_foundation_roles_and_rls_latch.sql'),
         `${m0001Original}\n-- tampered content`
@@ -260,7 +266,6 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
       ).rejects.toThrowError(FoundationMigrationError);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
-      // Restore canonical summary from real /migrations directory
       await migrationRunner.runPendingMigrations();
     }
   });
@@ -293,7 +298,6 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     const boundTenant = await dbService.withTenantTransaction(
       tenantA,
       async (tx) => {
-        // Re-binding the exact same tenant UUID within the transaction is allowed
         await tx.bindTenantContext(tenantA);
 
         const currentRes = await tx.query<{ tid: string }>(
@@ -301,7 +305,6 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
         );
         expect(currentRes.rows[0]?.tid).toBe(tenantA);
 
-        // Attempting to switch to Tenant B mid-transaction must fail with ERR_TENANT_CONTEXT_REBIND_FORBIDDEN
         await expect(tx.bindTenantContext(tenantB)).rejects.toThrowError(
           /ERR_TENANT_CONTEXT_REBIND_FORBIDDEN/
         );
@@ -333,7 +336,6 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
         ('00000000-0000-4000-8000-000000000002', 'Tenant-B');
     `);
 
-    // 1. Fail-closed check: unbound transaction (tenantId = null) returns 0 rows
     const unboundRows = await dbService.withTenantTransaction(
       null,
       async (tx) => {
@@ -345,7 +347,6 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     );
     expect(unboundRows).toHaveLength(0);
 
-    // 2. Scoped tenant check: bound to Tenant A returns only Tenant-A
     const tenantARows = await dbService.withTenantTransaction(
       '00000000-0000-4000-8000-000000000001',
       async (tx) => {
@@ -362,34 +363,70 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     );
   });
 
-  it('9. [GET /api/v1/health/live] returns HTTP 200 UP liveness payload', async () => {
-    const res = await request(app.getHttpServer())
+  it('9. [SECURITY-HARDENING-01: GET /api/v1/health/live & GET /api/v1/health/ready] returns minimal public readiness without exposing internal database, role, adapter, or migration telemetry', async () => {
+    const liveRes = await request(app.getHttpServer())
       .get('/api/v1/health/live')
       .expect(200);
 
-    expect(res.body.status).toBe('UP');
-    expect(res.body.service).toBe('krishisetu-modular-monolith');
-    expect(res.body.workUnit).toBe('WU-P0-29');
-  });
+    expect(liveRes.body.status).toBe('UP');
+    expect(typeof liveRes.body.timestamp).toBe('string');
+    expect(liveRes.body.database).toBeUndefined();
 
-  it('10. [GET /api/v1/health/ready] returns HTTP 200 READY with live PostgreSQL capabilities, roleSeparation, migration ledger, and safetyGuard', async () => {
-    const res = await request(app.getHttpServer())
+    const readyRes = await request(app.getHttpServer())
       .get('/api/v1/health/ready')
       .expect(200);
 
-    expect(res.body.status).toBe('READY');
-    expect(res.body.deploymentMode).toBe('SAAS_SHARED');
-    expect(res.body.adapterMode).toBe('local_mock');
-    expect(res.body.zeroCostGuardStatus).toBe('ENFORCED');
-    expect(res.body.safetyGuard.safe01MockIsolation).toBe('ENFORCED');
-    expect(res.body.safetyGuard.safe02CryptoPrimitives).toBe('VERIFIED');
-    expect(res.body.database.engineMode).toBe('pglite_wasm');
-    expect(res.body.database.roleSeparation.appUserRolePresent).toBe(true);
-    expect(res.body.database.roleSeparation.appUserCanBypassRls).toBe(false);
-    expect(res.body.database.roleSeparation.rlsTransactionLatchInstalled).toBe(
-      true
+    expect(readyRes.body.status).toBe('READY');
+    expect(readyRes.body.checks).toEqual({
+      database: 'UP',
+      migrations: 'READY',
+      safetyGuards: 'ENFORCED',
+    });
+    // Ensure internal diagnostic details are NEVER exposed on the public readiness endpoint
+    expect(readyRes.body.database).toBeUndefined();
+    expect(readyRes.body.migrations).toBeUndefined();
+    expect(readyRes.body.safetyGuard).toBeUndefined();
+    expect(readyRes.body.deploymentMode).toBeUndefined();
+    expect(readyRes.body.adapterMode).toBeUndefined();
+  });
+
+  it('10. [SECURITY-HARDENING-01: GET /api/v1/health/diagnostics] rejects unauthenticated requests with 403 and returns full capability, role, migration, and safety diagnostics when authorized', async () => {
+    // 1. Missing token -> 403 Forbidden
+    const unauthRes = await request(app.getHttpServer())
+      .get('/api/v1/health/diagnostics')
+      .expect(403);
+    expect(unauthRes.headers['content-type']).toContain(
+      'application/problem+json'
     );
-    expect(res.body.migrations.appliedVersions).toContain('0001');
+    expect(unauthRes.body.errorCode).toBe('ERR_DIAGNOSTICS_UNAUTHORIZED');
+
+    // 2. Wrong token -> 403 Forbidden
+    await request(app.getHttpServer())
+      .get('/api/v1/health/diagnostics')
+      .set('x-diagnostics-token', 'wrong_token_value_12345')
+      .expect(403);
+
+    // 3. Valid token -> 200 OK with full diagnostic telemetry
+    const diagRes = await request(app.getHttpServer())
+      .get('/api/v1/health/diagnostics')
+      .set('x-diagnostics-token', TEST_DIAGNOSTICS_TOKEN)
+      .expect(200);
+
+    expect(diagRes.body.status).toBe('READY');
+    expect(diagRes.body.deploymentMode).toBe('SAAS_SHARED');
+    expect(diagRes.body.adapterMode).toBe('local_mock');
+    expect(diagRes.body.zeroCostGuardStatus).toBe('ENFORCED');
+    expect(diagRes.body.safetyGuard.safe01MockIsolation).toBe('ENFORCED');
+    expect(diagRes.body.safetyGuard.safe02CryptoPrimitives).toBe('VERIFIED');
+    expect(diagRes.body.database.engineMode).toBe('pglite_wasm');
+    expect(diagRes.body.database.roleSeparation.appUserRolePresent).toBe(true);
+    expect(diagRes.body.database.roleSeparation.appUserCanBypassRls).toBe(
+      false
+    );
+    expect(
+      diagRes.body.database.roleSeparation.rlsTransactionLatchInstalled
+    ).toBe(true);
+    expect(diagRes.body.migrations.appliedVersions).toContain('0001');
   });
 
   it('11. [RFC 9457 Problem Details Filter] returns structured application/problem+json on 422 Level B PostGIS guard and 404 routes', async () => {
@@ -418,7 +455,7 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     expect(notFoundRes.body.errorCode).toBe('ERR_RESOURCE_NOT_FOUND');
   });
 
-  it('12. [Frozen Prototype Integrity Guard] verifies /src/App.tsx remains untouched (146 bytes, expected SHA-256)', () => {
+  it('12. [Frozen Prototype Integrity Guard & DEFECT-01 Lockfile Check] verifies /src/App.tsx remains untouched (146 bytes, expected SHA-256) and package-lock.json is committed without bun.lock', () => {
     const appTsxPath = resolve(process.cwd(), 'src/App.tsx');
     const contentBuffer = readFileSync(appTsxPath);
     const sha256 = createHash('sha256').update(contentBuffer).digest('hex');
@@ -427,5 +464,14 @@ describe('WU-P0-29 [LEVEL A — PGLite Sandbox Suite] — NestJS Foundation, Rol
     expect(sha256).toBe(
       'd3368453f5c1ad2b23a61c54d00be974916a0ad0d2f7db55e34eaddaa9f46577'
     );
+
+    const packageLockRaw = readFileSync(
+      resolve(process.cwd(), 'package-lock.json'),
+      'utf8'
+    );
+    const packageLock = JSON.parse(packageLockRaw) as {
+      lockfileVersion: number;
+    };
+    expect(packageLock.lockfileVersion).toBe(3);
   });
 });

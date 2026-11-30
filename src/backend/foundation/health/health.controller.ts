@@ -1,6 +1,8 @@
+import { timingSafeEqual } from 'node:crypto';
 import {
   Controller,
   Get,
+  Headers,
   HttpException,
   HttpStatus,
   Inject,
@@ -22,12 +24,20 @@ import {
 
 export interface LivenessResponse {
   readonly status: 'UP';
-  readonly service: 'krishisetu-modular-monolith';
-  readonly workUnit: 'WU-P0-29';
   readonly timestamp: string;
 }
 
-export interface ReadinessResponse {
+export interface PublicReadinessResponse {
+  readonly status: 'READY';
+  readonly checks: {
+    readonly database: 'UP';
+    readonly migrations: 'READY';
+    readonly safetyGuards: 'ENFORCED';
+  };
+  readonly timestamp: string;
+}
+
+export interface DetailedDiagnosticsResponse {
   readonly status: 'READY';
   readonly service: 'krishisetu-modular-monolith';
   readonly workUnit: 'WU-P0-29';
@@ -41,10 +51,14 @@ export interface ReadinessResponse {
 }
 
 /**
- * WU-P0-29 Foundation Health & Readiness Probe Controller
- * Exposes `/api/v1/health/live` and `/api/v1/health/ready` with truthful
- * PostgreSQL / PostGIS verification level reporting (Level A vs Level B/D),
- * migration ledger status, role separation verification, and SAFE-01..03 guards.
+ * WU-P0-29 Hardened Foundation Health, Readiness & Authorized Diagnostics Controller
+ * (`SECURITY-HARDENING-01`):
+ * - `GET /api/v1/health/live`: Minimal public liveness probe (`status: 'UP'`).
+ * - `GET /api/v1/health/ready`: Minimal public readiness probe returning only
+ *   high-level dependency readiness (`checks: { database: 'UP', migrations: 'READY', safetyGuards: 'ENFORCED' }`)
+ *   without exposing database versions, role configurations, adapter modes, or migration checksums.
+ * - `GET /api/v1/health/diagnostics`: Restricted internal/CI diagnostics endpoint
+ *   protected by constant-time `x-diagnostics-token` verification (`INTERNAL_DIAGNOSTICS_TOKEN`).
  */
 @Controller('api/v1/health')
 export class HealthController {
@@ -59,20 +73,26 @@ export class HealthController {
     private readonly safetyGuardService: ProductionSafetyGuardService
   ) {}
 
-  @Get('live')
-  public getLiveness(): LivenessResponse {
-    return {
-      status: 'UP',
-      service: 'krishisetu-modular-monolith',
-      workUnit: 'WU-P0-29',
-      timestamp: new Date().toISOString(),
-    };
+  private isDiagnosticsAuthorized(providedToken?: string): boolean {
+    const expectedToken = this.configService.config.internalDiagnosticsToken;
+    if (!expectedToken || !providedToken) {
+      return false;
+    }
+
+    const expectedBuf = Buffer.from(expectedToken, 'utf8');
+    const providedBuf = Buffer.from(providedToken.trim(), 'utf8');
+    if (expectedBuf.length !== providedBuf.length) {
+      return false;
+    }
+
+    return timingSafeEqual(expectedBuf, providedBuf);
   }
 
-  @Get('ready')
-  public async getReadiness(
-    @Query('requirePostgis') requirePostgis?: string
-  ): Promise<ReadinessResponse> {
+  private async evaluateInternalReadiness(requirePostgis?: string): Promise<{
+    safetyGuard: SafetyGuardReport;
+    dbCapabilities: DatabaseCapabilityReport;
+    migrations: MigrationSummaryReport;
+  }> {
     const safetyGuard = this.safetyGuardService.assertEnvironmentSafety();
     const dbCapabilities = await this.databaseService.probeCapabilities();
     const migrations = this.migrationRunner.getMigrationSummary();
@@ -82,7 +102,7 @@ export class HealthController {
         {
           title: 'Native PostGIS 3.4 Required for Level B Spatial Verification',
           detail:
-            'Current DB engine is Level A (pglite_wasm without native PostGIS C extension). Switch to DB_ENGINE_MODE=postgres_native (Docker postgis/postgis:16-3.4-alpine) for Level B spatial verification.',
+            'Current database engine does not have native PostGIS enabled for Level B spatial verification.',
           errorCode: 'ERR_LEVEL_B_POSTGIS_REQUIRED',
         },
         HttpStatus.UNPROCESSABLE_ENTITY
@@ -95,18 +115,71 @@ export class HealthController {
       !rs.appUserRolePresent ||
       rs.appUserIsSuperuser ||
       rs.appUserCanBypassRls ||
-      !rs.rlsTransactionLatchInstalled
+      !rs.rlsTransactionLatchInstalled ||
+      !migrations.ledgerInitialized
     ) {
       throw new HttpException(
         {
-          title: 'Database Role Separation or RLS Transaction Latch Not Ready',
+          title: 'Database Foundation Not Ready',
           detail:
-            'Mandatory argon_migrator / argon_app_user (NOBYPASSRLS) role separation or app_bind_tenant_context() latch is missing or misconfigured.',
+            'Mandatory database role separation, RLS transaction latch, or migration ledger is not ready.',
           errorCode: 'ERR_DB_ROLE_SEPARATION_NOT_READY',
         },
         HttpStatus.SERVICE_UNAVAILABLE
       );
     }
+
+    return {
+      safetyGuard,
+      dbCapabilities,
+      migrations,
+    };
+  }
+
+  @Get('live')
+  public getLiveness(): LivenessResponse {
+    return {
+      status: 'UP',
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  @Get('ready')
+  public async getReadiness(
+    @Query('requirePostgis') requirePostgis?: string
+  ): Promise<PublicReadinessResponse> {
+    await this.evaluateInternalReadiness(requirePostgis);
+
+    return {
+      status: 'READY',
+      checks: {
+        database: 'UP',
+        migrations: 'READY',
+        safetyGuards: 'ENFORCED',
+      },
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  @Get('diagnostics')
+  public async getAuthorizedDiagnostics(
+    @Headers('x-diagnostics-token') diagnosticsToken?: string,
+    @Query('requirePostgis') requirePostgis?: string
+  ): Promise<DetailedDiagnosticsResponse> {
+    if (!this.isDiagnosticsAuthorized(diagnosticsToken)) {
+      throw new HttpException(
+        {
+          title: 'Internal Diagnostics Unauthorized',
+          detail:
+            'Access to detailed database, role, migration, and adapter diagnostics requires a valid x-diagnostics-token header.',
+          errorCode: 'ERR_DIAGNOSTICS_UNAUTHORIZED',
+        },
+        HttpStatus.FORBIDDEN
+      );
+    }
+
+    const { safetyGuard, dbCapabilities, migrations } =
+      await this.evaluateInternalReadiness(requirePostgis);
 
     return {
       status: 'READY',

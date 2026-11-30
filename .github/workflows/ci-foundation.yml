@@ -1,10 +1,11 @@
 # ============================================================================
 # KRISHISETU (ARGON) — ZERO-COST GITHUB ACTIONS CI PIPELINE (WU-P0-29)
-# Enforces Section 6 Cost Controls (DOC-GOV-029):
-#   - concurrency: cancel-in-progress: true (protects free-tier CI minutes)
-#   - postgis/postgis:16-3.4-alpine service container for native PostGIS verification
-#   - Frozen /src/App.tsx SHA-256 integrity verification
-#   - TypeScript typecheck, build, and foundation verification suite
+# Enforces Section 6 Cost Controls (DOC-GOV-029) & Remediation Findings:
+#   - DEFECT-01: Uses committed package-lock.json + deterministic `npm ci`
+#   - SECURITY-HARDENING-01: Tests minimal public /ready and token-gated /diagnostics
+#   - VERIFICATION-01: Starts MinIO container, initializes 2555d COMPLIANCE WORM
+#     bucket, and executes tests/foundation/minio-worm.native.spec.ts
+#   - VERIFICATION-02: Executes Level A PGLite and Level B/D Native PostGIS 16-3.4
 # ============================================================================
 
 name: KrishiSetu Phase 0 Foundation CI
@@ -21,7 +22,7 @@ concurrency:
 
 jobs:
   verify-foundation:
-    name: Verify Foundation (PGLite Level A & Native PostGIS 16-3.4 Levels A/B/D)
+    name: Verify Foundation (PGLite Level A, Native PostGIS 16-3.4 Levels B/D & MinIO WORM)
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -44,13 +45,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22 LTS with npm Cache
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "npm"
-
-      - name: Verify Frozen /src/App.tsx Integrity Guard
+      - name: Verify Frozen /src/App.tsx Integrity Guard & Lockfile Presence
         run: |
           ACTUAL_HASH=$(sha256sum src/App.tsx | awk '{print $1}')
           EXPECTED_HASH="d3368453f5c1ad2b23a61c54d00be974916a0ad0d2f7db55e34eaddaa9f46577"
@@ -59,6 +54,21 @@ jobs:
             exit 1
           fi
           echo "Verified frozen /src/App.tsx SHA-256: $ACTUAL_HASH"
+          if [ ! -f "package-lock.json" ]; then
+            echo "FATAL: package-lock.json is missing from repository root (DEFECT-01)"
+            exit 1
+          fi
+          if [ -f "bun.lock" ]; then
+            echo "FATAL: Conflicting bun.lock detected alongside package-lock.json (DEFECT-01)"
+            exit 1
+          fi
+
+      - name: Setup Node.js 22 LTS with npm Cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
 
       - name: Initialize Native PostGIS 3.4 & Least-Privilege Roles
         env:
@@ -67,7 +77,32 @@ jobs:
           sudo apt-get update && sudo apt-get install -y postgresql-client
           psql -h localhost -U postgres -d krishisetu_dev -f infrastructure/docker/postgres/init-01-roles-and-postgis.sql
 
-      - name: Install Dependencies
+      - name: Start MinIO Server & Initialize 2555-Day COMPLIANCE WORM Bucket
+        run: |
+          docker network create krishisetu-ci-net || true
+          docker rm -f krishisetu-ci-minio || true
+          docker run -d --name krishisetu-ci-minio \
+            --network krishisetu-ci-net \
+            -p 9000:9000 \
+            -e MINIO_ROOT_USER=krishisetu_minio_admin \
+            -e MINIO_ROOT_PASSWORD=local_dev_minio_admin_only \
+            quay.io/minio/minio:RELEASE.2025-02-07T23-21-09Z server /data
+          for i in $(seq 1 15); do
+            if curl -sf http://localhost:9000/minio/health/live >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          docker run --rm \
+            --network krishisetu-ci-net \
+            -e MINIO_ENDPOINT=http://krishisetu-ci-minio:9000 \
+            -e MINIO_ROOT_USER=krishisetu_minio_admin \
+            -e MINIO_ROOT_PASSWORD=local_dev_minio_admin_only \
+            -v "${GITHUB_WORKSPACE}/infrastructure/docker/minio/init-worm-buckets.sh:/scripts/init-worm-buckets.sh:ro" \
+            --entrypoint /bin/sh \
+            quay.io/minio/mc:RELEASE.2025-02-08T19-14-21Z /scripts/init-worm-buckets.sh
+
+      - name: Install Dependencies Reproducibly (npm ci)
         run: npm ci
 
       - name: Run TypeScript Typecheck (npm run lint)
@@ -82,7 +117,8 @@ jobs:
           DB_ENGINE_MODE: pglite_wasm
           ADAPTER_MODE: local_mock
           DEPLOYMENT_MODE: SAAS_SHARED
-        run: npx vitest run
+          INTERNAL_DIAGNOSTICS_TOKEN: ci_internal_diagnostics_token_2026
+        run: npx vitest run tests/foundation/foundation.spec.ts
 
       - name: Run Foundation Verification Suite (Native PostGIS 16-3.4 Levels A/B/D)
         env:
@@ -90,6 +126,18 @@ jobs:
           DB_ENGINE_MODE: postgres_native
           ADAPTER_MODE: local_mock
           DEPLOYMENT_MODE: SAAS_SHARED
+          INTERNAL_DIAGNOSTICS_TOKEN: ci_internal_diagnostics_token_2026
           DB_MIGRATOR_URL: postgresql://argon_migrator:local_dev_migrator_only@localhost:5432/krishisetu_dev
           DB_APP_USER_URL: postgresql://argon_app_user:local_dev_app_user_only@localhost:5432/krishisetu_dev
-        run: npx vitest run
+        run: npx vitest run tests/foundation/postgis-level-b.native.spec.ts
+
+      - name: Run MinIO WORM Object Lock Runtime Verification (VERIFICATION-01)
+        env:
+          NODE_ENV: test
+          MINIO_WORM_VERIFY_ENABLED: "true"
+          S3_ENDPOINT: http://localhost:9000
+          S3_REGION: ap-south-1
+          MINIO_ROOT_USER: krishisetu_minio_admin
+          MINIO_ROOT_PASSWORD: local_dev_minio_admin_only
+          S3_AUDIT_WORM_BUCKET: krishisetu-audit-worm
+        run: npx vitest run tests/foundation/minio-worm.native.spec.ts

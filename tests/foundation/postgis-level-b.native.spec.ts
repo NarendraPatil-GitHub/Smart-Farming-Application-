@@ -6,6 +6,9 @@ import { createFoundationApp } from '../../src/backend/foundation/bootstrap';
 import { DatabaseFoundationService } from '../../src/backend/foundation/database/database-foundation.service';
 
 const isNativePostgisMode = process.env.DB_ENGINE_MODE === 'postgres_native';
+const NATIVE_DIAGNOSTICS_TOKEN =
+  process.env.INTERNAL_DIAGNOSTICS_TOKEN ??
+  'ci_internal_diagnostics_token_2026';
 
 /**
  * WU-P0-29 [LEVEL B & LEVEL D — Native PostgreSQL 16 + PostGIS 3.4 Suite]
@@ -28,6 +31,7 @@ describe.skipIf(!isNativePostgisMode)(
       app = await createFoundationApp({
         NODE_ENV: 'test',
         DB_ENGINE_MODE: 'postgres_native',
+        INTERNAL_DIAGNOSTICS_TOKEN: NATIVE_DIAGNOSTICS_TOKEN,
       });
       dbService = app.get(DatabaseFoundationService);
     });
@@ -75,14 +79,23 @@ describe.skipIf(!isNativePostgisMode)(
       expect(capabilities.canBypassRls).toBe(false);
     });
 
-    it('4. [GET /api/v1/health/ready?requirePostgis=true] returns HTTP 200 READY when backed by native PostGIS 3.4', async () => {
-      const res = await request(app.getHttpServer())
+    it('4. [GET /api/v1/health/ready & /diagnostics?requirePostgis=true] returns minimal public readiness and authorized PostGIS diagnostics', async () => {
+      const readyRes = await request(app.getHttpServer())
         .get('/api/v1/health/ready?requirePostgis=true')
         .expect(200);
 
-      expect(res.body.status).toBe('READY');
-      expect(res.body.database.postgisAvailable).toBe(true);
-      expect(res.body.database.supportedVerificationLevels).toContain(
+      expect(readyRes.body.status).toBe('READY');
+      expect(readyRes.body.checks.database).toBe('UP');
+      expect(readyRes.body.database).toBeUndefined();
+
+      const diagRes = await request(app.getHttpServer())
+        .get('/api/v1/health/diagnostics?requirePostgis=true')
+        .set('x-diagnostics-token', NATIVE_DIAGNOSTICS_TOKEN)
+        .expect(200);
+
+      expect(diagRes.body.status).toBe('READY');
+      expect(diagRes.body.database.postgisAvailable).toBe(true);
+      expect(diagRes.body.database.supportedVerificationLevels).toContain(
         'LEVEL_B'
       );
     });

@@ -15,6 +15,7 @@ export interface FoundationEnvironmentConfig {
   readonly dbMigratorUrl: string | null;
   readonly dbAppUserUrl: string | null;
   readonly localDevKmsKekId: string;
+  readonly internalDiagnosticsToken: string | null;
   readonly s3Endpoint: string;
   readonly s3Region: string;
   readonly s3ForcePathStyle: boolean;
@@ -68,13 +69,6 @@ const FORBIDDEN_SUPERUSER_ROLES: ReadonlySet<string> = new Set([
  * WU-P0-29 Foundation Configuration & Boot-Time Production Safety Guard
  * Enforces PORT-05 (12-Factor Environment Configuration) and SAFE-01..SAFE-03
  * (Zero-Cost Local Mock Adapter Isolation & Production Fail-Closed Boot Guard).
- *
- * Database URL validation is strictly conditional on `DB_ENGINE_MODE`:
- * - `pglite_wasm`: In-process PGLite WASM requires zero external connection URLs.
- *   `dbMigratorUrl` and `dbAppUserUrl` default to `null` when unset (no fake URLs).
- * - `postgres_native`: Both `DB_MIGRATOR_URL` and `DB_APP_USER_URL` are mandatory,
- *   must be valid PostgreSQL URLs, must use distinct database roles (`argon_migrator`
- *   vs `argon_app_user`), and `DB_APP_USER_URL` must never use a superuser principal.
  */
 @Injectable()
 export class FoundationConfigService {
@@ -215,6 +209,28 @@ export class FoundationConfigService {
       );
     }
 
+    // Optional Internal Diagnostics Token (SECURITY-HARDENING-01)
+    const rawDiagnosticsToken = rawEnv.INTERNAL_DIAGNOSTICS_TOKEN?.trim() || '';
+    let internalDiagnosticsToken: string | null = null;
+    if (rawDiagnosticsToken.length > 0) {
+      if (rawDiagnosticsToken.length < 16) {
+        throw new FoundationConfigError(
+          'ERR_INVALID_DIAGNOSTICS_TOKEN',
+          'INTERNAL_DIAGNOSTICS_TOKEN must be at least 16 characters when configured.'
+        );
+      }
+      if (
+        rawNodeEnv === 'production' &&
+        rawDiagnosticsToken.startsWith('local_dev_')
+      ) {
+        throw new FoundationConfigError(
+          'ERR_FATAL_DEV_SECRET_IN_PRODUCTION',
+          'SAFE-03 Violation: Local development INTERNAL_DIAGNOSTICS_TOKEN ("local_dev_*") is prohibited when NODE_ENV="production".'
+        );
+      }
+      internalDiagnosticsToken = rawDiagnosticsToken;
+    }
+
     // Conditional Database Connection URL Validation Based on DB_ENGINE_MODE
     const rawMigratorUrl = rawEnv.DB_MIGRATOR_URL?.trim() || '';
     const rawAppUserUrl = rawEnv.DB_APP_USER_URL?.trim() || '';
@@ -309,6 +325,7 @@ export class FoundationConfigService {
       dbMigratorUrl,
       dbAppUserUrl,
       localDevKmsKekId,
+      internalDiagnosticsToken,
       s3Endpoint: rawEnv.S3_ENDPOINT?.trim() || 'http://localhost:9000',
       s3Region: rawEnv.S3_REGION?.trim() || 'ap-south-1',
       s3ForcePathStyle:

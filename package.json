@@ -12,7 +12,8 @@
     "lint": "tsc --noEmit",
     "test:foundation": "vitest run tests/foundation",
     "test:foundation:pglite": "vitest run tests/foundation/foundation.spec.ts",
-    "test:foundation:postgis": "vitest run tests/foundation/postgis-level-b.native.spec.ts"
+    "test:foundation:postgis": "vitest run tests/foundation/postgis-level-b.native.spec.ts",
+    "test:foundation:minio": "vitest run tests/foundation/minio-worm.native.spec.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
@@ -42,7 +43,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
