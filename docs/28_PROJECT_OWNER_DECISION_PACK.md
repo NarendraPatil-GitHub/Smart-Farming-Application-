@@ -1,23 +1,29 @@
 # KrishiSetu (`Argon`) Smart Farm Platform — Project Owner Gate 2 Decision Pack
 
 - **Document ID**: `DOC-GOV-028` (`/docs/28_PROJECT_OWNER_DECISION_PACK.md`)
-- **Work Unit**: `WU-P0-27` — Project Owner Decision Pack Preparation (Gate 2)
-- **Version**: `1.0.0`
+- **Work Unit**: `WU-P0-27` / `WU-P0-28` — Project Owner Decision Pack (Reassessed for Zero-Cost MVP Strategy)
+- **Version**: `1.1.0` *(Zero-Cost MVP Reassessment Revision — Supersedes `v1.0.0`)*
 - **Status**: `Prepared for Project Owner Decision (Gate 2 Remains ON HOLD; Gate 3 NOT AUTHORIZED)`
-- **Prepared By**: Agent 1 (Engineering Orchestrator) & Agent 10 (Release Governance Engineer)
+- **Prepared By**: Agent 1 (Engineering Orchestrator), Agent 3 (Cloud & Database Architect) & Agent 10 (Release Governance Engineer)
 - **Reviewed By**: Agent 8 (Independent QA) & Agent 9 (Security & Privacy Review Engineer)
 - **Approval Authority**: Project Owner
-- **Verified GitHub Baseline Commit**: `80360419e1215fedbe760b338c61c3f4659c7604` (`2026-11-30T18:09:17Z`, parent `4b0957909b6ee4b76ea82d10fabe3333fe124e9f`)
+- **Verified GitHub Baseline Commit**: `62dbe8825f82633f5587282f97e76f23d46d4900` (`2026-11-30T18:20:16Z`)
+- **Companion Strategy Document**: `/docs/29_ZERO_COST_MVP_DEVELOPMENT_STRATEGY.md` (`DOC-GOV-029 v1.0.0`)
 - **Governance Scope**: Decision preparation only. Zero application code, database migrations, farmer UI, or test execution claims.
 
 ---
 
 ## Executive Summary
 
-### 1. Purpose of This Decision Pack
-During Phase 0 (`Gates 0–2`), the engineering team and independent reviewer produced 26 governance, requirements, architecture, security, database, integration, and QA specification documents (`v1.0.0` through `v1.1.3`). Across those documents, **9 Owner Decisions (`DEC-001`..`DEC-009`)**, **8 Architecture Decision Records (`ADR-0001`..`ADR-0008`)**, **4 Requirement Change Proposals (`CP-P0-001`..`CP-P0-004`)**, and **13 Risks (`RSK-001`..`RSK-013`)** were logged—along with secondary decision items in `DOC-GOV-WU-P0-24` (covering financial precision, provisional offline IDs, integration stub scope, and Day-1 languages).
+### 1. Purpose of This Decision Pack (`v1.1.0` Zero-Cost MVP Revision)
+This Decision Pack consolidates and deduplicates all pending Gate 2 items (`DEC-001`..`009`, `ADR-0001`..`0008`, `CP-P0-001`..`004`, `RSK-001`..`013`) into **business-readable decisions** aligned with the Project Owner's **Zero-Upfront-Cost MVP Constraint** (`/docs/29_ZERO_COST_MVP_DEVELOPMENT_STRATEGY.md`).
 
-This document **consolidates and deduplicates** all pending Gate 2 items into **12 clear, business-readable Project Owner Decisions** organized across **11 logical clusters**, separates **Already-Approved Baselines** from **Pending Gate 2 Decisions**, and removes **Routine Engineering Implementation Details** from the Project Owner's workload.
+In `v1.1.0`, every decision is strictly classified into **5 governance categories**:
+1. **Category 1 — Decisions Required Before Foundation Engineering (`Gate 2 -> Gate 3 Entry`)**: `CP-GOV-001`, `OD-02`, `OD-03`, `OD-04`, `OD-05`, `OD-06`, `OD-07`, `OD-08`, `OD-09`, `OD-11`, `OD-12`.
+2. **Category 2 — Engineering Decisions Delegated to Architecture & Engineering Agents**: Internal `UUIDv7` bit layout, RFC 8785 JCS canonicalization, RFC 9457 error JSON, webhook raw-buffer HMAC mechanics, and individual test case scripts.
+3. **Category 3 — Decisions Deferred Until Pilot Deployment Readiness (`Pre-Pilot Cloud Gate`)**: **`OD-01`** (`DEC-001` / `ADR-0001` — Commercial cloud provider selection AWS vs. GCP India, paid Multi-AZ topology `$80.83/mo` vs. `$257.91/mo`, and live paid vendor credentials).
+4. **Category 4 — Decisions Requiring Explicit Architectural Trade-Off Acknowledgment (At Gate 2)**: **`OD-10A`** (Authorizing the `SAAS_SHARED` shared-database RLS vs. `STANDALONE_DEDICATED` isolated-database design boundary so Gate 3 schema work can proceed, without waiving runtime security proof).
+5. **Category 5 — Decisions Requiring Evidence from Runtime Testing (Deferred to Gate 4 / Gate 5)**: **`OD-10B`** (Final operational & security residual risk sign-off on `RSK-001`..`RSK-012`, strictly deferred until all 95 deterministic tests and 15/15 mutation tests pass in Gate 4). **No blanket risk acceptance is requested before runtime test evidence exists.**
 
 ### 2. What Is Already Approved vs. What Is Pending
 - **Already Approved & Frozen (No Owner Action Needed)**:
@@ -25,20 +31,16 @@ This document **consolidates and deduplicates** all pending Gate 2 items into **
   - **Gate 0 Repository Reset (`DOC-PRJ-002`, `DOC-ARC-001`)**: Premature Turn-1 prototype removed and replaced with frozen `/src/App.tsx` placeholder (`146 B`, SHA-256 `d3368453...`).
   - **Gate 1 Functional Requirements Baseline (`DOC-REQ-001` Sec 2 & `DOC-REQ-002`)**: All 32 Phase 0 requirements (`REQ-P0-TEN-001` through `REQ-P0-EXT-002`) and 18 Business Rules (`BR-P0-01`..`BR-P0-18`) are retained as the approved Gate 1 baseline.
   - **Gate 1 Pre-Implementation QA Catalog (`DOC-TST-001 v1.1.0`)**: 82 deterministic test catalog rows (`95` individual test IDs) + `15` mandatory mutation tests (`110` total test IDs) are specified (`0` implemented, `0` executed).
-- **Pending Project Owner Decision at Gate 2 (`12 Consolidated Decisions`)**:
-  - **5 Hard Gate 2 Blockers (Priority Tier 1)**: Decisions where a choice between distinct business/cost/infrastructure paths is required before Gate 3 scaffolding and database migrations can begin.
-  - **5 Core Architectural & Compliance Confirmations (Priority Tier 2)**: Proposed technical architectures and requirement clarifications (`CP-P0-001`..`004`) that have a single evidence-backed recommended default.
-  - **2 Governance & Residual Risk Acceptances (Priority Tier 3)**: Formal acceptance of disclosed residual security/operational risks and Phase 0 Gate 3 scope boundaries.
 
-### 3. Quick-Glance Blocking Decisions & Recommended Defaults
+### 3. Quick-Glance Gate 2 Blockers & Zero-Cost Recommended Defaults
 
-| Priority Rank | Consolidated Decision ID | Linked Artifacts | Why It Blocks Gate 3 | Evidence-Backed Recommended Default |
+| Priority Rank | Consolidated Decision ID | Category | Linked Artifacts | Evidence-Backed Recommended Default (`$0.00/mo` Upfront Spend) |
 | :---: | :--- | :--- | :--- | :--- |
-| **1 (Blocker)** | **`OD-01`** *(Cluster 1)* | `DEC-001`, `ADR-0001`, `DOC-ARC-003` | Cannot write cloud IaC/Terraform or provision managed PostgreSQL/Storage without choosing primary cloud & initial topology. | **Option 1A (GCP India `asia-south1` Mumbai)** *or* **Option 1B (AWS India `ap-south-1` Mumbai)** — Start with **Scenario 1A (`$80.83/mo` incl. GST)** for 100-farmer field trial, upgrading to **Scenario 1B (`$257.91/mo` incl. GST)** for commercial launch. |
-| **2 (Blocker)** | **`OD-02`** *(Cluster 2)* | `DEC-002`, `ADR-0002`, `RSK-002` | Defines every table's primary/foreign key schema (`tenant_id`) and whether shared-DB residual risk is acceptable for smallholders. | **Approve Dual-Tier (`SAAS_SHARED` + `STANDALONE_DEDICATED`)** with PostgreSQL `FORCE ROW LEVEL SECURITY` + single-bind transaction latch and accept disclosed shared-role residual risk. |
-| **3 (Blocker)** | **`OD-03`** *(Cluster 3)* | `DEC-003`, `ADR-0003`, `CP-P0-001`, `RSK-001`, `RSK-003` | Local AI Studio workspace lacks native C/C++ PostGIS (`RSK-001`); must authorize where Level B/D PostGIS tests run and approve `>20%` land-owner override rules. | **Approve 4-Level PostGIS Verification** (run Level B/D in GitHub Actions `postgis/postgis:16-3.4` + cloud staging DB) + **Approve `CP-P0-001`** (WGS84 geodesic area, `<=5%` valid, `5–20%` ack, `>20%` `LAND_OWNER` override with evidence). |
-| **4 (Blocker)** | **`OD-05`** *(Cluster 5)* | `DEC-005`, `DEC-009`, `ADR-0005`, `CP-P0-003`, `CP-P0-004`, `RSK-005` | Defines authentication tables, OTP lockout rules, and who can override spatial discrepancies or mutate farm data (`LAND_OWNER` vs `FARM_MANAGER` vs `PLATFORM_ADMIN`). | **Approve OTP-Only Phase 0 Auth + Challenge-Bound Lockout (`CP-P0-003`) + Canonical 15-Capability RBAC Matrix (`CP-P0-004`)**. |
-| **5 (Blocker)** | **`OD-07`** *(Cluster 7)* | `DEC-008`, `ADR-0008`, `CP-P0-002`, `RSK-006` | Directly alters `user_accounts.phone_e164` DDL column nullability constraint and encryption key hierarchy before migration #1 is written. | **Approve `CP-P0-002`** (`phone_e164 = NULL` only when `account_lifecycle_status = 'REDACTED_ERASED'`, per-user DEK crypto-shredding, and backup erasure tombstones). |
+| **1 (Governance)** | **`CP-GOV-001` & `OD-01`** *(Cluster 1)* | **Cat 1 & Cat 3 (Defer Cloud)** | `DEC-001`, `ADR-0001`, `DOC-GOV-029` | **APPROVE `CP-GOV-001` & DEFER `OD-01` (AWS vs GCP & monthly hosting budget) until Pilot Readiness**. Run Gate 3 & Gate 4 at **`$0.00/mo`** via Docker Compose (`postgis/postgis:16-3.4-alpine` + `MinIO WORM`), in-process `PGLite`, and 14 mock adapters. |
+| **2 (Blocker)** | **`OD-02` & `OD-10A`** *(Cluster 2 & 10)* | **Cat 1 & Cat 4** | `DEC-002`, `ADR-0002`, `RSK-002` | **Approve Dual-Tier (`SAAS_SHARED` + `STANDALONE_DEDICATED`)** with PostgreSQL `FORCE ROW LEVEL SECURITY` + single-bind transaction latch and acknowledge the design boundary (deferring runtime risk acceptance `OD-10B` to Gate 4). |
+| **3 (Blocker)** | **`OD-03`** *(Cluster 3)* | **Cat 1 (Before Gate 3)** | `DEC-003`, `ADR-0003`, `CP-P0-001`, `RSK-001`, `RSK-003` | **Approve 4-Level PostGIS Verification** (run Level B/D at `$0.00` in local Docker & GitHub Actions `postgis/postgis:16-3.4-alpine`) + **Approve `CP-P0-001`** (WGS84 geodesic area, `<=5%` valid, `5–20%` ack, `>20%` `LAND_OWNER` override with evidence). |
+| **4 (Blocker)** | **`OD-05`** *(Cluster 5)* | **Cat 1 (Before Gate 3)** | `DEC-005`, `DEC-009`, `ADR-0005`, `CP-P0-003`, `CP-P0-004`, `RSK-005` | **Approve OTP-Only Phase 0 Auth (via `$0.00` Local Deterministic Mock OTP Adapter) + Challenge-Bound Lockout (`CP-P0-003`) + Canonical 15-Capability RBAC Matrix (`CP-P0-004`)**. |
+| **5 (Blocker)** | **`OD-07`** *(Cluster 7)* | **Cat 1 (Before Gate 3)** | `DEC-008`, `ADR-0008`, `CP-P0-002`, `RSK-006` | **Approve `CP-P0-002`** (`phone_e164 = NULL` only when `account_lifecycle_status = 'REDACTED_ERASED'`, per-user DEK crypto-shredding via `LocalVaultKmsAdapter`, and backup erasure tombstones). |
 
 ---
 
@@ -72,37 +74,30 @@ The following items are **purely internal software engineering mechanics** alrea
 
 ### Cluster 1: Cloud Provider, Infrastructure & Deployment (AWS vs. GCP)
 
-#### `OD-01` (`DEC-001` / `ADR-0001`): Primary Cloud Provider Selection & Initial Deployment Topology
-- **Current Status**: `Proposed — Pending Owner Approval` (**Hard Gate 2 Blocker**)
-- **Plain-Language Context**: KrishiSetu requires all farmer data to reside physically in India (DPDP Act 2023 compliance), with managed PostgreSQL 16 + PostGIS (spatial mapping), immutable WORM object storage (for tamper-evident audit checkpoints), and a secondary Indian disaster recovery (DR) region. Under our reproducible 17-criterion rubric (`0–5` integer scale, `DOC-ARC-003 v1.1.0`), **GCP India (`4.74 / 5.00`)** and **AWS India (`4.72 / 5.00`)** are in a statistical tie (`< 0.5%` difference), while Azure India (`4.34 / 5.00`) and domestic Indian sovereign clouds (`2.68 / 5.00`) trail due to secondary region PaaS gaps or manual PostGIS/DBA overhead.
+#### `OD-01` & `CP-GOV-001` (`DEC-001` / `ADR-0001` / `DOC-GOV-029`): Commercial Cloud Provider Deferral & Zero-Cost MVP Development Runtime
+- **Current Status**: `Proposed for DEFERRED Status Until Pilot Deployment Readiness (Under CP-GOV-001)`
+- **Decision Category**: **Category 1 (`CP-GOV-001` Zero-Cost Runtime Authorization)** & **Category 3 (`OD-01` Commercial Cloud Selection Deferred to Pre-Pilot Gate)**
+- **Plain-Language Context**: Under the Project Owner's **Zero-Upfront-Cost MVP Constraint** (`WU-P0-28` / `/docs/29_ZERO_COST_MVP_DEVELOPMENT_STRATEGY.md`), MVP engineering must begin with **`$0.00/mo` cloud, database, SMS, or AI API expenditure**. Because KrishiSetu targets standard open-source **PostgreSQL 16 + PostGIS 3.4**, standard **S3 REST APIs (with WORM Object Lock)**, standard **NestJS / Node.js 22 OCI containers**, and **14 hexagonal integration ports**, 100% of Gate 3 implementation and Gate 4 verification can execute locally and in GitHub Actions CI at **`$0.00/mo`** using Docker Compose (`postgis/postgis:16-3.4-alpine` + `MinIO WORM`), in-process `@electric-sql/pglite`, and deterministic mock adapters.
+  - Meanwhile, the comparative evaluation of **GCP India (`asia-south1`, `4.74/5.00`)** and **AWS India (`ap-south-1`, `4.72/5.00`)** and the 25-line-item India cost model (`Scenario 1A` at `$80.83/mo` incl. GST; `Scenario 1B` at `$257.91/mo` incl. GST) are preserved as the reference baseline for the future **Pre-Pilot Cloud Provisioning Gate**.
 - **Exact Decision Required from Project Owner**:
-  1. Select the **Primary Cloud Provider** for India production deployment: **Option 1A (GCP India: `asia-south1` Mumbai + `asia-south2` Delhi)** OR **Option 1B (AWS India: `ap-south-1` Mumbai + `ap-south-2` Hyderabad)**.
-  2. Select the **Initial Launch Topology Budget**: **Scenario 1A (Non-HA 100-Farmer Field Trial at `$80.83/mo` / `₹6,790/mo` incl. 18% GST)** OR **Scenario 1B (Production Multi-AZ High-Availability Day-1 Launch for 100–250 Farmers at `$257.91/mo` / `₹21,664/mo` incl. 18% GST)**.
-  3. Confirm that **cross-cloud portability is treated as an engineering design objective** (standard Docker/OCI containers, standard PostgreSQL 16 + PostGIS SQL, S3-compatible storage APIs, and 14 provider-neutral integration adapters requiring an estimated `3–5 days` of DevOps migration effort to switch clouds—not "zero-effort instant switching").
-- **Recommended Option**:
-  - **Primary Recommendation**: **Option 1A — GCP India (`asia-south1` Mumbai + `asia-south2` Delhi)** if your Day-1 priority is **lower idle SaaS compute cost** (Cloud Run scale-to-zero), **native Marathi (`mr-IN`), Hindi (`hi-IN`), and English (`en-IN`) speech-to-text/text-to-speech (`Chirp 2`)** without needing an external voice vendor on Day 1, and seamless integration with the current AI Studio / Google Cloud workflow.
-  - **Co-Equal Alternative**: **Option 1B — AWS India (`ap-south-1` Mumbai + `ap-south-2` Hyderabad)** if your priority is **Phase 1D managed IoT sensor ingestion (`AWS IoT Core`)** and enterprise agribusiness familiarity (requires plugging in `Sarvam AI`, `Google`, or `Azure` behind adapter `INT-12`/`INT-13` for neural Marathi voice readback).
-  - **Recommended Initial Topology**: Start with **Scenario 1A (`$80.83/mo` incl. GST)** during Gate 3/4 and initial 100-farmer field validation, then flip the Terraform `multi_az = true` flag to **Scenario 1B (`$257.91/mo` incl. GST)** prior to commercial SLA onboarding.
+  1. **Approve Governance Change Proposal `CP-GOV-001`**: Authorize the **Zero-Cost Development Stack** (Docker Compose `postgis/postgis:16-3.4-alpine` + `MinIO WORM` + `@electric-sql/pglite` + NestJS + 14 Deterministic Mock Adapters + GitHub Actions free tier) as the official runtime for Phase 0 Gate 3 & Gate 4 (`$0.00/mo` upfront spend), enforcing Cloud Portability Guardrails `PORT-01`..`PORT-06` and Mock Production Safeguards `SAFE-01`..`SAFE-04`.
+  2. **Defer Commercial Cloud Selection (`OD-01` — GCP India vs. AWS India & Paid Topology Budget)**: Mark `OD-01` as **`DEFERRED UNTIL PILOT DEPLOYMENT READINESS`**, to be decided only after Gate 4 verification passes and the Project Owner is ready to onboard external field-trial farmers.
+- **Recommended Option**: **APPROVE `CP-GOV-001` (Zero-Cost MVP Development Stack)** AND **DEFER `OD-01` (AWS vs. GCP India Selection & Paid Hosting Spend) Until Pilot Deployment Readiness**.
 - **Viable Alternatives**:
-  - *Alternative 1C (Azure India — Pune + Chennai)*: Viable (`4.34/5.00`), strong speech support, but Chennai secondary region has fewer availability-zone capabilities than AWS Hyderabad or GCP Delhi.
-  - *Alternative 1D (Indian Sovereign Cloud — Yotta / CtrlS / E2E)*: Lowest raw bandwidth egress fees (`~₹1.5–₹3/GB`), but scored `2.68/5.00` because it lacks managed Multi-AZ PostGIS + automated 5-minute WAL Point-in-Time-Recovery (PITR) and WORM Object Lock automation, increasing DBA operational risk.
+  - *Alternative 1A (Select GCP India `asia-south1` or AWS India `ap-south-1` immediately at Gate 2)*: Permitted if the Project Owner wishes to name the future target provider now while still keeping cloud spend at `$0.00/mo` until pilot deployment.
 - **Advantages & Disadvantages**:
-  - *GCP India (`4.74/5`)*: **Pros**: Best serverless container elasticity (Cloud Run), native Marathi/Hindi/English STT+TTS (`5/5`), simpler per-project tenant isolation. **Cons**: Retired managed Cloud IoT Core in 2023 (requires running containerized `EMQX`/`HiveMQ` in Phase 1D when hardware sensors are added).
-  - *AWS India (`4.72/5`)*: **Pros**: Native managed `AWS IoT Core` (`5/5`) and `Kinesis Video Streams` (`4/5`) in Mumbai for Phase 1D, gold-standard enterprise VPC tooling. **Cons**: AWS Polly lacks a native neural Marathi (`mr-IN`) TTS voice (`3/5`, requires third-party adapter for Marathi readback); higher fixed VPC/NAT/ALB baseline cost at very small scale.
-- **Estimated Implementation & Operational Cost (`[Evidence Reported — Engineering Estimates at ₹84/USD incl. 18% GST]`)**:
-  - **Dev / QA / CI Environment (Scenario 4)**: **`$45.26 / month` (`₹3,802 / month`)** incl. 18% GST.
-  - **100-Farmer Non-HA Field Trial (Scenario 1A)**: **`$80.83 / month` (`₹6,790 / month`)** incl. 18% GST (`₹57.54/farmer/month` pre-tax).
-  - **100–250 Farmer Production Multi-AZ HA Launch (Scenario 1B)**: **`$257.91 / month` (`₹21,664 / month`)** incl. 18% GST (`₹73.44/farmer/month` pre-tax at 250 farmers).
-  - **5,000 Active Farmers Production HA (Scenario 2)**: **`$1,237.94 / month` (`₹1,03,987 / month`)** incl. 18% GST (`₹17.62/farmer/month` pre-tax).
-  - **50,000 Active Farmers Production HA (Scenario 3)**: **`$8,161.26 / month` (`₹6,85,546 / month`)** incl. 18% GST (`₹11.62/farmer/month` pre-tax).
-  - **Standalone Dedicated 1,000-Hectare Estate (Scenario 5)**: **`$495.62 / month` (`₹41,632 / month`)** incl. 18% GST (includes 50 IoT sensors + 8 CCTV edge-HLS streams; `$417.74/mo` without IoT/CCTV).
-- **Security, Compliance & Operational Implications**: Satisfies DPDP Act 2023 India data residency, MeitY empanelment, ISO 27001/SOC 2 Type II, hardware KMS encryption, and $\text{RPO} \le 5\text{ minutes}$ / $\text{RTO} \le 60\text{ minutes}$ disaster recovery.
-- **Residual Risks**: Cloud list prices and telecom DLT SMS rates (`₹0.18/SMS`) can fluctuate; media storage grows from `55.36 MB/farmer` in Year 1 to `166.08 MB/farmer` in Year 3 (mitigated by automatic 90-day transition to `$0.005/GB-mo` Instant Archive storage).
-- **Dependencies**: Unblocks **`OD-03`** (managed PostGIS environment), **`OD-06`** (WORM bucket configuration), and all Gate 3 infrastructure scaffolding.
-- **Evidence & References**: `DOC-ARC-003 v1.1.0` (Sections 1.1–2.5), `DOC-ADR-001 v1.1.0` (`ADR-0001`), `DOC-PRJ-003 v1.1.3` (`DEC-001`).
+  - **Pros**: **`$0.00/mo` upfront expenditure**; zero compromise on PostgreSQL 16, native PostGIS 3.4, RLS, WORM audit anchoring, or DPDP encryption; preserves full leverage to claim AWS Activate or Google for Startups cloud credits later at pilot launch.
+  - **Cons**: Live cloud IAM/ALB/Cloud Run network plumbing is validated at the Pre-Pilot Cloud Provisioning Gate rather than during local Phase 0 foundation coding.
+- **Estimated Implementation & Operational Cost**:
+  - **Phase 0 (Gates 3, 4, 5) & Local MVP Development**: **`$0.00 / month` (`₹0 / month`)**.
+  - **Future Pre-Pilot / Production Reference Estimates (`[Evidence Reported — Deferred to Pre-Pilot Gate]`)**: Scenario 1A Non-HA 100-Farmer Field Trial: `$80.83/mo` (`₹6,790/mo`) incl. 18% GST; Scenario 1B Production Multi-AZ HA (100–250 Farmers): `$257.91/mo` (`₹21,664/mo`) incl. 18% GST (`DOC-ARC-003 v1.1.0`).
+- **Security, Compliance & Operational Implications**: `SAFE-01` hard-blocks any mock adapter (`MockSmsOtpAdapter`, `LocalVaultKmsAdapter`) from booting if `NODE_ENV === 'production'`.
+- **Residual Risks**: GitHub Actions free tier for private repositories is capped at 2,000 minutes/month (mitigated by path filtering and concurrency cancellation); local Docker Compose is strictly for development/CI and never for live farmer PII hosting.
+- **Dependencies**: Unblocks **`OD-03`** (Level B/D PostGIS verification via local Docker & GitHub Actions `postgis/postgis:16-3.4-alpine` at `$0.00/mo`) and **`OD-06`** (local MinIO WORM witness bucket).
+- **Evidence & References**: `DOC-GOV-029 v1.0.0` (`/docs/29_ZERO_COST_MVP_DEVELOPMENT_STRATEGY.md`), `DOC-ARC-003 v1.1.0`, `DOC-ADR-001 v1.1.0` (`ADR-0001`), `DOC-PRJ-003 v1.1.3` (`DEC-001`).
 - **Project Owner Response**:
-  - Cloud Provider: `[ ] APPROVE GCP INDIA (Recommended)` / `[ ] APPROVE AWS INDIA` / `[ ] REQUEST REVISION`
-  - Initial Launch Topology: `[ ] APPROVE SCENARIO 1A ($81/mo Trial -> $258/mo Prod HA)` / `[ ] APPROVE SCENARIO 1B ($258/mo Prod HA Day-1)`
+  - `CP-GOV-001` (Zero-Cost Local/CI Stack for Gates 3 & 4): `[ ] APPROVE (Recommended)` / `[ ] REJECT` / `[ ] REQUEST REVISION`
+  - `OD-01` (AWS vs. GCP Cloud Provider & Paid Topology): `[ ] DEFER UNTIL PILOT READINESS (Recommended)` / `[ ] APPROVE GCP INDIA NOW` / `[ ] APPROVE AWS INDIA NOW`
 
 ---
 
@@ -315,96 +310,108 @@ The following items are **purely internal software engineering mechanics** alrea
 
 ---
 
-### Cluster 10: Architecture, Operational & Security Residual Risks
+### Cluster 10: Architecture, Operational & Security Residual Risks (`OD-10A` vs. `OD-10B` Reassessment)
 
-#### `OD-10` (`RSK-001`..`RSK-013`): Formal Review & Acceptance of Disclosed Phase 0 Residual Risks
-- **Current Status**: `Pending Owner Review & Acceptance`
-- **Plain-Language Context**: No software architecture eliminates 100% of risk. Good governance requires transparently disclosing the residual risks that remain after engineering mitigations are applied, so the Project Owner can formally accept them or request higher-cost mitigations.
-- **Summary of Key Residual Risks Requiring Owner Acknowledgment (`DOC-PRJ-003 v1.1.3`)**:
-  1. **`RSK-001` (PostGIS Level B/D Environment Gap — Open)**: Local AI Studio workspace only runs Level A (`PGLite` SQL/RLS) and Level C (TypeScript geodesic math). **Mitigation**: Level B and Level D native PostGIS verification must execute on a real PostgreSQL 16 + PostGIS 3.4 container/instance in Gate 4 before spatial production sign-off.
-  2. **`RSK-002` (`SAAS_SHARED` Database Role Trust Boundary — Residual Risk Disclosed)**: Shared-database tenants rely on PostgreSQL RLS + single-bind transaction latch; arbitrary SQL execution via a compromised runtime DB role could bypass RLS across shared tenants. **Mitigation**: 100% parameterized queries, composite FKs, private VPC, and offering `STANDALONE_DEDICATED` physical DB isolation for enterprise estates.
-  3. **`RSK-004` (60-Minute Unanchored Audit Window — Residual Risk Disclosed)**: Hourly WORM audit checkpoints protect all sealed hours against even a rogue DBA superuser, leaving at most the current unsealed `<60m` window in primary PostgreSQL. **Mitigation**: Continuous WAL archival ($\text{RPO} \le 5\text{m}$) + hourly external WORM witness export.
-  4. **`RSK-005` / `RSK-006` / `RSK-007` / `RSK-008` / `RSK-009` / `RSK-010` / `RSK-011` / `RSK-012`**: Mitigated via challenge-bound OTP limits, DPDP nullifying erasure + backup tombstones, non-title/organic certificate enforcement, voice draft quarantine, temporal revocation checks, raw-body webhook HMAC verification, and SHA-256 QA test manifest lock.
+#### `OD-10A` & `OD-10B` (`RSK-001`..`RSK-013`): Separation of Gate 2 Design-Boundary Acknowledgment (`OD-10A`) from Evidence-Based Runtime Residual Risk Acceptance (`OD-10B`)
+- **Current Status**:
+  - **`OD-10A` (Category 4 — Gate 2 Design Trade-Off Acknowledgment)**: `Pending Owner Authorization at Gate 2`
+  - **`OD-10B` (Category 5 — Runtime-Evidence-Dependent Risk Sign-Off)**: `Proposed for DEFERRED Status Until Gate 4 / Gate 5 Test Evidence Exists`
+- **Plain-Language Context (No Blanket Pre-Test Risk Acceptance)**:
+  In `v1.0.0`, `OD-10` asked the Project Owner to accept disclosed residual risks at Gate 2 *"subject to Gate 4 verification"*. Under `WU-P0-28` reassessment, **no blanket risk acceptance is requested or permitted before runtime verification evidence exists**. Instead, `OD-10` is strictly divided into:
+  1. **`OD-10A` (Gate 2 Pre-Implementation Design Authorization — Category 4)**: The Project Owner acknowledges the *architectural design boundaries* so Gate 3 code and schemas can be built:
+     - In `SAAS_SHARED`, tenant isolation is enforced via PostgreSQL `FORCE ROW LEVEL SECURITY` + single-bind transaction latch `app_bind_tenant_context()` + composite FKs (`RSK-002`), whereas physical database isolation against runtime DB-role compromise is provided in `STANDALONE_DEDICATED`.
+     - Audit tampering by a privileged DBA (`RSK-004`) is mitigated by exporting hourly (`60m`) `checkpoint_hash` records to an independent WORM witness bucket (`AuditWitnessAnchorPort`).
+     - PostGIS Level B & Level D spatial tests (`RSK-001`) will execute against genuine `postgis/postgis:16-3.4-alpine` in Docker Compose and GitHub Actions CI.
+  2. **`OD-10B` (Gate 4 / Gate 5 Evidence-Based Residual Risk Sign-Off — Category 5)**: **Deferred to Gate 4 / Gate 5**. The Project Owner does **not** accept operational or security residual risks (`RSK-001`..`RSK-012`) today. Risk acceptance will be evaluated only at Gate 4/5 after all **82 deterministic test catalog rows (`95` test IDs)** and **15 mutation tests (`15/15` killed mutants)** have been executed and independently verified.
 - **Exact Decision Required from Project Owner**:
-  - Confirm acceptance of the **mitigation strategies and disclosed residual risks in `RSK-001` through `RSK-013`** for Phase 0 Foundation.
-- **Recommended Option**: **APPROVE** the Risk Register mitigations and accept the disclosed residual risks subject to Gate 4 runtime verification.
-- **Viable Alternatives**: Require 5-minute (instead of 60-minute) external WORM audit checkpoints (increases WORM PUT request costs marginally by `~$1/mo`).
-- **Evidence & References**: `DOC-PRJ-003 v1.1.3` (Section 1, `RSK-001`..`RSK-013`), `DOC-SEC-001 v1.1.0`, `DOC-DB-001 v1.1.0`.
-- **Project Owner Response**: `[ ] APPROVE & ACCEPT DISCLOSED RESIDUAL RISKS (Recommended)` / `[ ] REQUEST REVISION` / `[ ] DEFER`
+  1. **`OD-10A`**: Authorize proceeding with the proposed mitigation designs at Gate 2 (without waiving runtime proof).
+  2. **`OD-10B`**: Defer final residual-risk acceptance (`RSK-001`..`RSK-012`) to Gate 4 / Gate 5 until full runtime test execution evidence is delivered.
+- **Recommended Option**: **APPROVE `OD-10A` (Design Authorization Only)** AND **DEFER `OD-10B` (Final Residual Risk Acceptance) to Gate 4 / Gate 5**.
+- **Evidence & References**: `DOC-GOV-029 v1.0.0` (Section 4.1), `DOC-PRJ-003 v1.1.3` (`RSK-001`..`RSK-013`), `DOC-SEC-001 v1.1.0`, `DOC-DB-001 v1.1.0`, `DOC-TST-001 v1.1.0`.
+- **Project Owner Response**:
+  - `OD-10A` (Authorize Mitigation Designs for Gate 3 Build): `[ ] APPROVE (Recommended)` / `[ ] REQUEST REVISION`
+  - `OD-10B` (Final Residual Risk Acceptance): `[ ] DEFER UNTIL GATE 4 RUNTIME TEST EVIDENCE EXISTS (Recommended)`
 
 ---
 
 ### Cluster 11: Phase 0 Scope, Gate 2 Exit Criteria & Gate 3 Prerequisites
 
-#### `OD-11` (`DOC-INT-001` / `REQ-P0-INT-001`): Gate 3 External Integration Scope (14 Provider-Neutral Contracts with Deterministic Mocks vs. Live Third-Party Credentials)
-- **Current Status**: `Proposed — Pending Owner Approval`
-- **Plain-Language Context**: KrishiSetu defines 14 provider-neutral integration interfaces (`INT-01` SMS/OTP, `INT-02` Push/WhatsApp, `INT-03` Weather, `INT-04` Payments, `INT-05` Govt Land Registry, `INT-06` Organic Rules/Certification, `INT-07` IoT Telemetry, `INT-08` CCTV Relay, `INT-09` Object Storage, `INT-10` GIS/Satellite Tiles, `INT-11` Audit WORM Witness, `INT-12` STT, `INT-13` TTS, `INT-14` Voice NLU Extraction). Connecting live commercial third-party accounts during Phase 0 Gate 3 would require paid vendor contracts, TRAI DLT registration, and live API secrets in CI, and could cause flaky external network failures during automated Gate 4 testing.
+#### `OD-11` (`DOC-INT-001` / `REQ-P0-INT-001`): Gate 3 External Integration Scope (14 Provider-Neutral Contracts with Zero-Cost Deterministic Mocks vs. Live Third-Party Credentials)
+- **Current Status**: `Proposed — Pending Owner Approval` (**Category 1 — Required Before Foundation Engineering**)
+- **Plain-Language Context**: KrishiSetu defines 14 provider-neutral integration interfaces (`INT-01`..`INT-14`). Under the Zero-Cost MVP Strategy (`DOC-GOV-029`), all 14 ports are implemented in Phase 0 as strict TypeScript hexagonal interfaces backed by **zero-cost deterministic mock adapters (`$0.00/mo`)** with boot-time production guards (`SAFE-01`..`SAFE-04` preventing mock adapters from booting if `NODE_ENV === 'production'`).
 - **Exact Decision Required from Project Owner**:
-  - Confirm that in **Phase 0 (Gates 3 & 4)**, all 14 integration contracts (`INT-01`..`INT-14`) will be implemented as **strict TypeScript hexagonal ports backed by deterministic in-memory/contract-verified mocks (`Live Integration Status: NOT CONNECTED`)**, deferring live third-party vendor credential wiring to Phase 1+.
+  - Confirm that in **Phase 0 (Gates 3 & 4)**, all 14 integration contracts (`INT-01`..`INT-14`) will run via **zero-cost deterministic contract-verified mocks (`Live Integration Status: NOT CONNECTED`)**, deferring paid third-party vendor credentials to Pilot Deployment Readiness.
 - **Recommended Option**: **APPROVE** deterministic mock adapters behind the 14 hexagonal ports for Phase 0 (`Gates 3–4`).
-- **Viable Alternatives**: Connect live SMS/Voice/Storage sandbox credentials in Gate 3 (not recommended—violates environment secret isolation and introduces external network flakiness into deterministic Gate 4 CI).
-- **Advantages & Disadvantages**:
-  - **Pros**: Zero third-party vendor spend during Gate 3/4 build and 100% deterministic, repeatable automated testing of rate limits, webhook replay attacks, and failure fallbacks.
-  - **Cons**: Live SMS delivery and live voice transcription will only be exercised when Phase 1 live provider adapters are plugged in.
-- **Evidence & References**: `DOC-INT-001 v1.1.0` (`INT-01`..`INT-14`), `DOC-REQ-001 v1.1.0` (`REQ-P0-INT-001`).
+- **Evidence & References**: `DOC-INT-001 v1.1.0` (`INT-01`..`INT-14`), `DOC-REQ-001 v1.1.0` (`REQ-P0-INT-001`), `DOC-GOV-029 v1.0.0` (Section 7).
 - **Project Owner Response**: `[ ] APPROVE (Recommended)` / `[ ] REJECT` / `[ ] REQUEST REVISION` / `[ ] DEFER`
 
 ---
 
-#### `OD-12` (`DOC-REQ-001` / `DOC-REQ-002` / `DOC-TST-001` / `DOC-TRK-001`): Phase 0 Day-1 Language Scope (`en-IN`, `hi-IN`, `mr-IN`), Gate 3 Modular Monolith Scope & Gate 2 Exit Prerequisites
-- **Current Status**: `Proposed — Pending Owner Approval`
-- **Plain-Language Context**: To ensure Phase 0 delivers a rock-solid engineering foundation without repeating the premature UI/feature sprawl of Turn 1, this decision locks the exact boundaries of Phase 0 Gate 3 implementation:
-  1. **Day-1 Language Pack (`REQ-P0-EXT-001`)**: Support **English (`en-IN`)**, **Hindi (`hi-IN`)**, and **Marathi (`mr-IN`)** in Phase 0 i18n catalogs, consent records, and voice draft schemas; formally defer Tamil, Telugu, Kannada, Gujarati, and Punjabi to Phase 1+ (`DEF-008`).
-  2. **Phase 0 Gate 3 Modular Monolith Scope**: Limit Gate 3 implementation strictly to the **Phase 0 Foundation backend, database schema/migrations, RLS policies, domain invariants (`BR-P0-01`..`18`), 14 integration port interfaces + deterministic mocks, OpenAPI v0.1 contract endpoints, and the 4 reserved Section 20 extension-point schema hooks**. No unapproved farmer-facing UI workbenches or Phase 1–6 operational modules (full inventory ledger, marketplace trading, IoT hardware brokers, CCTV media servers) may be built in Phase 0.
-  3. **Independent QA Lock (`DOC-TST-001`)**: Gate 4 verification must execute all **82 deterministic test catalog rows (`95` test IDs)** and **15 mutation tests (`110` total test IDs)** under exclusive Agent 8/9 ownership (builders cannot edit `/tests/qa/**`, `/tests/security/**`, or `/tests/mutation/**`).
+#### `OD-12` (`DOC-REQ-001` / `DOC-REQ-002` / `DOC-TST-001` / `DOC-GOV-029`): Phase 0 Day-1 Language Scope (`en-IN`, `hi-IN`, `mr-IN`), Zero-Cost Gate 3 Foundation Work Plan (`WU-P0-29`..`40`) & Independent QA Lock
+- **Current Status**: `Proposed — Pending Owner Approval` (**Category 1 — Required Before Foundation Engineering**)
+- **Plain-Language Context**: Locks the exact boundaries of Phase 0 Gate 3 & Gate 4 zero-cost execution:
+  1. **Day-1 Language Pack (`REQ-P0-EXT-001`)**: Support **English (`en-IN`)**, **Hindi (`hi-IN`)**, and **Marathi (`mr-IN`)** in Phase 0 i18n catalogs, consent records, and voice draft schemas; defer additional regional languages to Phase 1+ (`DEF-008`).
+  2. **Zero-Cost Gate 3 Foundation Work Plan (`WU-P0-29`..`WU-P0-40` in `DOC-GOV-029` Sec 5)**: Limit Gate 3 strictly to the NestJS modular monolith backend, PostgreSQL 16 + PostGIS 3.4 schema migrations, RLS policies, domain invariants (`BR-P0-01`..`18`), 14 integration ports + zero-cost deterministic mocks, OpenAPI 3.1 v0.1 contract endpoints, local Docker Compose (`postgis/postgis:16-3.4-alpine` + `MinIO WORM`) + in-process (`PGLite` + Karney Geodesic) test harness, and the 4 reserved Section 20 extension-point schema hooks. No farmer-facing UI workbenches or Phase 1–6 modules in Phase 0.
+  3. **Independent QA Lock (`DOC-TST-001`)**: Gate 4 must execute all **82 deterministic test catalog rows (`95` test IDs)** and **15 mutation tests (`110` total test IDs)** under exclusive Agent 8/9 ownership.
 - **Exact Decision Required from Project Owner**:
-  - Approve the **Phase 0 Day-1 Language Pack (`en-IN`, `hi-IN`, `mr-IN`)**, the **Phase 0 Gate 3 Foundation Scope Boundary**, and the **Gate 2 Exit / Gate 3 Entry Prerequisites**.
+  - Approve the **Phase 0 Day-1 Language Pack (`en-IN`, `hi-IN`, `mr-IN`)**, the **Zero-Cost Gate 3 Foundation Work Plan (`WU-P0-29`..`40`)**, and the **110-Test Independent QA Manifest Lock**.
 - **Recommended Option**: **APPROVE** `OD-12`.
-- **Viable Alternatives**: Add additional regional languages (e.g., Kannada or Gujarati) in Phase 0 (increases translation catalog verification surface by 33% per language with no architectural benefit in Phase 0).
-- **Evidence & References**: `DOC-REQ-001 v1.1.0` (`REQ-P0-EXT-001`..`002`), `DOC-REQ-002 v1.1.1` (`DEF-001`..`DEF-012`), `DOC-TST-001 v1.1.0`, `DOC-TRK-001 v1.1.3`.
+- **Evidence & References**: `DOC-GOV-029 v1.0.0` (Section 5), `DOC-REQ-001 v1.1.0`, `DOC-REQ-002 v1.1.1`, `DOC-TST-001 v1.1.0`.
 - **Project Owner Response**: `[ ] APPROVE (Recommended)` / `[ ] REJECT` / `[ ] REQUEST REVISION` / `[ ] DEFER`
 
 ---
 
-## Recommended Decision Sequence for the Project Owner
+## Five-Category Decision Separation & Recommended Decision Sequence
 
-To minimize cognitive load and resolve dependencies in logical order, we recommend reviewing the 12 decisions in **3 short steps**:
-
-1. **Step 1 — Resolve the 5 Hard Gate 2 Blockers (`~5 minutes`)**:
-   - **`OD-01`**: Pick **GCP India** *(or AWS India)* and **Scenario 1A (`$81/mo` trial)** *(or Scenario 1B `$258/mo` HA)*.
-   - **`OD-02`**: Approve **Dual-Tier Multi-Tenancy (`SAAS_SHARED` + `STANDALONE_DEDICATED`)** and accept the shared-DB RLS trust boundary.
-   - **`OD-03`**: Approve **4-Level PostGIS Verification**, **WGS84 Spheroidal Area (`CP-P0-001`)**, and **`>20%` `LAND_OWNER` Override**.
-   - **`OD-05`**: Approve **OTP-Only Auth + Challenge-Bound Lockout (`CP-P0-003`)** + **Canonical 15-Capability RBAC (`CP-P0-004`)**.
-   - **`OD-07`**: Approve **DPDP Nullifying Phone Erasure (`phone_e164 = NULL`, `CP-P0-002`)** + **Crypto-Shredding & Backup Tombstones**.
-2. **Step 2 — Confirm the 5 Core Architecture & Domain Defaults (`~3 minutes`)**:
-   - **`OD-04`** (Offline Conflict Quarantine & Display IDs with `UNK` fallback), **`OD-06`** (Hourly Audit Checkpoints + External WORM Anchor), **`OD-08`** (`HALF_EVEN` Financial Precision + Accredited Organic Certificate rule), **`OD-09`** (Voice Draft Quarantine `<0.60` block), and **`OD-11`** (14 Integration Mocks in Phase 0).
-3. **Step 3 — Confirm Residual Risk & Phase 0 Scope Boundaries (`~2 minutes`)**:
-   - **`OD-10`** (Accept disclosed residual risks `RSK-001`..`013`) and **`OD-12`** (`en`/`hi`/`mr` Day-1 languages + strict Phase 0 Foundation Gate 3 scope).
+### 1. Explicit Separation Across the 5 Governance Categories (`WU-P0-28`)
+1. **Category 1 — Decisions Required Before Foundation Engineering (`Gate 2 Exit -> Gate 3 Entry`)**:
+   - **`CP-GOV-001`** (Zero-Cost Local/CI Runtime Authorization for Gates 3 & 4)
+   - **`OD-02`** (Dual-Tier Multi-Tenancy & PostgreSQL `FORCE ROW LEVEL SECURITY`)
+   - **`OD-03`** (4-Level PostGIS Verification in Docker/CI, WGS84 Geodesic Area `CP-P0-001` & `>20%` `LAND_OWNER` Override)
+   - **`OD-04`** (Offline Outbox Conflict Quarantine, Revoked-Manager Block & Immutable Display IDs with `UNK` Fallback)
+   - **`OD-05`** (OTP-Only Auth via Local Mock OTP, Challenge-Bound 30m Lockout `CP-P0-003`, 15m Phone Cooldown & Canonical 15-Capability RBAC `CP-P0-004`)
+   - **`OD-06`** (Serialized Per-Tenant SHA-256 Audit Chain, 1-Hour Checkpoints & External/MinIO WORM Witness Port)
+   - **`OD-07`** (DPDP Nullifying Phone Erasure `phone_e164 = NULL` `CP-P0-002`, Per-User DEK Crypto-Shredding & Backup Tombstones)
+   - **`OD-08`** (`HALF_EVEN` Financial Decimal Precision, Immutable JSONB Tax Snapshots & Accredited Organic Certificate Rule)
+   - **`OD-09`** (Voice Draft Quarantine `VOICE-001`..`022`, `<0.60` Confidence Block & Ban on Admin Voice Commands)
+   - **`OD-11`** (14 Provider-Neutral Hexagonal Ports with Zero-Cost Deterministic Mocks & `SAFE-01`..`04` Production Guards)
+   - **`OD-12`** (`en`/`hi`/`mr` Day-1 Languages, Zero-Cost Gate 3 Work Plan `WU-P0-29`..`40` & 110-Test Independent QA Lock)
+2. **Category 2 — Engineering Decisions Delegated to Architecture & Engineering Agents (No Owner Action Required)**:
+   - Internal `UUIDv7` 128-bit binary structure, RFC 8785 JCS JSON canonicalization, RFC 9457 Problem Details JSON format, composite index naming conventions, raw-buffer webhook HMAC mechanics, and individual test case scripts.
+3. **Category 3 — Decisions Deferred Until Pilot Deployment Readiness (`Pre-Pilot Cloud Gate`)**:
+   - **`OD-01`** (`DEC-001` / `ADR-0001`: Commercial Cloud Provider selection between GCP India `asia-south1` and AWS India `ap-south-1`, paid monthly hosting topology Scenario 1A `$80.83/mo` vs. Scenario 1B `$257.91/mo`, and live paid vendor contracts for DLT SMS, Speech, and Payments).
+4. **Category 4 — Decisions Requiring Explicit Architectural Design Trade-Off Acknowledgment (At Gate 2)**:
+   - **`OD-10A`** (Acknowledging the architectural design boundary between `SAAS_SHARED` shared-role RLS and `STANDALONE_DEDICATED` isolated databases, and the 1-hour WORM checkpoint window design, so Gate 3 schemas can be built without waiving runtime security proof).
+5. **Category 5 — Decisions Requiring Evidence from Runtime Testing (Deferred to Gate 4 / Gate 5)**:
+   - **`OD-10B`** (Final operational & security residual-risk acceptance across `RSK-001`..`RSK-012`, strictly deferred until all 95 deterministic tests and 15/15 mutation tests pass across Levels A, B, C, and D in Gate 4).
 
 ---
 
-## Master Consolidated Gate 2 Decision Register (Sign-Off Sheet)
+## Master Consolidated Gate 2 Decision Register (`v1.1.0` Sign-Off Sheet)
 
-The Project Owner may reply with **"APPROVE ALL RECOMMENDED DEFAULTS (`OD-01` through `OD-12`) WITH [GCP INDIA / AWS INDIA] AND [SCENARIO 1A / SCENARIO 1B]"**, or mark individual responses using the table below:
+The Project Owner may approve the entire Zero-Cost Gate 2 package in a single response by stating:
+> **"APPROVE CATEGORY 1 (`CP-GOV-001`, `OD-02`..`OD-09`, `OD-11`, `OD-12`) AND CATEGORY 4 (`OD-10A`), AND DEFER `OD-01` (TO PILOT READINESS) AND `OD-10B` (TO GATE 4 RUNTIME EVIDENCE)."**
 
-| Consolidated ID | Cluster | Legacy IDs Consolidated | Decision Title | Recommended Default Option | Blocking Gate 2? | Owner Decision (`APPROVE` / `REJECT` / `REQUEST REVISION` / `DEFER`) |
-| :---: | :--- | :--- | :--- | :--- | :---: | :--- |
-| **`OD-01`** | 1. Cloud & Cost | `DEC-001`, `ADR-0001` | Primary Cloud Provider (GCP vs AWS India) & Launch Topology (`$81/mo` Trial vs `$258/mo` Prod HA) | **GCP India (`asia-south1`)** *(or AWS `ap-south-1`)* + **Scenario 1A (`$80.83/mo`) $\rightarrow$ Scenario 1B (`$257.91/mo`)** | **YES (Blocker)** | `PENDING OWNER DECISION` |
-| **`OD-02`** | 2. Tenancy & RLS | `DEC-002`, `ADR-0002`, `RSK-002` | Dual-Tier Multi-Tenancy (`SAAS_SHARED` + `STANDALONE_DEDICATED`) & RLS Trust Boundary | **Approve Dual-Tier + 10-Layer RLS Controls + Disclosed `SAAS_SHARED` Residual Risk** | **YES (Blocker)** | `PENDING OWNER DECISION` |
-| **`OD-03`** | 3. Spatial & PostGIS | `DEC-003`, `ADR-0003`, `CP-P0-001`, `RSK-001`, `RSK-003` | 4-Level PostGIS Verification, WGS84 Spheroidal Area, 2D Intersection & `>20%` `LAND_OWNER` Override | **Approve 4-Level PostGIS Strategy (Level B/D in CI/Cloud) + Approve `CP-P0-001` + `>20%` `LAND_OWNER` Override** | **YES (Blocker)** | `PENDING OWNER DECISION` |
-| **`OD-04`** | 4. Offline & IDs | `DEC-004`, `ADR-0004`, `ADR-0008`, `RSK-009` | Offline Outbox Sync, Temporal Revocation Check, Conflict Quarantine & Immutable Display IDs (`UNK`) | **Approve Conflict Quarantine + Revoked-Manager Block + `<TENANT>-<FARM>-<PLOT>-<NNNNNN>` (`UNK`) + Mutable Alias** | No (Has Default) | `PENDING OWNER DECISION` |
-| **`OD-05`** | 5. Auth & RBAC | `DEC-005`, `DEC-009`, `ADR-0005`, `CP-P0-003`, `CP-P0-004`, `RSK-005` | OTP-Only Auth, Challenge-Bound 30m Lockout, 15m Phone Cooldown & Canonical 15-Capability RBAC | **Approve `CP-P0-003` (Challenge-Bound OTP Limits) + `CP-P0-004` (`LAND_OWNER` Domain Authority; `PLATFORM_ADMIN` Blocked)** | **YES (Blocker)** | `PENDING OWNER DECISION` |
-| **`OD-06`** | 6. Audit & WORM | `DEC-006`, `ADR-0006`, `RSK-004` | Serialized Per-Tenant SHA-256 Audit Chain, 1-Hour Checkpoints & External WORM Witness Anchor | **Approve Serialized Audit Chain + 1-Hour Checkpoints + External WORM Witness Anchor (`$0.50/mo` at launch)** | No (Has Default) | `PENDING OWNER DECISION` |
-| **`OD-07`** | 7. DPDP & Erasure | `DEC-008`, `ADR-0008`, `CP-P0-002`, `RSK-006` | DPDP Nullifying Erasure (`phone_e164 = NULL`), Per-User DEK Crypto-Shredding & Backup Tombstones | **Approve `CP-P0-002` (`phone_e164 = NULL` when `REDACTED_ERASED`) + DEK Crypto-Shredding + Restore Tombstones** | **YES (Blocker)** | `PENDING OWNER DECISION` |
-| **`OD-08`** | 8. Finance & Domain | `BR-P0-17`, `BR-P0-18`, `RSK-007`, `RSK-010` | `HALF_EVEN` Decimal Precision, Immutable Tax Snapshots & Accredited Organic Certificate Boundary | **Approve `NUMERIC(18,4)` / `NUMERIC(18,2)` `HALF_EVEN` + JSONB Tax Snapshot + Accredited CB Rule for `'CERTIFIED_ORGANIC'`** | No (Has Default) | `PENDING OWNER DECISION` |
-| **`OD-09`** | 9. Voice & AI | `DEC-007`, `ADR-0007`, `RSK-008` | Voice Draft Quarantine (`VOICE-001`..`022`), `<0.60` Confidence Block & Ban on Admin Voice Commands | **Approve `VoiceDraft` Quarantine + `<0.60` Block + Mandatory Human Confirmation + Ban on Admin Voice Targets** | No (Has Default) | `PENDING OWNER DECISION` |
-| **`OD-10`** | 10. Residual Risks | `RSK-001`..`RSK-013` | Formal Review & Acceptance of Disclosed Phase 0 Architecture, Security & Operational Residual Risks | **Approve Mitigation Controls & Accept Disclosed Residual Risks (`RSK-001`..`RSK-013`) Subject to Gate 4 Verification** | No (Governance) | `PENDING OWNER DECISION` |
-| **`OD-11`** | 11A. Integrations | `REQ-P0-INT-001`, `DOC-INT-001` | Phase 0 Gate 3 Integration Scope (14 Provider-Neutral Ports with Deterministic Mocks vs Live Vendors) | **Approve Deterministic Mocks Behind All 14 Hexagonal Ports in Phase 0 (`Live Status: NOT CONNECTED`)** | No (Has Default) | `PENDING OWNER DECISION` |
-| **`OD-12`** | 11B. Phase 0 Scope | `REQ-P0-EXT-001`..`002`, `DOC-TST-001` | Day-1 Languages (`en`, `hi`, `mr`), Strict Phase 0 Foundation Gate 3 Scope & Independent QA Manifest Lock | **Approve `en-IN`/`hi-IN`/`mr-IN` Day-1 Pack + Foundation-Only Gate 3 Scope (No Farmer UI) + 110-Test QA Gate 4 Lock** | No (Governance) | `PENDING OWNER DECISION` |
+| Consolidated ID | Governance Category | Legacy IDs Consolidated | Decision Title | Recommended Action at Gate 2 (`$0.00/mo` Upfront Spend) | Owner Decision (`APPROVE` / `DEFER` / `REJECT` / `REQUEST REVISION`) |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **`CP-GOV-001`** | **Cat 1: Required Before Gate 3** | `DOC-GOV-029`, `DOC-PRJ-001` | Authorize Zero-Cost Local/CI Stack (`Docker PostGIS 16-3.4 + MinIO WORM + PGLite + 14 Mocks`) for Gates 3 & 4 | **APPROVE** (`$0.00/mo` MVP development runtime) | `PENDING OWNER DECISION` |
+| **`OD-01`** | **Cat 3: Deferred to Pilot** | `DEC-001`, `ADR-0001` | Commercial Cloud Provider (GCP vs AWS India) & Paid Monthly Topology (`$81/mo` vs `$258/mo`) | **DEFER UNTIL PILOT DEPLOYMENT READINESS** (Enforce Portability Guardrails `PORT-01`..`06`) | `PENDING OWNER DECISION` |
+| **`OD-02`** | **Cat 1: Required Before Gate 3** | `DEC-002`, `ADR-0002` | Dual-Tier Multi-Tenancy (`SAAS_SHARED` + `STANDALONE_DEDICATED`) & 10-Layer PostgreSQL RLS | **APPROVE** Dual-Tier Schema & `FORCE ROW LEVEL SECURITY` + Single-Bind Latch | `PENDING OWNER DECISION` |
+| **`OD-03`** | **Cat 1: Required Before Gate 3** | `DEC-003`, `ADR-0003`, `CP-P0-001`, `RSK-001`, `RSK-003` | 4-Level PostGIS Verification (Docker/CI), WGS84 Spheroidal Area (`CP-P0-001`) & `>20%` `LAND_OWNER` Override | **APPROVE** 4-Level PostGIS Strategy + `CP-P0-001` + `>20%` `LAND_OWNER` Override | `PENDING OWNER DECISION` |
+| **`OD-04`** | **Cat 1: Required Before Gate 3** | `DEC-004`, `ADR-0004`, `ADR-0008`, `RSK-009` | Offline Outbox Sync, Temporal Revocation Check, Conflict Quarantine & Immutable Display IDs (`UNK`) | **APPROVE** Conflict Quarantine + Revoked-Manager Block + `UNK` Display IDs + Mutable Alias | `PENDING OWNER DECISION` |
+| **`OD-05`** | **Cat 1: Required Before Gate 3** | `DEC-005`, `DEC-009`, `ADR-0005`, `CP-P0-003`, `CP-P0-004`, `RSK-005` | OTP-Only Auth (`$0` Mock Adapter), Challenge-Bound 30m Lockout (`CP-P0-003`) & Canonical 15-Capability RBAC (`CP-P0-004`) | **APPROVE** `CP-P0-003` + `CP-P0-004` (`LAND_OWNER` Domain Authority; `PLATFORM_ADMIN` Blocked) | `PENDING OWNER DECISION` |
+| **`OD-06`** | **Cat 1: Required Before Gate 3** | `DEC-006`, `ADR-0006`, `RSK-004` | Serialized Per-Tenant SHA-256 Audit Chain, 1-Hour Checkpoints & External/MinIO WORM Witness Port | **APPROVE** Serialized Audit Chain + 1-Hour Checkpoints + WORM Witness Anchor Port | `PENDING OWNER DECISION` |
+| **`OD-07`** | **Cat 1: Required Before Gate 3** | `DEC-008`, `ADR-0008`, `CP-P0-002`, `RSK-006` | DPDP Nullifying Erasure (`phone_e164 = NULL` `CP-P0-002`), Per-User DEK Crypto-Shredding & Backup Tombstones | **APPROVE** `CP-P0-002` + `LocalVaultKmsAdapter` DEK Crypto-Shredding + Restore Tombstones | `PENDING OWNER DECISION` |
+| **`OD-08`** | **Cat 1: Required Before Gate 3** | `BR-P0-17`, `BR-P0-18`, `RSK-007`, `RSK-010` | `HALF_EVEN` Decimal Precision, Immutable Tax Snapshots & Accredited Organic Certificate Boundary | **APPROVE** `NUMERIC(18,4)`/`(18,2)` `HALF_EVEN` + JSONB Tax Snapshot + Accredited CB Rule | `PENDING OWNER DECISION` |
+| **`OD-09`** | **Cat 1: Required Before Gate 3** | `DEC-007`, `ADR-0007`, `RSK-008` | Voice Draft Quarantine (`VOICE-001`..`022`), `<0.60` Confidence Block & Ban on Admin Voice Commands | **APPROVE** `VoiceDraft` Quarantine + `<0.60` Block + Human Confirmation + Admin Voice Ban | `PENDING OWNER DECISION` |
+| **`OD-10A`** | **Cat 4: Design Trade-Off Ack** | `RSK-002`, `RSK-004` | Pre-Implementation Design Boundary Acknowledgment (`SAAS_SHARED` RLS vs `STANDALONE_DEDICATED` DB & 1h WORM Window) | **APPROVE DESIGN BOUNDARY FOR GATE 3 BUILD** (Does not waive Gate 4 runtime proof) | `PENDING OWNER DECISION` |
+| **`OD-10B`** | **Cat 5: Requires Runtime Proof** | `RSK-001`..`RSK-012` | Final Operational & Security Residual Risk Acceptance (Contingent on 95 Tests + 15 Mutants in Gate 4) | **DEFER TO GATE 4 / GATE 5** (No blanket risk acceptance before runtime test evidence exists) | `PENDING OWNER DECISION` |
+| **`OD-11`** | **Cat 1: Required Before Gate 3** | `REQ-P0-INT-001`, `DOC-INT-001` | Phase 0 Gate 3 Integration Scope (14 Provider-Neutral Ports with `$0` Deterministic Mocks & `SAFE-01`..`04` Guards) | **APPROVE** Deterministic Mocks Behind All 14 Ports in Phase 0 (`Live Status: NOT CONNECTED`) | `PENDING OWNER DECISION` |
+| **`OD-12`** | **Cat 1: Required Before Gate 3** | `REQ-P0-EXT-001`..`002`, `DOC-TST-001` | Day-1 Languages (`en`, `hi`, `mr`), Zero-Cost Gate 3 Foundation Work Plan (`WU-P0-29`..`40`) & 110-Test QA Lock | **APPROVE** `en`/`hi`/`mr` Day-1 Pack + Foundation-Only Gate 3 Work Plan + 110-Test QA Lock | `PENDING OWNER DECISION` |
 
 ---
 
 ## Explicit Governance Hold Notice
 - **Gate 2 Status**: **ON HOLD — NOT APPROVED YET**.
 - **Gate 3 Status**: **NOT AUTHORIZED / NOT STARTED**.
-- No ADR, DEC, or CP has been approved on behalf of the Project Owner. Execution is paused awaiting Project Owner decisions on **`OD-01` through `OD-12`**.
+- No ADR, DEC, or CP has been approved on behalf of the Project Owner. Execution is paused awaiting Project Owner decisions on the Revised Gate 2 Decision Register above.
