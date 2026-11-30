@@ -1,4 +1,5 @@
 import { DynamicModule, Global, Module } from '@nestjs/common';
+import { CoreDomainModule } from '../core-domain/core-domain.module';
 import { IntegrationsModule } from '../integrations/integrations.module';
 import { FoundationConfigService } from './config/foundation-config.service';
 import { DatabaseFoundationService } from './database/database-foundation.service';
@@ -20,7 +21,7 @@ export class FoundationModule {
 
     return {
       module: FoundationModule,
-      imports: [integrationsDynamicModule],
+      imports: [integrationsDynamicModule, CoreDomainModule],
       controllers: [HealthController],
       providers: [
         {
@@ -37,8 +38,10 @@ export class FoundationModule {
         DatabaseFoundationService,
         MigrationRunnerService,
         integrationsDynamicModule,
+        CoreDomainModule,
       ],
     };
   }
 }
+
 

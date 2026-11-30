@@ -14,7 +14,9 @@
     "test:foundation:pglite": "vitest run tests/foundation/foundation.spec.ts",
     "test:foundation:postgis": "vitest run tests/foundation/postgis-level-b.native.spec.ts",
     "test:foundation:minio": "vitest run tests/foundation/minio-worm.native.spec.ts",
-    "test:integrations": "vitest run tests/integrations/integrations.spec.ts"
+    "test:integrations": "vitest run tests/integrations/integrations.spec.ts",
+    "test:core-domain": "vitest run tests/core-domain/core-domain.spec.ts",
+    "test:all": "vitest run tests/foundation tests/integrations tests/core-domain"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
