@@ -1,0 +1,6 @@
+{
+  "name": "KrishiSetu Smart Farm Platform",
+  "description": "Multilingual commercial smart farming platform for India supporting land parcel geometry, ownership completeness, crop cycles, voice-to-draft entry in English, Hindi, and Marathi, B2B produce lots, hash-chained audit logs, and downloadable governance artifacts.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

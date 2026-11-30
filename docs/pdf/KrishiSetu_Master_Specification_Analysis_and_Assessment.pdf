@@ -1,0 +1,1281 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R 24 0 R 26 0 R 28 0 R 30 0 R 32 0 R 34 0 R 36 0 R 38 0 R 40 0 R 42 0 R] /Count 20 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 3258 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(KRISHISETU SMART FARM PLATFORM - OFFICIAL DELIVERABLE REPORT) Tj T*
+(Document: KrishiSetu Smart Farm Platform   Master Specification Analysis & Phase-wise Implementation Assessment) Tj T*
+(Generated Timestamp: 2026-11-30T13:08:00Z | Commit: a94f02e-phase0-rc1) Tj T*
+(----------------------------------------------------------------------------------------) Tj T*
+(KrishiSetu Smart Farm Platform   Master Specification Analysis & Phase-wise Implementati) Tj T*
+(on Assessment) Tj T*
+() Tj T*
+(- Document Version: 1.0.0 \(Analysis-Only Deliverable\)) Tj T*
+(- Date: 2026-11-30) Tj T*
+(- Specification Baseline: Smart Farm Platform Master Specification v1.0 \(Sections 1 22 +) Tj T*
+( Documentation & Downloadable Artifacts Governance Addition\)) Tj T*
+(- Document Mode: ANALYSIS ONLY   NO IMPLEMENTATION AUTHORIZED) Tj T*
+(- Approval Status: PENDING PRODUCT OWNER REVIEW & AUTHORIZATION) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Executive Summary) Tj T*
+() Tj T*
+(This document presents a complete architectural, functional, domain, security, governanc) Tj T*
+(e, and risk analysis of the KrishiSetu Smart Farm Platform Master Specification. It esta) Tj T*
+(blishes a disciplined, phase-wise blueprint for delivering a commercial, multilingual \(E) Tj T*
+(nglish, Hindi, Marathi\), farmer-first agritech platform for India across mobile and web.) Tj T*
+() Tj T*
+(Critically, this document also contains a candid audit \(Section L\) of the files prematur) Tj T*
+(ely generated in Turn 1 \(`/src/App.tsx`, `/src/core/*`, `/scripts/verify-platform.ts`, a) Tj T*
+(nd initial `/docs/*`\). That Turn 1 output compressed multiple phases into an all-at-once) Tj T*
+( in-memory verification workbench with pre-populated demo personas, violating the intend) Tj T*
+(ed progressive farmer journey, clean UX principles, and strict multi-agent separation of) Tj T*
+( duties \(such as independent clean-room QA and pre-implementation acceptance criteria\). ) Tj T*
+(In accordance with owner directives, all Turn 1 files have been frozen without modificat) Tj T*
+(ion or deletion pending explicit owner instruction, and zero new application code or ZIP) Tj T*
+( packages have been produced in this step.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section A. Product Vision) Tj T*
+() Tj T*
+(A.1 Business Objectives) Tj T*
+(1. Digitize Indian Farm Operations with Verifiable Evidence: Enable farmers, lessees, cu) Tj T*
+(ltivators, and landowners to record land parcels, plot geometries, time-bound land relat) Tj T*
+(ionships, seasonal crop cycles, multi-stage cultivation activities \(with geo-tagged phot) Tj T*
+(o/video evidence\), and harvest yield events.) Tj T*
+(2. Eliminate Literacy and Language Barriers via Safe Voice Entry: Allow every record to ) Tj T*
+(be drafted by voice in Hindi, Marathi, or English \(including code-mixed speech\) while en) Tj T*
+(forcing mandatory on-screen confirmation \(`VOICE-002`\) and strict security boundaries \(`) Tj T*
+(VOICE-009`, `VOICE-010`\).) Tj T*
+(3. Establish End-to-End Produce Traceability for B2B Commerce & Organic Certification: L) Tj T*
+(ink every B2B marketplace listing strictly to a Produce Lot derived from verified Harves) Tj T*
+(--- Page 1 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 4020 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(t Events on Verified Land Parcels, preserving historical operator and land-use lineage f) Tj T*
+(or NPOP / PGS-India / APEDA certification pathways.) Tj T*
+(4. Operate Two Commercial Tiers from One Codebase: Serve small and medium farmers on a m) Tj T*
+(ulti-tenant shared cloud \(Subscription\) while serving large agricultural estates on dedi) Tj T*
+(cated, isolated cloud infrastructure \(Standalone\) with controlled unit economics.) Tj T*
+() Tj T*
+(A.2 Target Customers & Farmer Personas) Tj T*
+(| Persona | Description & Literacy/Tech Profile | Primary Goals | Scope & Access Boundar) Tj T*
+(ies |) Tj T*
+(| :--- | :--- | :--- | :--- |) Tj T*
+(| 1. Small/Medium Operating Farmer \(Subscription Farm Owner\) | Cultivates 1 25 acres \(ow) Tj T*
+(ned or leased\). Uses mid-range Android smartphone, often intermittent 4G connectivity. S) Tj T*
+(peaks Marathi or Hindi mixed with English agri-terms. | Log daily crop activities and ha) Tj T*
+(rvest pickings by voice/touch; track input usage; aggregate produce lots; sell to B2B bu) Tj T*
+(yers; apply for organic certification. | Full operational, financial, and membership con) Tj T*
+(trol over their Farm within their shared-cloud Tenant. |) Tj T*
+(| 2. Non-Operating Landowner \(Landowner-Only Subscriber\) | Owns ancestral or investment ) Tj T*
+(agricultural land leased to a cultivator/lessee. | Maintain verified digital land title ) Tj T*
+(\(`7/12` or Khasra\), boundary geometry, co-owner shares, lease periods, and long-term lan) Tj T*
+(d-use history. | Sees Land Parcel records, Land Relationships, and land-use history. Can) Tj T*
+(not view the lessee/operator's Farm operating finances \(Section 3.3\). |) Tj T*
+(| 3. Farm Manager \(Delegated Operator\) | Salaried supervisor appointed by a Farm Owner. ) Tj T*
+(| Manage plot assignments, crop cycles, worker tasks, sensor alerts, and harvest entries) Tj T*
+( across assigned plots. | Scoped to the Farm Owner's Tenant and delegated plots/permissi) Tj T*
+(ons; cannot transfer land ownership or alter owner payout accounts. |) Tj T*
+(| 4. Farm Worker / Field Laborer | Performs field operations \(sowing, irrigation, sprayi) Tj T*
+(ng, picking\). Often low-literacy; relies heavily on voice-to-draft input and large tap t) Tj T*
+(argets. | Log assigned plot activities and harvest pickings in Marathi/Hindi by voice wi) Tj T*
+(th photo capture. | Global Person identity \(`W-NNNNNN`\); authorization scoped strictly t) Tj T*
+(o assigned Plots and tasks within the hiring Farm's Tenant. Never pays for a seat. |) Tj T*
+(| 5. Standalone Estate Owner \(Enterprise Licensee\) | Large landholder, orchard/vineyard ) Tj T*
+(estate, or corporate farm operating 100 10,000+ acres with IoT soil/weather sensors and ) Tj T*
+(CCTV cameras. | Dedicated data isolation, unlimited or high limits, full MQTT sensor aut) Tj T*
+(omation, MediaMTX CCTV live/clip monitoring, custom onboarding. | Dedicated database, de) Tj T*
+(dicated S3 object storage bucket, dedicated KMS encryption keys, and per-farm/annual ent) Tj T*
+(erprise license. |) Tj T*
+(| 6. B2B Produce Buyer & Input Supplier | Institutional buyers, processors, FPOs, and ce) Tj T*
+(rtified seed/fertilizer suppliers \(Phase 2\). | Discover verified, traceable Produce Lots) Tj T*
+( by grade/location/certification; issue quotes and bulk orders; supply crop-stage inputs) Tj T*
+(. | Portal access scoped to public Verified Produce Lot listings, enquiries, and order l) Tj T*
+(ifecycle. |) Tj T*
+() Tj T*
+(A.3 Commercial Model: Shared-Cloud Subscription vs. Standalone Dedicated Tenant) Tj T*
+(- Subscription Tier \(Shared Cloud\):) Tj T*
+(  - Monthly or annual billing in INR \(UPI one-time and NPCI UPI AutoPay e-mandates\).) Tj T*
+(  - Enforced plan quotas on farms, parcels, plots, total area, worker seats \(counted und) Tj T*
+(er the Farm Owner's plan\), media storage, video duration, sensors, cameras, and monthly ) Tj T*
+(voice minutes \(STT + TTS\).) Tj T*
+(--- Page 2 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 3785 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(  - Includes a Landowner Records-Only Plan restricted to parcel and relationship managem) Tj T*
+(ent for non-operating landowners.) Tj T*
+(- Standalone Tier \(Dedicated Cloud Tenant\):) Tj T*
+(  - Physically isolated PostgreSQL/PostGIS database, dedicated S3 bucket, and dedicated ) Tj T*
+(KMS encryption keys provisioned via Terraform.) Tj T*
+(  - Licensed per farm or per year with custom onboarding, license key lifecycle manageme) Tj T*
+(nt, and full IoT sensor + CCTV streaming capabilities.) Tj T*
+(- Central Entitlements Engine: A single backend policy engine evaluates plan limits, par) Tj T*
+(cel verification state \(`Draft` / `Provisional` / `Verified`\), ownership completeness \(`) Tj T*
+(Complete and Verified` vs `Incomplete`\), and remaining voice minutes. The UI renders sta) Tj T*
+(te driven by the Entitlements Engine and never hard-codes commercial rules.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section B. Product Journey & Clean UX Architecture) Tj T*
+() Tj T*
+(B.1 End-to-End Progressive Farmer Journey) Tj T*
+(To prevent overwhelming farmers with complex enterprise tables on day one, the product e) Tj T*
+(xperience must follow a progressive, step-by-step lifecycle where advanced modules appea) Tj T*
+(r only when earlier prerequisites are completed and when the corresponding phase is live) Tj T*
+(:) Tj T*
+() Tj T*
+(1. Step 1   Product Landing Page & Marketing Website: Clean public entry point in Englis) Tj T*
+(h, Hindi, and Marathi explaining platform value, trust markers, pricing tiers \(Subscript) Tj T*
+(ion vs. Standalone\), and a single clear CTA \(`Register / Sign In`\).) Tj T*
+(2. Step 2   Farmer Registration & Mobile OTP Onboarding: Mobile number entry, 6-digit SM) Tj T*
+(S OTP verification \(5-minute expiry, DLT-compliant localized template\), language prefere) Tj T*
+(nce selection \(`English`, `     `, `     `\), and privacy/microphone consent disclosure.) Tj T*
+(3. Step 3   Sign-In, Persistent Session & Account Recovery: Device-bound rotating refres) Tj T*
+(h tokens, optional post-OTP device PIN/biometric unlock \(once approved by Agent 7 securi) Tj T*
+(ty review\), and a guided 3-tier recovery path \(verified email OTP   co-owner/member conf) Tj T*
+(irmation   admin KYC recovery with 48-hour cooling-off hold\).) Tj T*
+(4. Step 4   Farmer Profile & KYC Assistance: Progressive profile completion \(Name, Addre) Tj T*
+(ss, masked Government ID, masked Bank Details, KYC document upload\) enterable by typing ) Tj T*
+(or voice draft \(excluding bank/PIN approvals\), tracked through `Submitted -> Under Revie) Tj T*
+(w -> Approved`.) Tj T*
+(5. Step 5   Farm Registration: Creation of the operational farming entity \(`F-NNNNNN`\) i) Tj T*
+(nside the user's Tenant, separate from physical land title.) Tj T*
+(6. Step 6   Land Parcel Registration & Verification: Registration of physical property b) Tj T*
+(y Survey/Khasra number, GPS boundary walk or map polygon capture \(with 10m GPS accuracy ) Tj T*
+(warnings and UTM area computation\), soil/water attributes, and initial Land Relationship) Tj T*
+( \(`Owner`, `Co-owner`, `Lessee`, `Cultivator`, `Authorized Operator`\) with evidence uplo) Tj T*
+(ad. Clearly displays `Provisional` vs `Verified` status and ownership share completeness) Tj T*
+( \(`Complete and Verified` vs `Incomplete`\).) Tj T*
+(7. Step 7   Plot Creation & Plot Assignment: Sub-dividing a registered parcel into culti) Tj T*
+(vable Plots \(`STATE-DIST-VIL-SEQ-P01`\) validated for geometric containment inside the pa) Tj T*
+(rcel, followed by a time-bound Plot Assignment linking the plot to the operating Farm.) Tj T*
+(8. Step 8   Farm Membership & Worker Management: Inviting managers, workers \(`W-NNNNNN`\)) Tj T*
+(--- Page 3 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 3994 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(, and viewers via mobile/email OTP; scoping workers strictly to assigned plots.) Tj T*
+(9. Step 9   Crop & Season Setup: Selecting the state-defined Season \(`Kharif`, `Rabi`, `) Tj T*
+(Zaid`\) and localized crop/variety from master data.) Tj T*
+(10. Step 10   Crop-Cycle Management: Initiating one active Crop Cycle on an assigned Plo) Tj T*
+(t for the selected Season \(`Planned -> Active -> Harvested -> Closed/Failed`\) with an im) Tj T*
+(mutable snapshot of the operating Farm.) Tj T*
+(11. Step 11   Multi-Stage Activity Logging \(Voice + Typed + Photo/Video\): Logging work a) Tj T*
+(cross the 9 cultivation stages \(`Farm Preparation` through `Post-Harvest`\) using either ) Tj T*
+(touch/typing or the Speak control \(`VOICE-001`..`VOICE-004` on-screen editable draft + T) Tj T*
+(TS summary + explicit confirmation\) with compressed, EXIF geo-tagged photos/videos.) Tj T*
+(12. Step 12   Harvest Recording: Logging individual Harvest Events \(multiple pickings pe) Tj T*
+(r Crop Cycle with date, quantity, unit, grade, storage location, and evidence media\). Yi) Tj T*
+(eld is computed exclusively as the sum of Harvest Events.) Tj T*
+(13. Step 13   Produce Traceability & Lot Management: Aggregating one or more Harvest Eve) Tj T*
+(nts of identical crop, variety, and grade into a traceable Produce Lot \(`L-NNNNNN`\) capp) Tj T*
+(ed at available unallocated harvest yield.) Tj T*
+(14. Step 14   Product Marketing & B2B Marketplace Listing \(Phase 2\): Creating B2B listin) Tj T*
+(gs referencing a Produce Lot \(unlocked by the Entitlements Engine only when the source L) Tj T*
+(and Parcel is `Verified`\).) Tj T*
+(15. Step 15   Buyer Discovery, Enquiries & Commerce \(Phase 2\): Buyer search, bulk order ) Tj T*
+(lifecycle \(`Requested -> Quoted -> Accepted -> Dispatched -> Delivered -> Paid`\), input ) Tj T*
+(marketplace orders linked to Crop Cycles, and GST-compliant invoicing.) Tj T*
+(16. Step 16   Phase 3 5 Advanced Modules: IoT Sensor Telemetry & Water Management \(Phase) Tj T*
+( 3\), MediaMTX CCTV & Organic Certification / Farm Planning \(Phase 4\), and Farm Financial) Tj T*
+( Ledger & Crop Health Advisory \(Phase 5\).) Tj T*
+() Tj T*
+(B.2 Proposed Navigation & Information Architecture \(Progressive Disclosure\)) Tj T*
+(Instead of a single dense screen exposing every database table and admin widget simultan) Tj T*
+(eously, the architecture separates Public Marketing, Farmer/Operator Workspace \(Mobile &) Tj T*
+( Web\), Buyer/Supplier Portal \(Phase 2\), and Internal Role-Based Admin Console:) Tj T*
+() Tj T*
+(- 1. Public Marketing & Auth Shell \(Unauthenticated\):) Tj T*
+(  - Landing Page \(`Home`, `Features`, `Pricing`, `Languages`, `Sign In / Register`\).) Tj T*
+(  - Focused OTP Sign-In & Account Recovery flow.) Tj T*
+(- 2. Farmer & Operator App Navigation \(Mobile-First Bottom Bar / Clean Web Sidebar   Max) Tj T*
+( 4 5 Primary Destinations\):) Tj T*
+(  - Home / Today: Guided onboarding checklist for new users \(e.g., *"Step 1: Register yo) Tj T*
+(ur Farm"*, *"Step 2: Add your first Land Parcel"*\); once onboarded, shows active Crop Cy) Tj T*
+(cles, pending tasks, and quick `Log Activity` / `Record Harvest` actions.) Tj T*
+(  - My Land & Plots: Land Parcels \(`Provisional` / `Verified`\), Land Relationships, Plot) Tj T*
+(s, and Plot Assignments. \(For a *Landowner-Only* user, this is their primary workspace; ) Tj T*
+(operating farm tabs remain hidden\).) Tj T*
+(  - Crop Cycles & Harvests: Seasonal Crop Cycles, 9-stage Activity Timeline, Harvest Eve) Tj T*
+(nts, and Produce Lots.) Tj T*
+(  - Team & Farm Settings: Farm Memberships \(`Manager`, `Worker`, `Viewer`\), active devic) Tj T*
+(es/sessions, voice consent & quota meter, subscription plan.) Tj T*
+(  - *\(Phase 2+ Progressive Additions\)*: Market \(Produce Listings & Input Orders\), Sensor) Tj T*
+(s & Water \(Phase 3\), CCTV & Organic Cert \(Phase 4\), Finances & Advisory \(Phase 5\).) Tj T*
+(--- Page 4 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 3474 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(  - *\(Worker Role View\)*: A Worker logging in sees only their assigned Plots, active Cro) Tj T*
+(p Cycle tasks, and the Voice/Typed Activity & Harvest logger zero billing, ownership, or) Tj T*
+( unallocated parcel screens.) Tj T*
+(- 3. Internal Admin Console \(`/admin`   Strictly Isolated from Farmer UI\):) Tj T*
+(  - Role-based internal portal for KYC approvals, parcel & relationship verification, ge) Tj T*
+(ometry dispute review, ID alias issuance, geography/season code lists, voice low-confide) Tj T*
+(nce review queue, pricing/legal entity management, adapter health, and hash-chained audi) Tj T*
+(t verification.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section C. Functional Requirements & Phase Allocation) Tj T*
+() Tj T*
+(C.1 Complete Module Inventory & Phase-Wise Allocation) Tj T*
+(| Module ID | Module Name | Spec Section | Target Phase | Key Dependencies |) Tj T*
+(| :--- | :--- | :--- | :--- | :--- |) Tj T*
+(| MOD-01 | Core Domain Kernel, UUIDv7, Display IDs & Alias Table | Sec 3, 4 | Phase 0 | ) Tj T*
+(Database schema & audit writer |) Tj T*
+(| MOD-02 | Versioned Geography \(State/District/Locality LGD\) & Seasons | Sec 5 | Phase 0) Tj T*
+( | Admin reference data loader |) Tj T*
+(| MOD-03 | Geometry & Boundary Validation Engine \(EPSG:4326 + UTM\) | Sec 6 | Phase 0 | P) Tj T*
+(ostGIS & projection ADR |) Tj T*
+(| MOD-04 | Land Parcels, Ownership Completeness & Verification State Machine | Sec 7.1 7) Tj T*
+(.3 | Phase 0 / 1 | MOD-01, MOD-02, MOD-03 |) Tj T*
+(| MOD-05 | Land Relationships, Plot Assignments & Transfer Workflows | Sec 7.4 7.5, 10.4) Tj T*
+(, 10.6 | Phase 0 / 1 / 2 | MOD-04 \(Full transfers in Phase 2\) |) Tj T*
+(| MOD-06 | Farms, Farm Memberships & Cross-Tenant Worker Scoping | Sec 3.1, 10.5 | Phase) Tj T*
+( 0 / 1 | Global Person identity & RLS |) Tj T*
+(| MOD-07 | Crop Cycles, 9-Stage Activity Workflow & Media Evidence | Sec 10.7, 10.8 | Ph) Tj T*
+(ase 0 / 1 | MOD-02, MOD-05, Object Storage |) Tj T*
+(| MOD-08 | Harvest Events & Traceable Produce Lots | Sec 10.9 | Phase 0 / 1 | MOD-07 \(No) Tj T*
+( marketplace listing in Phase 1\) |) Tj T*
+(| MOD-09 | Multilingual Voice-to-Draft Pipeline \(`VOICE-001`..`VOICE-022`\) | Sec 10.14 |) Tj T*
+( Phase 0 / 1 | Speech Adapters, Master Data, Entitlements |) Tj T*
+(| MOD-10 | Authentication, Mobile OTP, Refresh Rotation, PIN & Recovery | Sec 8, 10.1 | ) Tj T*
+(Phase 1 | SMS/Email Adapters, Device Keystore, Risk Engine |) Tj T*
+(| MOD-11 | Person Registration \(KYC\) & Encrypted PII/Bank Storage | Sec 10.2 | Phase 1 |) Tj T*
+( MOD-10, KMS Encryption, Admin Queue |) Tj T*
+(| MOD-12 | Entitlements Engine, Subscription Plans & Legal Entity Baseline | Sec 9, 12 |) Tj T*
+( Phase 0 / 1 / 2 | Phase 0 engine; Phase 1 trials; Phase 2 full billing |) Tj T*
+(| MOD-13 | Append-Only Hash-Chained Audit Log & Tamper Verification Job | Sec 15.3 | Pha) Tj T*
+(se 0 | Separate audit schema & checkpoint store |) Tj T*
+(| MOD-14 | Multilingual Framework \(`en`, `hi`, `mr`\) & Localization Gate | Sec 13 | Phas) Tj T*
+(e 0 / 1 | ICU MessageFormat, Indic fonts, pseudo-locale test |) Tj T*
+(| MOD-15 | External Ports & Adapters \(`mock`, `sandbox`, `live`\) | Sec 14 | Phase 0 | Sh) Tj T*
+(ared contract test suite |) Tj T*
+(| MOD-16 | Internal Admin Console \(Approvals, Master Data, Audit, Cost\) | Sec 11 | Phase) Tj T*
+( 0 / 1 / 2 | Shell in Phase 0; Phase 1 queues; Phase 2 pricing |) Tj T*
+(--- Page 5 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 4063 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(| MOD-17 | B2B Produce Marketplace & Input Marketplace | Sec 10.10, 10.12 | Phase 2 | Ve) Tj T*
+(rified Parcels, Produce Lots, Payment Adapter |) Tj T*
+(| MOD-18 | UPI One-Time, UPI AutoPay, Dunning & Entity Transition | Sec 12 | Phase 2 | O) Tj T*
+(wner Gateway Onboarding & CA GST Review |) Tj T*
+(| MOD-19 | Standalone Tenant Provisioning \(Terraform Dedicated DB/S3/KMS\) | Sec 9, 11 | ) Tj T*
+(Phase 2 | Cloud Provider ADR & Terraform modules |) Tj T*
+(| MOD-20 | IoT Sensor Ingestion \(MQTT/Webhook, TimescaleDB\) & Water Mgmt | Sec 10.13, 20) Tj T*
+( | Phase 3 | Active Plots/Crop Cycles, Agent 1 Phase 3 Reqs |) Tj T*
+(| MOD-21 | CCTV Streaming \(MediaMTX\), Organic Certification & Farm Planning | Sec 10.11,) Tj T*
+( 20 | Phase 4 | Multi-season land history, Agent 1 Phase 4 Reqs |) Tj T*
+(| MOD-22 | Farm Financial Ledger, Crop Health Advisory & Conversational Voice | Sec 20 |) Tj T*
+( Phase 5 | Activities, Harvests, Orders, Agent 1 Phase 5 Reqs |) Tj T*
+() Tj T*
+(C.2 Critical Business Rules \(Non-Negotiable Invariants\)) Tj T*
+(1. Strict Separation of Concepts \(Section 3.4\): Land ownership, lease, cultivation, and ) Tj T*
+(farm operation are distinct records. Changing land ownership never automatically alters ) Tj T*
+(the operating farm or lessee relationship; changing a Farm Owner never alters land owner) Tj T*
+(ship.) Tj T*
+(2. Conditional Ownership Share Validation \(Section 7.1\): Ownership share validation \(`to) Tj T*
+(tal = 100%`\) is enforced only when transitioning a parcel to `Complete and Verified` / `) Tj T*
+(Verified`. While ownership is `Incomplete`, partial shares \(e.g., 60%\) are stored as ent) Tj T*
+(ered and flagged \(`"shares total 60%; 40% unassigned"`\), allowing `Provisional` registra) Tj T*
+(tion, plot setup, and activity logging, while blocking `Verified` status.) Tj T*
+(3. Verified Parcel Gate \(Section 7.2\): `Provisional` parcels are blocked by the Entitlem) Tj T*
+(ents Engine from creating B2B marketplace listings, submitting organic certification req) Tj T*
+(uests, or activating a standalone enterprise license.) Tj T*
+(4. Relationship Prerequisite for Plot Assignment \(Section 3.4 & 10.6\): A Plot cannot be ) Tj T*
+(assigned to a Farm unless an active cultivation-eligible Land Relationship \(`Owner`, `Co) Tj T*
+(-owner`, `Lessee`, `Cultivator`, `Shared Cultivator`, or `Authorized Operator`\) exists o) Tj T*
+(n the parent Land Parcel.) Tj T*
+(5. Single Active Assignment & Single Active Crop Cycle \(Section 10.6 & 10.7\): A Plot can) Tj T*
+( have at most one active Farm Assignment at a time \(unless shared operation is explicitl) Tj T*
+(y configured\) and at most one active Crop Cycle per Season \(unless intercropping is conf) Tj T*
+(igured\).) Tj T*
+(6. Immutable Historical Snapshots \(Section 3.2 & 3.4\): Crop Cycles, Activities, Harvest ) Tj T*
+(Events, and Produce Lots capture the actor, operating Farm, and Plot at creation time an) Tj T*
+(d are never retroactively reassigned when leases expire or ownership transfers.) Tj T*
+(7. Harvest Events as Sole Yield Source & Produce Lot Cap \(Section 10.9\): Yield is never ) Tj T*
+(entered directly on a Crop Cycle; it is strictly the sum of its Harvest Events. A Produc) Tj T*
+(e Lot is built from one or more Harvest Events of identical crop, variety, and grade, an) Tj T*
+(d its quantity cannot exceed the sum of source Harvest Events minus already allocated/so) Tj T*
+(ld quantity.) Tj T*
+(8. Voice Draft-Only & Restricted Action Rules \(`VOICE-002`, `VOICE-009`, `VOICE-010`\): V) Tj T*
+(oice input creates an editable on-screen draft only and never saves a record directly wi) Tj T*
+(thout user confirmation. Voice can never authenticate, enter/change a PIN, approve payme) Tj T*
+(nts, alter bank details, accept invitations/relationships, transfer ownership, submit ce) Tj T*
+(rtification requests, or enter camera credentials. Transcribed text is treated strictly ) Tj T*
+(as inert user data, never as system or AI commands.) Tj T*
+(--- Page 6 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 17 0 R >>
+endobj
+17 0 obj
+<< /Length 3538 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section D. Proposed Technical Architecture) Tj T*
+() Tj T*
+(D.1 Technology Stack \(Section 16.1\)) Tj T*
+(- Mobile Application \(Farmer & Worker Primary Client\): Flutter \(Android & iOS\) with offl) Tj T*
+(ine-first local relational database \(Drift / SQLite\), platform hardware keystore \(Androi) Tj T*
+(d Keystore / iOS Keychain\) for refresh tokens and PIN unlock state, on-device audio capt) Tj T*
+(ure/compression \(Opus/AAC\), and background sync queue.) Tj T*
+(- Web Application \(Marketing Website, Farmer/Buyer/Supplier Portals, Internal Admin Cons) Tj T*
+(ole\): Next.js + TypeScript + Tailwind CSS using clean progressive layouts, ICU MessageFo) Tj T*
+(rmat localization, and Devanagari-compatible typography.) Tj T*
+(- Backend API & Domain Services: Modular NestJS \(TypeScript\) or FastAPI exposing a contr) Tj T*
+(act-first OpenAPI 3.1 REST API with strict RBAC and tenant/farm/parcel scoping middlewar) Tj T*
+(e on every route.) Tj T*
+(- Primary Database & Spatial Engine: PostgreSQL 16 + PostGIS 3.4 \(handling `EPSG:4326` g) Tj T*
+(eometry storage, projected metric area computation, polygon validity, containment, overl) Tj T*
+(ap checks, and PostgreSQL Row-Level Security policies on `tenant_id`\).) Tj T*
+(- Time-Series Database \(Phase 3\): TimescaleDB extension/hypertables for IoT sensor inges) Tj T*
+(tion with automated continuous aggregates \(raw retention 7 days, hourly downsampled rete) Tj T*
+(ntion 1 year\).) Tj T*
+(- Object Storage: S3-Compatible Object Storage with server-side encryption \(KMS\), tenant) Tj T*
+(-scoped prefix policies for shared-cloud subscribers, dedicated buckets per standalone c) Tj T*
+(ustomer, and automated lifecycle deletion rules for unretained raw voice audio \(`VOICE-0) Tj T*
+(12`\).) Tj T*
+(- IoT & Media Streaming \(Phase 3 & 4\): EMQX / Mosquitto for authenticated MQTT ingestion) Tj T*
+( with per-vendor payload decoders; MediaMTX for RTSP-to-WebRTC/HLS CCTV streaming behind) Tj T*
+( an authenticated, audited backend proxy.) Tj T*
+(- Infrastructure & Observability: Terraform \(modular environments + per-tenant standalon) Tj T*
+(e provisioning\), Docker, GitHub Actions CI/CD, Prometheus + Grafana metrics and cost gua) Tj T*
+(rdrails.) Tj T*
+() Tj T*
+(D.2 Multi-Tenant Isolation Design) Tj T*
+(- Shared Cloud Tenancy: Every operational table carries a mandatory `tenant_id UUID NOT ) Tj T*
+(NULL` column enforced via PostgreSQL Row-Level Security \(`CREATE POLICY tenant_isolation) Tj T*
+(_policy ON <table> USING \(tenant_id = current_setting\('app.current_tenant_id'\)::uuid\)`\).) Tj T*
+( Application connection pools bind `app.current_tenant_id` per transaction. Cross-tenant) Tj T*
+( land relationships \(e.g., co-owners in different tenants\) expose a read-only reference ) Tj T*
+(record without leaking foreign tenant operational data.) Tj T*
+(- Standalone Dedicated Tenancy: Each enterprise customer receives an isolated RDS Postgr) Tj T*
+(eSQL instance, isolated S3 bucket, and isolated KMS key provisioned from a versioned Ter) Tj T*
+(raform workspace.) Tj T*
+() Tj T*
+(D.3 Offline-First & Low-Bandwidth Architecture \(Section 15.1 & `VOICE-017`\)) Tj T*
+(- On mobile devices, Activity logs, Harvest Events, GPS boundary tracks, compressed phot) Tj T*
+(os/videos, and captured voice audio files are written first to an encrypted local Drift ) Tj T*
+(\(SQLite\) outbox table with client-reported timestamps \(`reported_at`\).) Tj T*
+(--- Page 7 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 19 0 R >>
+endobj
+19 0 obj
+<< /Length 3423 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(- When connectivity is restored, an idempotent sync worker uploads compressed audio/medi) Tj T*
+(a via pre-signed S3 URLs, triggers speech transcription and field extraction for queued ) Tj T*
+(voice entries, notifies the user to review and confirm pending voice drafts on screen \(`) Tj T*
+(VOICE-002`\), and commits confirmed records with authoritative server timestamps.) Tj T*
+() Tj T*
+(D.4 Ports & Adapters Strategy for No-API Development \(Section 14\)) Tj T*
+(All 12 external integrations sit behind formal port interfaces with three configuration-) Tj T*
+(switched implementations \(`mock` default, `sandbox`, `live`\) and a single shared contrac) Tj T*
+(t test suite:) Tj T*
+(1. `ISmsNotificationPort` \(DLT SMS / OTP\)) Tj T*
+(2. `IEmailNotificationPort` \(Email OTP / Magic Link / Invoices\)) Tj T*
+(3. `IPushNotificationPort` \(FCM\)) Tj T*
+(4. `IPaymentGatewayPort` \(UPI One-Time & NPCI UPI AutoPay e-Mandates\)) Tj T*
+(5. `ILandRecordVerificationPort` \(State Khasra / 7/12 verification\)) Tj T*
+(6. `IOrganicCertificationPort` \(NPOP / PGS-India / APEDA\)) Tj T*
+(7. `ISensorTelemetryPort` \(MQTT & Webhook vendor decoders\)) Tj T*
+(8. `ICctvStreamPort` \(MediaMTX stream token & audit proxy\)) Tj T*
+(9. `IMapTileGeocodePort` \(Boundary map tiles & reverse geocoding\)) Tj T*
+(10. `IWeatherSnapshotPort` \(Activity weather snapshot\)) Tj T*
+(11. `IObjectStoragePort` \(S3 media & encrypted audio storage\)) Tj T*
+(12. `ISpeechToTextPort`, `ITextToSpeechPort`, and `IVoiceExtractionPort` \(Multilingual s) Tj T*
+(peech & field extraction\)) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section E. Core Domain Model & Identifier Strategy) Tj T*
+() Tj T*
+(E.1 Entity Catalog & Relationships) Tj T*
+(1. `Person` \(`UUIDv7`\): Global individual identity across the entire platform. Holds one) Tj T*
+( login \(mobile number\), KYC attributes \(encrypted Gov ID, encrypted Bank account\), prefe) Tj T*
+(rred language \(`en`, `hi`, `mr`\), and microphone consent state. Assigned a public worker) Tj T*
+(/person display ID \(`W-NNNNNN`\).) Tj T*
+(2. `Tenant` \(`UUIDv7`\): Data-isolation and billing boundary \(`subscription_shared` or `s) Tj T*
+(tandalone_dedicated`\).) Tj T*
+(3. `LandParcel` \(`UUIDv7`\): Physical geographical parcel registered within a Tenant. Hol) Tj T*
+(ds Survey/Khasra number, versioned `EPSG:4326` boundary geometry, projected computed are) Tj T*
+(a, declared area, soil/water metadata, verification status \(`Draft -> Provisional -> Ver) Tj T*
+(ified -> Disputed -> Archived`\), and ownership completeness \(`Complete and Verified` vs ) Tj T*
+(`Incomplete`\). Issued a public display ID \(`STATE-DISTRICT-VILLAGE-SEQUENCE` or `UNK-UNK) Tj T*
+(-UNK-SEQUENCE`\).) Tj T*
+(4. `LandRelationship` \(`UUIDv7`\): Time-bound link \(`valid_from`, `valid_to`\) between a `) Tj T*
+(Person` and a `LandParcel` \(`Owner`, `Co-owner`, `Lessee`, `Cultivator`, `Shared Cultiva) Tj T*
+(tor`, `Authorized Operator`\) with `share_percent`, `evidence_document`, `verification_st) Tj T*
+(atus`, and `approved_by`.) Tj T*
+(5. `Plot` \(`UUIDv7`\): Cultivable sub-polygon contained within one `LandParcel`. Issued p) Tj T*
+(ublic ID `PUBLIC_LAND_ID-PNN` \(e.g., `MH-PUN-KHD-000123-P01`\).) Tj T*
+(6. `Farm` \(`UUIDv7`\): Operational farming unit inside one `Tenant` \(`F-NNNNNN`\), distinc) Tj T*
+(t from land ownership.) Tj T*
+(--- Page 8 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 21 0 R >>
+endobj
+21 0 obj
+<< /Length 3653 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(7. `PlotAssignment` \(`UUIDv7`\): Time-bound record placing a `Plot` under an operating `F) Tj T*
+(arm` \(`plot_id`, `farm_id`, `authorizing_relationship_id`, `valid_from`, `valid_to`\).) Tj T*
+(8. `FarmMembership` \(`UUIDv7`\): Time-bound authorization linking a global `Person` to a ) Tj T*
+(`Farm` with a specific role \(`Farm Owner`, `Manager`, `Worker`, `Viewer`\), scoped plot l) Tj T*
+(ist, invitation record, and consent timestamp.) Tj T*
+(9. `GeographyState`, `GeographyDistrict`, `GeographyLocality`, `SeasonDefinition` \(`UUID) Tj T*
+(v7`\): Versioned reference tables with LGD/Census codes, localized names \(`en`, `hi`, `mr) Tj T*
+(`\), `valid_from`, `valid_to`, `supersedes_id`, and pending-locality free-text mapping qu) Tj T*
+(eue.) Tj T*
+(10. `CropCycle` \(`UUIDv7`\): One crop cultivated on one `Plot` during one `Season`. Captu) Tj T*
+(res `operating_farm_id_snapshot` at creation.) Tj T*
+(11. `ActivityRecord` \(`UUIDv7`\): Logged work action within one of the 9 stages of a `Cro) Tj T*
+(pCycle`, recording `performed_by_person_id_snapshot`, `operating_farm_id_snapshot`, inpu) Tj T*
+(ts used, EXIF media evidence, `input_method` \(`typed` or `voice`\), and `voice_entry_id`.) Tj T*
+(12. `HarvestEvent` \(`UUIDv7`\): Yield picking event within a `CropCycle` \(date, quantity,) Tj T*
+( unit, quality grade, storage location, actor snapshot, farm snapshot, media evidence, i) Tj T*
+(nput method\).) Tj T*
+(13. `ProduceLot` \(`UUIDv7`\): Traceable commercial lot \(`L-NNNNNN`\) aggregating one or mo) Tj T*
+(re `HarvestEvents` of identical crop, variety, and grade, tracking total quantity vs. al) Tj T*
+(located/sold quantity.) Tj T*
+(14. `VoiceDraftEntry` \(`UUIDv7`\): Holds raw/sanitized transcript, language, extracted fi) Tj T*
+(eld candidates with source tags \(`spoken` vs `typed`\), confirmation status, duration \(fo) Tj T*
+(r quota metering\), and audio retention lifecycle state.) Tj T*
+(15. `PublicIdAlias` \(`UUIDv7`\): Append-only alias resolution table \(`old_public_id -> ne) Tj T*
+(w_public_id`, reason, evidence, approver, effective date\).) Tj T*
+() Tj T*
+(E.2 Identifier, Display ID & Alias Rules \(Section 4\)) Tj T*
+(- Internal Keys: All primary and foreign keys are immutable `UUIDv7` values, never expos) Tj T*
+(ed in URLs or user interfaces.) Tj T*
+(- Public Display IDs: Used strictly for human lookup, sharing, and certification traceab) Tj T*
+(ility; never used for database joins or login credentials. Personal data \(name, phone, e) Tj T*
+(mail\) is never embedded in any ID.) Tj T*
+(- Corrections & Aliases: Issued public IDs are never reassigned or silently overwritten.) Tj T*
+( When an `UNK` segment or erroneous village code is corrected, a new public ID is issued) Tj T*
+( and an immutable `PublicIdAlias` row links `old_public_id -> new_public_id`. Both IDs r) Tj T*
+(esolve to the entity; new documents display the new ID while UI views annotate the old I) Tj T*
+(D as `"formerly <old_id>"`.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section F. Security, Privacy & Compliance Architecture) Tj T*
+() Tj T*
+(1. Authentication & Session Security \(Section 8\):) Tj T*
+(   - Mobile number + 6-digit single-use SMS OTP \(5-minute expiry\) with per-number, per-d) Tj T*
+(evice, and per-IP rate limiting and identical generic responses for registered vs. unreg) Tj T*
+(istered numbers \(preventing enumeration\).) Tj T*
+(   - Device-bound short-lived access tokens \(15 min\) and rotating long-lived refresh tok) Tj T*
+(ens stored in hardware keystore. Refresh token reuse immediately revokes the entire sess) Tj T*
+(--- Page 9 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 23 0 R >>
+endobj
+23 0 obj
+<< /Length 3410 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(ion family and alerts the user.) Tj T*
+(   - New-device or SIM-change login signals trigger a 24-hour cooling-off hold on sensit) Tj T*
+(ive actions \(bank/payout changes, land relationship changes, ownership transfers, large ) Tj T*
+(orders\).) Tj T*
+(   - Optional 4 6 digit local PIN / biometric quick unlock is off by default until appro) Tj T*
+(ved by Agent 7 security review, forces fresh OTP after 5 failed attempts, and can never ) Tj T*
+(authorize sensitive actions.) Tj T*
+(2. Authorization & Role Isolation \(Section 3.3 & 10.1\):) Tj T*
+(   - Every API endpoint enforces three concentric checks: \(a\) Tenant isolation \(`tenant_) Tj T*
+(id`\), \(b\) Farm Membership role \(`Farm Owner`, `Manager`, `Worker`, `Viewer`\), and \(c\) La) Tj T*
+(nd Relationship / Plot Assignment scope.) Tj T*
+(   - A non-operating Landowner can inspect their Land Parcel and Land Relationship histo) Tj T*
+(ry but is strictly blocked from querying the Lessee/Farm Owner's operating finances, inp) Tj T*
+(ut costs, or B2B order revenue.) Tj T*
+(3. Voice Safety & Privacy \(`VOICE-009`..`VOICE-016`\):) Tj T*
+(   - Voice cannot authenticate or execute restricted actions \(`VOICE-009`\).) Tj T*
+(   - All transcripts are sanitized and bound strictly as data literals, neutralizing pro) Tj T*
+(mpt-injection strings \(`VOICE-010`\).) Tj T*
+(   - Explicit, revocable microphone consent \(`VOICE-014`\); raw audio encrypted at rest a) Tj T*
+(nd deleted after transcript confirmation + configurable retention window unless the farm) Tj T*
+(er opts in to keep audio as activity evidence \(`VOICE-012`\).) Tj T*
+(   - Voice recordings are never used for model training without separate explicit consen) Tj T*
+(t recorded in `DECISIONS.md` and approved by Agent 7 \(`VOICE-015`\), and never used for s) Tj T*
+(peaker biometrics \(`VOICE-016`\).) Tj T*
+(4. Tamper-Evident Hash-Chained Audit Log \(Section 15.3\):) Tj T*
+(   - Separate database schema/credentials where the application role has `INSERT` and `S) Tj T*
+(ELECT` only \(`NO UPDATE, NO DELETE`\).) Tj T*
+(   - Each entry chains `previous_hash` + server trusted timestamp + minimized action pay) Tj T*
+(load \(referencing PII by UUID rather than copying raw PII\).) Tj T*
+(   - Hourly chain-head checkpoints written to an isolated store detect tail truncation.) Tj T*
+(   - Scheduled verification job detects modified, deleted, reordered, or truncated entri) Tj T*
+(es.) Tj T*
+(5. DPDP Act 2023 Compliance \(Section 15.4\):) Tj T*
+(   - Granular consent ledger \(SMS, location, camera, microphone/voice\).) Tj T*
+(   - Self-service and admin-assisted personal data export and deletion workflows. Upon d) Tj T*
+(eletion, personal fields in `Person` and `VoiceDraftEntry` are redacted/deleted while pr) Tj T*
+(eserving the cryptographic hash chain of the audit log.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section G. Multi-Agent Execution & Governance Model) Tj T*
+() Tj T*
+(G.1 Sequential Agent Responsibilities \(Section 18\)) Tj T*
+(| Agent | Role Title | Primary Deliverables & Boundaries |) Tj T*
+(| :--- | :--- | :--- |) Tj T*
+(| Agent 1 | Product Analyst | Numbered requirements \(`REQ-<AREA>-<NNN>`, `VOICE-<NNN>`\),) Tj T*
+( edge-case acceptance criteria, roadmap stubs, `/docs/OPEN_QUESTIONS.md`, seeds `/docs/t) Tj T*
+(raceability.md` before builders start. |) Tj T*
+(--- Page 10 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+24 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 25 0 R >>
+endobj
+25 0 obj
+<< /Length 3808 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(| Agent 2 | Solution Architect | Architecture, ER diagram, OpenAPI contract, ADRs \(`/doc) Tj T*
+(s/adr/NNNN-*.md`\), geometry projection ADR, cloud provider evaluation ADR, cost model v1) Tj T*
+( \(`/docs/cost/`\), monorepo decision. |) Tj T*
+(| Agent 3 | Backend Engineer | Database migrations, RLS policies, domain services, mock/) Tj T*
+(sandbox adapters, geometry/ownership/plot/cycle/lot engines, voice extraction & quota se) Tj T*
+(rvice, hash-chained audit writer, unit/integration tests. |) Tj T*
+(| Agent 4 | Mobile Engineer | Flutter app \(Android/iOS\), offline Drift DB, keystore auth) Tj T*
+(/PIN, GPS boundary walk with accuracy checks, voice capture & draft confirmation UI, med) Tj T*
+(ia compression, Indic localization. |) Tj T*
+(| Agent 5 | Web Engineer | Public landing website, farmer/landowner/buyer/supplier web p) Tj T*
+(ortals, and internal role-based Admin Console \(`/admin`\) with zero hard-coded strings. |) Tj T*
+(| Agent 6 | IoT & Media Engineer | MQTT pipeline, sensor simulator, vendor decoders, Tim) Tj T*
+(escaleDB downsampling, threshold alert engine, MediaMTX CCTV streaming proxy and test RT) Tj T*
+(SP source \(Phases 3 4\). |) Tj T*
+(| Agent 7 | Security & Compliance Reviewer | Threat model, OWASP Top 10, RLS & RBAC veri) Tj T*
+(fication, PIN gate review, audit hash-chain review, voice privacy & prompt-injection rev) Tj T*
+(iew, production config change sign-off. Can block releases. |) Tj T*
+(| Agent 8 | QA Engineer \(Independent\) | Owns all acceptance tests, voice fixtures \(`VOIC) Tj T*
+(E-021`\), and mutation tests \(Section 16A.11\). Does not write feature code. Re-runs all t) Tj T*
+(ests from a clean checkout and writes `/docs/qa/<phase>/`. |) Tj T*
+(| Agent 9 | DevOps Engineer | Dockerfiles, CI/CD, Terraform modules, standalone tenant p) Tj T*
+(rovisioning, S3 audio lifecycle rules, Prometheus/Grafana cost & health alerts. Holds no) Tj T*
+( live production deploy credentials. |) Tj T*
+(| Agent 10 | Documentation Writer | `README.md`, API docs, admin manual, multilingual qu) Tj T*
+(ick-start guides \(`en`, `hi`, `mr`\), `INTEGRATIONS.md`. Documents only behavior verified) Tj T*
+( by Agent 8 QA. |) Tj T*
+(| Agent 11 | Release Manager | Verifies exit gates against QA evidence, audits traceabil) Tj T*
+(ity matrix completeness, confirms `MANUAL_CHECKS.md`, prepares Go/No-Go recommendation i) Tj T*
+(n `/docs/release/<phase>.md`. Cannot deploy to production; Product Owner holds final aut) Tj T*
+(hority. |) Tj T*
+() Tj T*
+(G.2 Execution Controls & QA Independence \(Section 16A\)) Tj T*
+(- Inspect Before Changing \(16A.1\): Agents must inspect existing docs, ADRs, traceability) Tj T*
+( matrix, and code before any edit, and never re-scaffold the repo outside Phase 0.) Tj T*
+(- Pre-Implementation Acceptance Tests \(16A.11\): Agent 1 defines acceptance criteria and ) Tj T*
+(Agent 8 \(QA\) authors acceptance test specifications before Agent 3/4/5 write feature cod) Tj T*
+(e. Builders cannot edit QA-owned tests or fixtures.) Tj T*
+(- Clean-Room Verification & Mutation Testing \(16A.5, 16A.6, 16A.11\): QA runs in a separa) Tj T*
+(te clean-room session from builders, captures exact command outputs, commit SHAs, and en) Tj T*
+(vironment versions in `/docs/qa/<phase>/evidence/`, and runs deliberate mutation tests a) Tj T*
+(gainst critical rules \(share validation, ownership completeness, geometry containment, h) Tj T*
+(arvest lot caps, voice confirmation, restricted voice actions, audit chaining\).) Tj T*
+(- Mandatory Step & Phase Documentation Gate: Every step and phase must update `/docs/` a) Tj T*
+(nd provide accurate downloadable Markdown and PDF reports reflecting real verified state) Tj T*
+(.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(--- Page 11 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+26 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 27 0 R >>
+endobj
+27 0 obj
+<< /Length 4370 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(Section H. Phase-Wise Roadmap \(Phase 0 to Phase 5\)) Tj T*
+() Tj T*
+(| Phase | Core Scope & User-Facing Boundary | Key Deliverables | Exit Gate & Acceptance ) Tj T*
+(Criteria Summary | Major Risks |) Tj T*
+(| :--- | :--- | :--- | :--- | :--- |) Tj T*
+(| Phase 0: Foundation \(2 3 Weeks\) | Backend & Architecture Foundation Only: Monorepo set) Tj T*
+(up, CI pipeline, OpenAPI v0.1, PostgreSQL+PostGIS schema & migrations, UUIDv7 & display ) Tj T*
+(ID/alias service, versioned geography/seasons, geometry & ownership completeness rules, ) Tj T*
+(plot/cycle/harvest/lot domain rules, RLS tenant isolation, hash-chained audit writer + t) Tj T*
+(amper job, i18n framework \(`en`, `hi`, `mr`, pseudo-locale\), 12 adapter interfaces with ) Tj T*
+(mock implementations & contract suite, voice draft domain model & fixture scaffold, enti) Tj T*
+(tlements engine, minimal Admin shell with RBAC & empty pricing screen, Cloud ADR, Cost M) Tj T*
+(odel v1, roadmap extension stubs. No end-user farmer dashboard bloat. | Repo with 1-comm) Tj T*
+(and setup, ADRs, ER diagram, OpenAPI v0.1, Cost Model v1, QA contract/unit/mutation repo) Tj T*
+(rt, populated Phase 0 traceability matrix, `INTEGRATIONS.md`, `MANUAL_CHECKS.md`, Phase ) Tj T*
+(0 Release Readiness doc. | All 24 Phase 0 exit gate items verified by independent QA in ) Tj T*
+(clean checkout against real DB/PostGIS; 0 skipped tests; 0 critical security findings; C) Tj T*
+(loud ADR & Cost Model v1 reviewed by Owner. | Prematurely building Phase 1 4 UI screens ) Tj T*
+(or relying on in-memory mocks instead of real PostgreSQL/PostGIS RLS and spatial constra) Tj T*
+(ints. |) Tj T*
+(| Phase 1: MVP | Progressive Farmer Onboarding & Core Field Operations: Clean landing pa) Tj T*
+(ge, Mobile OTP login \(mock SMS\), rotating refresh tokens, optional PIN \(if Agent 7 appro) Tj T*
+(ves\), account recovery, KYC queue, Farm creation, Land Parcel registration with GPS walk) Tj T*
+( & accuracy checks, Land Relationships & verification workflow, overlap/dispute flagging) Tj T*
+(, Plots & Plot Assignments, Seasons & Crop Cycles, 9-stage Activity logging with EXIF ph) Tj T*
+(oto/video, Harvest Events & Produce Lot creation \(no marketplace yet\), Farm Membership i) Tj T*
+(nvitations, Voice-to-Draft input for all Phase 1 forms \(`hi`, `mr`, `en`\), offline mobil) Tj T*
+(e queue & sync, trial subscriptions, Phase 1 Admin queues. | Flutter mobile app \(Android) Tj T*
+(/iOS emulators\), Next.js web app \(Landing + progressive Farmer workspace + Phase 1 Admin) Tj T*
+( screens\), OpenAPI v1.0, multilingual quick-start guides, QA independent verification & ) Tj T*
+(voice fixture accuracy report, Agent 11 Go/No-Go report. | All Phase 1 acceptance criter) Tj T*
+(ia + Phase 0 regressions pass; RBAC matrix verified \(landowner cannot see operating fina) Tj T*
+(nces\); token reuse & session revocation verified; 50 offline activities + 10 harvest eve) Tj T*
+(nts sync cleanly; voice fixtures meet accuracy threshold. | Offline media/audio sync con) Tj T*
+(flicts; Indic font clipping on small screens; dialect variance in spoken numbers/units. ) Tj T*
+(|) Tj T*
+(| Phase 2: Commerce | B2B Produce Marketplace, Input Catalog, Live Payments & Standalone) Tj T*
+( Tenancy: Produce Lot marketplace listings \(Verified parcels only\), buyer search/enquiri) Tj T*
+(es/bulk order lifecycle, input supplier catalog & orders linked to Crop Cycles, voice dr) Tj T*
+(afts for Phase 2 forms, UPI one-time & UPI AutoPay e-mandates, full versioned pricing/di) Tj T*
+(scount/dunning admin, full ownership & operator transfer workflows, Terraform standalone) Tj T*
+( tenant provisioning, legal entity \(Proprietorship   Pvt Ltd\) transition flow, GST invoi) Tj T*
+(ces. | Web & mobile marketplace modules, sandbox/live payment adapter, pricing & entity ) Tj T*
+(transition admin screens, Terraform standalone modules tested in staging, Cost Model v2,) Tj T*
+( QA commerce & webhook replay report. | End-to-end order lifecycle passes in sandbox; du) Tj T*
+(plicate/out-of-order payment webhooks handled idempotently; unverified parcel listing bl) Tj T*
+(ocked; voice cannot submit orders/payments/bank changes; Owner completes gateway onboard) Tj T*
+(ing & CA GST check. | UPI AutoPay mandate migration during Proprietorship-to-Pvt-Ltd tra) Tj T*
+(--- Page 12 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+28 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 29 0 R >>
+endobj
+29 0 obj
+<< /Length 4051 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(nsition; payment webhook race conditions. |) Tj T*
+(| Phase 3: Sensors & Water Mgmt | IoT Telemetry & Water Management: MQTT + HTTP webhook ) Tj T*
+(sensor ingestion, per-vendor decoders, TimescaleDB downsampling \(raw 7d, hourly 1yr\), pe) Tj T*
+(r-plot threshold alerts with spoken TTS summaries, device battery/heartbeat, fault-injec) Tj T*
+(ting simulator, Water Management module \(irrigation schedules, tank levels, water usage ) Tj T*
+(per plot/cycle\). | Docker Compose MQTT + TimescaleDB pipeline, sensor simulator, plot/cy) Tj T*
+(cle telemetry dashboards, Water Management screens, QA throughput & latency report. | Su) Tj T*
+(stained ingestion at target throughput with zero data loss; alerts fire within latency S) Tj T*
+(LA; unauthenticated MQTT publish rejected; 7d/1yr retention verified. | High-frequency s) Tj T*
+(ensor cardinality inflating cloud database & egress costs beyond per-user guardrails. |) Tj T*
+(| Phase 4: CCTV, Certification & Planning | MediaMTX CCTV, Organic Certification & Farm ) Tj T*
+(Planning: Encrypted camera credential vault, MediaMTX WebRTC/HLS live view & event clips) Tj T*
+(, mandatory audit entry on every CCTV view, NPOP/PGS-India/APEDA organic certification c) Tj T*
+(onnector \(mock first\), multi-season land-use history across lease changes, auto-filled d) Tj T*
+(ocument checklist, Farm Planning module. | CCTV web/mobile viewer with test RTSP stream,) Tj T*
+( Organic Certification wizard & mock adapter, Farm Planning module, QA security & stream) Tj T*
+(-exposure report. | Zero raw RTSP credentials or stream URLs exposed to client; every vi) Tj T*
+(ew audited; camera passwords blocked from voice entry; certification history accurate ac) Tj T*
+(ross lease changes. | Video streaming egress bandwidth costs on shared cloud; strict sta) Tj T*
+(te certification data format changes. |) Tj T*
+(| Phase 5: Finance, Crop Health & AI | Financial Ledger, Crop Health & Conversational Vo) Tj T*
+(ice: Farm income/expense ledger and profit report per Crop Cycle, Crop Health observatio) Tj T*
+(n & human-reviewed advisory, multi-turn conversational voice draft completion \(always en) Tj T*
+(ding in on-screen confirmation\), offline map tiles, additional Indian languages & paymen) Tj T*
+(t methods, optional on-device offline STT. | Farm Financial Management module, Crop Heal) Tj T*
+(th & evaluated Advisory module, conversational voice dialogue engine, offline map pack l) Tj T*
+(oader, new language packs. | Financial reports reconcile 100% with Activities, Harvest E) Tj T*
+(vents, and Orders; conversational voice never saves without confirmation; advisory outpu) Tj T*
+(ts pass evaluation review. | Hallucinated or unreviewed crop disease advice \(mitigated b) Tj T*
+(y strict human-reviewed advisory rules\). |) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section I. Detailed Phase 0 Assessment) Tj T*
+() Tj T*
+(I.1 Exact Scope of Phase 0 \(What Must Be Built\)) Tj T*
+(Phase 0 is strictly the architectural, data model, rule-engine, adapter contract, and go) Tj T*
+(vernance foundation \(2 to 3 weeks\). Specifically:) Tj T*
+(1. Repository & CI Setup: Monorepo layout, one-command local bootstrap \(`docker compose`) Tj T*
+( for PostgreSQL 16 + PostGIS 3.4\), lint, build, and automated test runner.) Tj T*
+(2. Governance & QA Scaffolding: `/docs/adr/`, `/docs/traceability.md`, `/docs/qa/phase-0) Tj T*
+(/evidence/`, test report template \(Section 16A.6\), and QA voice fixture folder scaffold ) Tj T*
+(with initial Hindi, Marathi, and English labeled utterances.) Tj T*
+(3. Architecture & Cost Deliverables: Cloud provider comparison ADR \(Section 16.2\), Geome) Tj T*
+(try projection ADR \(Section 6.1\), Monorepo ADR, OpenAPI v0.1 specification, ER diagram, ) Tj T*
+(and Cloud Infrastructure Cost Model v1 \(Section 17\).) Tj T*
+(4. Database Schema & Core Domain Models \(PostgreSQL + PostGIS\):) Tj T*
+(   - Tables and migrations for `Tenant`, `Person`, `LandParcel`, `LandRelationship`, `Pl) Tj T*
+(--- Page 13 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+30 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 31 0 R >>
+endobj
+31 0 obj
+<< /Length 3763 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(ot`, `PlotAssignment`, `Farm`, `FarmMembership`, `GeographyState/District/Locality`, `Se) Tj T*
+(asonDefinition`, `CropCycle`, `ActivityRecord`, `HarvestEvent`, `ProduceLot`, `PublicIdA) Tj T*
+(lias`, `VoiceDraftEntry`, `LegalEntityRecord`, and `SubscriptionPlan`.) Tj T*
+(   - PostgreSQL Row-Level Security \(RLS\) policies enforcing tenant isolation at the data) Tj T*
+(base layer.) Tj T*
+(   - Separate `audit` schema with `INSERT/SELECT`-only permissions for the application r) Tj T*
+(ole, hash-chained writer, hourly checkpoint table, and tamper-detection verification job) Tj T*
+(.) Tj T*
+(5. Core Domain Rule Engines & Contract-Tested Mock Adapters:) Tj T*
+(   - `UUIDv7` key generation, Display ID formatter \(`STATE-DIST-VIL-SEQ` and `UNK-UNK-UN) Tj T*
+(K-SEQ`\), and immutable Alias resolver.) Tj T*
+(   - PostGIS/UTM geometry validator \(ring closure, no self-intersection, India/state bou) Tj T*
+(nds, plot-in-parcel containment within `max\(0.5%, 2 sq m\)`, no active-season plot overla) Tj T*
+(p, 5% declared-vs-computed area mismatch flag\).) Tj T*
+(   - Ownership completeness evaluator \(`Complete and Verified` vs `Incomplete`\) enforcin) Tj T*
+(g `sum = 100%` only for `Complete and Verified`, and blocking `Verified` parcel status w) Tj T*
+(hen `Incomplete`.) Tj T*
+(   - Plot assignment rules \(requires active cultivation relationship; single active farm) Tj T*
+( assignment\), Crop Cycle rules \(single active cycle per plot/season; immutable operating) Tj T*
+( farm snapshot\), and Harvest Event / Produce Lot quantity cap rules.) Tj T*
+(   - Ownership transfer vs. Farm operator transfer state machines.) Tj T*
+(   - Voice-to-draft domain model \(`Draft_Awaiting_Confirmation`, source tagging, spoken ) Tj T*
+(number/unit/date normalization, `VOICE-009` restricted action guard, `VOICE-010` prompt-) Tj T*
+(injection sanitization\) and mock speech adapters backed by QA fixtures.) Tj T*
+(   - Entitlements engine and i18n framework \(`en`, `hi`, `mr`, fallback chain, pseudo-lo) Tj T*
+(cale truncation gate, zero hard-coded strings lint rule\).) Tj T*
+(   - Reserved extension boundaries \(empty module interfaces and reserved IDs only\) for P) Tj T*
+(hase 3 5 roadmap features.) Tj T*
+(6. Minimal Admin Shell Only: An authenticated Admin shell with RBAC and an empty pricing) Tj T*
+( screen placeholder not a full multi-module end-user application.) Tj T*
+() Tj T*
+(I.2 What Must NOT Be Built in Phase 0) Tj T*
+(- No Premature End-User Multi-Module Dashboards: Do not build harvest & produce lot UIs,) Tj T*
+( B2B marketplace screens, sensor dashboards, CCTV players, or an all-in-one kitchen-sink) Tj T*
+( demo screen.) Tj T*
+(- No Unapproved Phase 1 5 Feature UI: Do not build mobile OTP screens, PIN lock screens,) Tj T*
+( KYC upload forms, or marketplace checkout flows during Phase 0.) Tj T*
+(- No Permanent Demo Data Clutter in Production UI: Test fixtures belong strictly in auto) Tj T*
+(mated test suites and seed scripts for local test runners, never hard-wired into user-fa) Tj T*
+(cing production screens.) Tj T*
+() Tj T*
+(I.3 Recommended Phase 0 Execution Sequence) Tj T*
+(1. Step 0.1 \(Agent 1   Product Analyst\): Finalize Phase 0 requirement IDs \(`REQ-*`, `VOI) Tj T*
+(CE-*`\), acceptance criteria, and seed `/docs/traceability.md`.) Tj T*
+(2. Step 0.2 \(Agent 2   Solution Architect\): Record ADRs \(`0001` Monorepo/Stack, `0002` U) Tj T*
+(UIDv7/Display IDs/Aliases, `0003` EPSG:4326 & UTM Projection, `0004` Cloud Provider Eval) Tj T*
+(uation, `0005` Audit Hash Chain & DPDP, `0006` Voice Draft Pipeline\), publish OpenAPI v0) Tj T*
+(.1, ER diagram, and Cost Model v1. Pause for Owner review of ADRs and Cost Model v1.) Tj T*
+(--- Page 14 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+32 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 33 0 R >>
+endobj
+33 0 obj
+<< /Length 3793 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(3. Step 0.3 \(Agent 8   Independent QA\): Author Phase 0 executable acceptance test suites) Tj T*
+(, mutation tests, and voice fixture definitions before backend implementation begins \(Se) Tj T*
+(ction 16A.11\).) Tj T*
+(4. Step 0.4 \(Agent 3   Backend Engineer\): Implement PostgreSQL/PostGIS schema, RLS polic) Tj T*
+(ies, domain rule services, hash-chained audit writer, mock adapters, and i18n core to sa) Tj T*
+(tisfy Agent 8's acceptance tests.) Tj T*
+(5. Step 0.5 \(Agent 5   Web Engineer\): Implement only the minimal Phase 0 Admin shell wit) Tj T*
+(h RBAC, i18n wiring, and empty pricing screen.) Tj T*
+(6. Step 0.6 \(Agent 7   Security Reviewer\): Audit domain model, RLS tenant isolation, rel) Tj T*
+(ationship access controls, hash-chained audit schema, and voice privacy model.) Tj T*
+(7. Step 0.7 \(Agent 8   Independent QA\): Execute clean-room test suite and mutation check) Tj T*
+(s, capture logs in `/docs/qa/phase-0/evidence/`, and update `/docs/traceability.md` to `) Tj T*
+(Verified`.) Tj T*
+(8. Step 0.8 \(Agent 10 & Agent 11   Docs & Release Manager\): Update `README.md`, `INTEGRA) Tj T*
+(TIONS.md`, `MANUAL_CHECKS.md`, and prepare `/docs/release/phase-0.md` Go/No-Go recommend) Tj T*
+(ation for Product Owner sign-off.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section J. Comprehensive Risk & Gap Assessment) Tj T*
+() Tj T*
+(| Risk Category | Identified Risk / Specification Tension | Severity | Mitigation Strate) Tj T*
+(gy |) Tj T*
+(| :--- | :--- | :--- | :--- |) Tj T*
+(| 1. Architecture & Spatial DB Risk | Running spatial containment, overlap, and PostgreS) Tj T*
+(QL Row-Level Security \(RLS\) checks only in TypeScript application memory rather than rea) Tj T*
+(l PostgreSQL + PostGIS inside the runtime container can mask SQL-level edge cases. | Hig) Tj T*
+(h | Use real PostgreSQL + PostGIS \(or PGlite with PostGIS extension in constrained sandb) Tj T*
+(oxes where Docker daemon is unavailable, paired with standard PostgreSQL migrations in C) Tj T*
+(I\) and test RLS using non-superuser database roles. |) Tj T*
+(| 2. Product & UX Clutter Risk | Exposing parcels, geometry sandboxes, relationships, pl) Tj T*
+(ots, crop cycles, voice studio, harvest lots, audit tamper controls, and cost calculator) Tj T*
+(s on a single screen overwhelms farmers and violates mobile-first progressive disclosure) Tj T*
+(. | High | Strictly enforce the progressive farmer journey \(Section B\). Show only the cu) Tj T*
+(rrent onboarding step or role-scoped daily tasks; isolate internal governance and audit ) Tj T*
+(tools inside `/admin`. |) Tj T*
+(| 3. Security & Voice Injection Risk | Spoken transcripts in code-mixed Hindi/Marathi/En) Tj T*
+(glish could be misinterpreted to trigger state changes, or malicious users could speak i) Tj T*
+(nstructions \(`"approve this parcel"`\). | High | Enforce `VOICE-002` \(voice only populate) Tj T*
+(s a draft dictionary; persistence requires an authenticated HTTP POST from an explicit t) Tj T*
+(ouch confirmation gesture\), `VOICE-009` \(hard blocklist on sensitive forms/actions\), and) Tj T*
+( `VOICE-010` \(strict slot-value extraction with zero LLM tool-calling permissions\). |) Tj T*
+(| 4. Scalability & Storage Cost Risk | High-resolution field photos, videos, raw voice r) Tj T*
+(ecordings, and CCTV clips can rapidly inflate S3 storage and data egress costs, breaking) Tj T*
+( the subscription gross margin target. | High | Enforce on-device image/video/audio comp) Tj T*
+(ression before upload; delete raw voice audio immediately after transcript confirmation ) Tj T*
+(+ buffer unless explicit evidence consent is active \(`VOICE-012`\); gate CCTV behind Pro/) Tj T*
+(Standalone tiers with strict clip retention limits. |) Tj T*
+(--- Page 15 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+34 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 35 0 R >>
+endobj
+35 0 obj
+<< /Length 3788 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(| 5. Regulatory & Legal Entity Transition Risk | Transitioning from an Indian Sole Propr) Tj T*
+(ietorship to a Private Limited \(Pvt Ltd\) company changes PAN, GSTIN, bank settlement acc) Tj T*
+(ounts, and payment gateway merchant IDs, which can invalidate active NPCI UPI AutoPay e-) Tj T*
+(mandates and cause involuntary subscriber churn. | Medium-High | Model `LegalEntity` wit) Tj T*
+(h effective dates from Phase 0; build a guided entity-transition dunning and multi-langu) Tj T*
+(age mandate re-authorization workflow with a 30-day grace period in Phase 2 so no subscr) Tj T*
+(iber loses access during mandate migration. |) Tj T*
+(| 6. Operational & QA Independence Risk | When a single AI agent session writes both fea) Tj T*
+(ture code and QA tests in the same turn, Section 16A.11 \(QA Independence and Pre-Impleme) Tj T*
+(ntation Acceptance Tests\) is violated. | High | Execute Agent 1 \(Requirements\), Agent 8 ) Tj T*
+(\(Acceptance Test Authoring\), Agent 3/4/5 \(Implementation\), and Agent 8 \(Clean-Room Verif) Tj T*
+(ication & Mutation Testing\) as separate, sequential gated steps with owner review betwee) Tj T*
+(n major milestones. |) Tj T*
+(| 7. Missing / Ambiguous Spec Items | \(a\) State revenue land-record APIs \(e.g., Maharash) Tj T*
+(tra Mahabhulekh 7/12\) lack open public write/verify APIs for private startups; \(b\) Inter) Tj T*
+(-state UTM zone boundaries \(India spans UTM Zones 42N to 47N\). | Medium | \(a\) Rely on do) Tj T*
+(cument upload + admin/agronomist verification in Phase 1 while keeping `ILandRecordVerif) Tj T*
+(icationPort` behind a mock/manual adapter; \(b\) Compute area using dynamic UTM zone selec) Tj T*
+(tion based on parcel centroid longitude \(`floor\(\(lng + 180\)/6\) + 1`\) or `EPSG:7755` \(Ind) Tj T*
+(ia NSF LCC\). |) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section K. Owner Decisions Required \(Section 22 Triage\)) Tj T*
+() Tj T*
+(K.1 Decisions Required BEFORE Phase 0 Implementation & Exit Gate Sign-Off) Tj T*
+(1. Approval of This Analysis & Cleanup/Reset Authorization: Confirm whether to archive/r) Tj T*
+(emove the prematurely generated Turn 1 prototype UI \(`/src/App.tsx`\) and proceed strictl) Tj T*
+(y with the Phase 0 Foundation execution sequence \(Section I.3\).) Tj T*
+(2. Cloud Provider Evaluation Weights & Selection \(Section 16.2\): Confirm criteria weight) Tj T*
+(s for the Cloud Provider ADR \(AWS India `ap-south-1` Mumbai vs. GCP `asia-south1` vs. Az) Tj T*
+(ure Central India vs. India-native cloud\) and target per-user monthly cloud cost thresho) Tj T*
+(ld \(proposed guardrail: `<= INR 95 / active subscription user / month` at 5,000-user sca) Tj T*
+(le\).) Tj T*
+(3. Unknown Location Parcel ID Policy \(Section 4.2 & 22\): Confirm that parcels registered) Tj T*
+( before confirmed village LGD mapping should use the reserved `UNK-UNK-UNK-NNNNNN` segme) Tj T*
+(nt \(subsequently replaceable via the `PublicIdAlias` table\).) Tj T*
+(4. Geometry & Validation Tolerances \(Section 6.2 & 22\): Confirm the proposed Phase 0 def) Tj T*
+(aults:) Tj T*
+(   - Plot-in-parcel containment tolerance: `max\(0.5% of plot area, 2 sq meters\)`) Tj T*
+(   - Declared vs. computed area mismatch flag threshold: `5%`) Tj T*
+(   - Mobile GPS horizontal accuracy warning threshold: `10 meters`) Tj T*
+(   - One plot shared by two farms in the same season: `No \(default\)`) Tj T*
+(   - Crop cycle spanning two seasons \(perennial/ratoon crops\): `Allow via multi-season f) Tj T*
+(lag on Crop Cycle`) Tj T*
+(5. Audit Retention & Checkpoint Interval \(Section 15.3 & 22\): Confirm `7-year` retention) Tj T*
+( for land, ownership, billing, and certification audit logs, and `1-hour` chain-head che) Tj T*
+(ckpoint interval.) Tj T*
+(--- Page 16 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+36 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 37 0 R >>
+endobj
+37 0 obj
+<< /Length 3346 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+() Tj T*
+(K.2 Decisions Required BEFORE Phase 1 \(MVP\) Starts) Tj T*
+(6. Initial Launch State\(s\) in India: Confirm whether Maharashtra \(or Maharashtra + Madhy) Tj T*
+(a Pradesh\) is the primary Phase 1 launch state for seeding official LGD village codes, K) Tj T*
+(harif/Rabi/Zaid season dates, 7/12 document checklists, and regional Marathi/Hindi crop ) Tj T*
+(vocabulary.) Tj T*
+(7. Voice Provider, Retention & Quotas \(Section 10.14 & 22\):) Tj T*
+(   - Confirm default raw audio deletion buffer after transcript confirmation \(proposed: ) Tj T*
+(delete immediately upon confirmation + 7-day dispute buffer, unless farmer enables *"Kee) Tj T*
+(p audio as activity evidence"*\).) Tj T*
+(   - Confirm minimum fixture extraction accuracy gate per launch language before live vo) Tj T*
+(ice release \(proposed: `>= 95%` on QA fixture suite + Owner native-speaker check `VOICE-) Tj T*
+(022`\).) Tj T*
+(   - Confirm monthly voice minute quotas per plan \(proposed: Free Trial `15 min`, Basic ) Tj T*
+(`45 min/mo`, Pro `180 min/mo`, Landowner-Only `20 min/mo`, Standalone `3,000 min/mo`\).) Tj T*
+(   - Confirm whether offline on-device speech recognition models should be evaluated for) Tj T*
+( Phase 1 or deferred to Phase 5 in favor of the offline audio queue \(`VOICE-017`\).) Tj T*
+(8. Parcel Verification Authority: Confirm whether Phase 1 parcel verification is restric) Tj T*
+(ted to Internal Admin Only, or also allows delegated Agronomist / Village Partner verifi) Tj T*
+(er roles.) Tj T*
+(9. PIN Quick Access & Co-Owner Account Recovery \(Section 8 & 22\):) Tj T*
+(   - Confirm whether local 4 6 digit PIN / biometric unlock should be enabled in Phase 1) Tj T*
+( after Agent 7 security sign-off.) Tj T*
+(   - Confirm whether verified co-owners/farm members may assist in account recovery \(wit) Tj T*
+(h admin review\), or if only Email OTP + Admin KYC recovery is permitted in Phase 1.) Tj T*
+(10. SMS Provider & TRAI DLT Registration Timeline: Confirm SMS provider selection and DL) Tj T*
+(T Principal Entity registration timeline \(required before live SMS OTP can replace mock ) Tj T*
+(SMS\).) Tj T*
+() Tj T*
+(K.3 Decisions Deferred to Phase 2, Phase 3, and Phase 4) Tj T*
+(11. Payment Gateway & Proprietorship Onboarding \(Before Phase 2\): Select Razorpay, Cashf) Tj T*
+(ree, or PayU; confirm whether merchant onboarding starts under the Sole Proprietorship n) Tj T*
+(ow; confirm subscription pricing & margin targets after CA GST review.) Tj T*
+(12. Target Organic Certification Scheme \(Before Phase 4\): Confirm whether Phase 4 target) Tj T*
+(s NPOP \(APEDA TraceNet\), PGS-India, or both.) Tj T*
+(13. Roadmap Module Phase Placement \(Before Phases 3 5\): Confirm the Section 20 placement) Tj T*
+( of Water Management \(Phase 3\), Farm Planning \(Phase 4\), and Farm Financial Management +) Tj T*
+( Crop Health \(Phase 5\).) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section L. Honest Assessment of Prematurely Generated Work \(Turn 1 Audit\)) Tj T*
+() Tj T*
+(In compliance with Section 5 and Section 6.L of your instructions, no files have been de) Tj T*
+(leted or modified during this review. Below is an objective, evidence-backed audit of wh) Tj T*
+(at was generated in Turn 1:) Tj T*
+() Tj T*
+(L.1 What Was Created Prematurely) Tj T*
+(--- Page 17 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+38 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 39 0 R >>
+endobj
+39 0 obj
+<< /Length 3706 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(In Turn 1, instead of delivering an initial specification analysis and waiting for phase) Tj T*
+( authorization, the agent immediately created an interactive application and repository ) Tj T*
+(artifacts:) Tj T*
+(- `/src/core/domain.ts` \(378 lines\): TypeScript domain interfaces and `UUIDv7` generator) Tj T*
+(.) Tj T*
+(- `/src/core/engines.ts` \(776 lines\): In-memory TypeScript business rule validators \(Dis) Tj T*
+(play IDs, Alias resolver, Shoelace planar geometry math, ownership completeness evaluato) Tj T*
+(r, plot assignment/crop cycle/produce lot rules, hash-chained audit array store, regex/d) Tj T*
+(ictionary voice normalizer, entitlements calculator, and cloud cost calculator\).) Tj T*
+(- `/src/core/i18n.ts` \(267 lines\): In-memory dictionary of 42 UI translation keys in `en) Tj T*
+(`, `hi`, `mr`, and `pseudo`.) Tj T*
+(- `/src/core/seedData.ts` \(534 lines\): Hard-coded canonical demo data for Ramesh, Suresh) Tj T*
+(, Anita, Parcel A, Parcel B, Farm `F-102938`, and Produce Lot `L-553201`.) Tj T*
+(- `/src/core/qaRunner.ts` \(534 lines\) & `/scripts/verify-platform.ts` \(106 lines\): Self-) Tj T*
+(authored test script running 18 test functions against `/src/core/engines.ts` and writin) Tj T*
+(g 28 files into `/docs/`.) Tj T*
+(- `/src/core/artifacts.ts` \(532 lines\): Pure TypeScript PDF 1.4 and PKZIP binary generat) Tj T*
+(ors.) Tj T*
+(- `/src/App.tsx` \(1,089 lines\): A 5-tab interactive React verification workbench exposin) Tj T*
+(g Land Parcels, Geometry Sandbox, Ownership Shares, Voice Entry Studio, Harvest Events &) Tj T*
+( Produce Lots, Admin Audit Tamper Simulator, Cost Model Calculator, and Docs/ZIP downloa) Tj T*
+(ds all at once.) Tj T*
+() Tj T*
+(L.2 Actual Implementation vs. Simulated / Demonstrative Components) Tj T*
+(- Genuinely Executable Domain Logic \(In-Memory TypeScript Only\):) Tj T*
+(  - The pure functions in `/src/core/engines.ts` \(UUIDv7 generation, display ID formatti) Tj T*
+(ng, alias map chaining, 2D Shoelace polygon area and line-segment intersection math, own) Tj T*
+(ership share summation, produce lot quantity capping, SHA-256-like hash chaining, and sp) Tj T*
+(oken number/unit normalization on the 5 fixture strings\) are real, executable TypeScript) Tj T*
+( functions.) Tj T*
+(  - The PDF 1.4 and PKZIP generators in `/src/core/artifacts.ts` genuinely output valid ) Tj T*
+(`.pdf` and `.zip` binary files.) Tj T*
+(- Simulated / Non-Production Components:) Tj T*
+(  - No Real Database or PostGIS: There is no PostgreSQL database, no PostGIS spatial ind) Tj T*
+(ex, no SQL migrations, and no PostgreSQL Row-Level Security \(RLS\) policy. Tenant isolati) Tj T*
+(on \(`queryTenantScopedRecords`\) is merely an in-memory `.filter\(r => r.tenantId === requ) Tj T*
+(estingTenantId\)` over a JavaScript array, which does not satisfy Section 15.2's requirem) Tj T*
+(ent that *"Tenant isolation [be] tested at the database layer \(row-level security or equ) Tj T*
+(ivalent\), not only in application code."*) Tj T*
+(  - Simulated Voice Recognition: The Voice Studio does not connect to an audio capture p) Tj T*
+(ipeline or STT adapter; it runs regex matching over pre-populated text strings in a `<te) Tj T*
+(xtarea>`.) Tj T*
+(  - Simulated Tamper Detection UI: The audit tamper buttons in `/src/App.tsx` clone the ) Tj T*
+(in-memory array and mutate elements in React state to demonstrate hash verification fail) Tj T*
+(ure, rather than testing database role privilege separation \(`INSERT/SELECT` only on a s) Tj T*
+(eparate schema\).) Tj T*
+() Tj T*
+(L.3 Honest Audit of the Reported "18/18 Tests, 78 Assertions, and 6 Mutation Checks") Tj T*
+(--- Page 18 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+40 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 41 0 R >>
+endobj
+41 0 obj
+<< /Length 3786 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(- Are they genuinely executable? Yes running `npx tsx scripts/verify-platform.ts` execut) Tj T*
+(es 18 test blocks in Node.js against the functions in `/src/core/engines.ts` and exits w) Tj T*
+(ith code `0`. \(In fact, during Turn 1, `QA-CYCLE-001` initially failed with exit code `1) Tj T*
+(` due to a date-window bug in `validateCropCycleCreation` and passed after fixing the ch) Tj T*
+(eck\).) Tj T*
+(- Do they satisfy Section 16A.11 \(QA Independence\)? NO.) Tj T*
+(  - Under Section 16A.11, acceptance tests must be written by an independent QA agent fr) Tj T*
+(om Agent 1's requirements before builders write feature code, and builders must not writ) Tj T*
+(e or edit QA tests. In Turn 1, the same agent wrote both `/src/core/engines.ts` and `/sr) Tj T*
+(c/core/qaRunner.ts` in a single sequence.) Tj T*
+(  - Furthermore, the requirement traceability rows in `/src/core/qaRunner.ts` were marke) Tj T*
+(d `"Accepted"` immediately by the builder script without independent Release Manager rev) Tj T*
+(iew or Product Owner phase approval, violating Section 16A.9.) Tj T*
+() Tj T*
+(L.4 UX & Product Alignment Critique \(Why `/src/App.tsx` Violates the Intended Product Ex) Tj T*
+(perience\)) Tj T*
+(- Violates Progressive Onboarding & Farmer-First Simplicity: `/src/App.tsx` dumps every ) Tj T*
+(concept parcel geometry tests, co-owner share buttons, alias corrections, ownership tran) Tj T*
+(sfers, voice fixture testing, harvest event recording, produce lot creation, audit hash ) Tj T*
+(tampering, cloud cost modeling, and raw Markdown viewers into one dense engineering cons) Tj T*
+(ole.) Tj T*
+(- Permanently Visible Demo Data & Role Switchers: It embeds a permanent persona switcher) Tj T*
+( \(`Suresh / Ramesh / Anita / Vikram`\) and pre-populated sample records directly in the m) Tj T*
+(ain workspace toolbar, violating Section 4 of your instructions \(*"No overwhelming dashb) Tj T*
+(oards containing every module simultaneously. No unnecessary demo data or permanently vi) Tj T*
+(sible sample workflows"*\).) Tj T*
+(- Premature Phase 1 & Phase 2 UI Exposure: It built UI forms for Activity Logging, Harve) Tj T*
+(st Recording, Produce Lot building, and B2B Marketplace eligibility during what should h) Tj T*
+(ave been an analysis and Phase 0 foundation step.) Tj T*
+() Tj T*
+(L.5 Requirements Omitted, Simplified, or Prematurely Implemented in Turn 1) Tj T*
+(1. Omitted: Public marketing website & landing page, farmer registration & onboarding wi) Tj T*
+(zard, mobile OTP login flow, refresh token rotation, account recovery flow, and KYC subm) Tj T*
+(ission workflow.) Tj T*
+(2. Simplified: PostgreSQL + PostGIS spatial queries and DB-level RLS policies were repla) Tj T*
+(ced with in-memory TypeScript arrays; OpenAPI v0.1 was reduced to a 40-line summary JSON) Tj T*
+( stub rather than a complete request/response schema contract; Flutter mobile architectu) Tj T*
+(re was omitted.) Tj T*
+(3. Prematurely Implemented: Harvest recording UI, Produce Lot builder UI, multi-stage ac) Tj T*
+(tivity form UI, and interactive voice studio UI were built before Phase 0 architecture o) Tj T*
+(r Phase 1 UX flows were approved.) Tj T*
+() Tj T*
+(L.6 Reusability Assessment & Recommendation \(Without Making Changes Now\)) Tj T*
+(- Potentially Reusable Later \(Once Phase 0 is Authorized\):) Tj T*
+(  - The pure TypeScript domain types in `/src/core/domain.ts`, the planar geometry & own) Tj T*
+(ership completeness helper algorithms in `/src/core/engines.ts` \(as unit-level domain se) Tj T*
+(rvices backing a real database layer\), the Hindi/Marathi/English spoken-number normaliza) Tj T*
+(tion dictionary, and the zero-dependency PDF/ZIP report generators in `/src/core/artifac) Tj T*
+(--- Page 19 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+42 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 43 0 R >>
+endobj
+43 0 obj
+<< /Length 1861 >>
+stream
+BT
+/F1 9 Tf
+42 755 Td
+14 TL
+(ts.ts`.) Tj T*
+(- Should Be Retired / Replaced When Authorized:) Tj T*
+(  - The monolithic verification workbench UI in `/src/App.tsx` should be retired and rep) Tj T*
+(laced strictly phase-by-phase starting with Phase 0's minimal foundation and then Phase ) Tj T*
+(1's clean, progressive farmer journey \(Landing Page   Registration/Sign-In   Guided Farm) Tj T*
+( & Parcel Onboarding\).) Tj T*
+(  - The self-authored `"Accepted"` statuses in `/src/core/qaRunner.ts` must be reset so ) Tj T*
+(requirements follow the formal `Not started -> Implemented -> Verified -> Accepted` life) Tj T*
+(cycle under independent QA and Owner governance.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(Section M. Recommended Next Action) Tj T*
+() Tj T*
+(1. Review this Analysis Document: Please review Sections A through L, particularly the P) Tj T*
+(roposed Progressive Farmer Journey & Navigation Architecture \(Section B\), the Phase 0 Sc) Tj T*
+(ope & Execution Sequence \(Section I\), and the Immediate Owner Decisions \(Section K.1\).) Tj T*
+(2. Confirm Immediate Phase 0 Decisions \(Section K.1\):) Tj T*
+(   - Confirm whether to reset/replace the Turn 1 workbench UI and proceed with a clean P) Tj T*
+(hase 0 Foundation \(or proceed directly to designing the Phase 1 Landing Page & Onboardin) Tj T*
+(g UX after Phase 0 foundation sign-off\).) Tj T*
+(   - Confirm your preferences on the 5 immediate Phase 0 items in Section K.1 \(Cloud pro) Tj T*
+(vider weights, `UNK` location ID policy, geometry tolerances, and audit retention period) Tj T*
+(s\).) Tj T*
+(3. Wait for Explicit Authorization: All implementation remains stopped. No code, UI, or ) Tj T*
+(repository state will be modified until you review this analysis and explicitly authoriz) Tj T*
+(e the next step.) Tj T*
+() Tj T*
+(--- Page 20 of 20 | KrishiSetu Governance Archive ---) Tj T*
+ET
+endstream
+endobj
+xref
+0 44
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000247 00000 n 
+0000000315 00000 n 
+0000000441 00000 n 
+0000003751 00000 n 
+0000003877 00000 n 
+0000007949 00000 n 
+0000008075 00000 n 
+0000011912 00000 n 
+0000012040 00000 n 
+0000016087 00000 n 
+0000016215 00000 n 
+0000019742 00000 n 
+0000019870 00000 n 
+0000023986 00000 n 
+0000024114 00000 n 
+0000027705 00000 n 
+0000027833 00000 n 
+0000031309 00000 n 
+0000031437 00000 n 
+0000035143 00000 n 
+0000035271 00000 n 
+0000038734 00000 n 
+0000038862 00000 n 
+0000042723 00000 n 
+0000042851 00000 n 
+0000047274 00000 n 
+0000047402 00000 n 
+0000051506 00000 n 
+0000051634 00000 n 
+0000055450 00000 n 
+0000055578 00000 n 
+0000059424 00000 n 
+0000059552 00000 n 
+0000063393 00000 n 
+0000063521 00000 n 
+0000066920 00000 n 
+0000067048 00000 n 
+0000070807 00000 n 
+0000070935 00000 n 
+0000074774 00000 n 
+0000074902 00000 n 
+trailer
+<< /Size 44 /Root 1 0 R >>
+startxref
+76816
+%%EOF
