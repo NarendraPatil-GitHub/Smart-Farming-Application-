@@ -1,10 +1,12 @@
-import { DynamicModule, Module } from '@nestjs/common';
+import { DynamicModule, Global, Module } from '@nestjs/common';
+import { IntegrationsModule } from '../integrations/integrations.module';
 import { FoundationConfigService } from './config/foundation-config.service';
 import { DatabaseFoundationService } from './database/database-foundation.service';
 import { MigrationRunnerService } from './database/migration-runner.service';
 import { HealthController } from './health/health.controller';
 import { ProductionSafetyGuardService } from './security/production-safety-guard.service';
 
+@Global()
 @Module({})
 export class FoundationModule {
   public static register(
@@ -14,8 +16,11 @@ export class FoundationModule {
       ? { ...process.env, ...envOverrides }
       : process.env;
 
+    const integrationsDynamicModule = IntegrationsModule.register(envOverrides);
+
     return {
       module: FoundationModule,
+      imports: [integrationsDynamicModule],
       controllers: [HealthController],
       providers: [
         {
@@ -31,7 +36,9 @@ export class FoundationModule {
         ProductionSafetyGuardService,
         DatabaseFoundationService,
         MigrationRunnerService,
+        integrationsDynamicModule,
       ],
     };
   }
 }
+
