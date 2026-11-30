@@ -1,9 +1,9 @@
-# Phase 0 Architecture Decision Records (`ADR-0001` through `ADR-0008`)
+# Phase 0 Architecture Decision Records (`ADR-0001` through `ADR-0008`) — Corrective Review Revision
 
 - **Document ID**: `DOC-ADR-001`
-- **Title**: Consolidated Phase 0 Architecture Decision Records (`ADR-0001` to `ADR-0008`)
-- **Version**: `1.0.0`
-- **Status**: `Proposed` *(All 8 ADRs are strictly in `Proposed` status awaiting Project Owner Approval at Gate 2)*
+- **Title**: Consolidated Phase 0 Architecture Decision Records (`ADR-0001` to `ADR-0008` — All in `Proposed` Status)
+- **Version**: `1.1.0` *(Gate 2 Corrective Review Revision)*
+- **Status**: `Proposed` *(All 8 ADRs are strictly in `Proposed` status awaiting Project Owner & Independent Reviewer Approval at Gate 2)*
 - **Owner Agent**: Agent 1, Agent 2, Agent 3, Agent 4, Agent 6
 - **Reviewer Agent**: Agent 8 (Independent QA) & Agent 9 (Security)
 - **Approval Authority**: Project Owner
@@ -11,64 +11,61 @@
 - **Work Unit**: `WU-P0-04` through `WU-P0-16`
 - **Created Date**: `2026-11-30`
 - **Last Updated Date**: `2026-11-30`
-- **Supersedes**: `None`
+- **Supersedes**: `DOC-ADR-001 v1.0.0`
 - **Related Requirements**: `REQ-P0-TEN-001` through `REQ-P0-EXT-002`
 - **Related ADRs**: `ADR-0001` through `ADR-0008`
-- **Source Files / Schemas / Tests**: `/docs/02-architecture/CLOUD_PROVIDER_COMPARISON_AND_COST_MODEL.md`, `/docs/05-database/DATABASE_POSTGIS_RLS_ARCHITECTURE_AND_FEASIBILITY.md`
+- **Source Files / Schemas / Tests**: `/docs/02-architecture/CLOUD_PROVIDER_COMPARISON_AND_COST_MODEL.md`, `/docs/05-database/DATABASE_POSTGIS_RLS_ARCHITECTURE_AND_FEASIBILITY.md`, `/docs/06-security/SECURITY_THREAT_MODEL_AUDIT_AND_PRIVACY.md`
 
 ---
 
-> **Governance Notice**: In compliance with Gate 2 governance rules, every ADR in this document carries **`Status: Proposed`**. No ADR may be transitioned to `Accepted` or `Approved` without explicit Project Owner sign-off on the Gate 2 Review Package.
+> **Governance Notice**: In strict compliance with Gate 2 Hold instructions, every ADR in this document carries **`Status: Proposed`**. No ADR may be transitioned to `Accepted` or `Approved` without explicit Project Owner sign-off.
 
 ---
 
-## `ADR-0001`: Primary Cloud Provider & India Deployment Topology
+## `ADR-0001`: Primary Cloud Provider, Sensitivity Analysis & Portability Objective
 
 - **Status**: `Proposed`
 - **Approval Authority**: Project Owner
 - **Related Requirements**: `REQ-P0-TEN-001`, `NFR-P0-PERF-001`, `NFR-P0-AVAIL-001`, `NFR-P0-RPO-001`
-- **Context**: Argon launches commercially in India requiring DPDP Act 2023 data residency, sub-100ms rural mobile API latency, managed PostgreSQL 16 + PostGIS + RLS, tiered object storage for photo/video/voice evidence, and automated provisioning of dedicated Standalone Enterprise tenants.
-- **Options Considered**:
-  1. **AWS India** (`ap-south-1` Mumbai primary, `ap-south-2` Hyderabad DR).
-  2. **Google Cloud Platform (GCP) India** (`asia-south1` Mumbai primary, `asia-south2` Delhi DR).
-  3. **Microsoft Azure India** (`Central India` Pune primary, `South India` Chennai DR).
-  4. **Indian Sovereign Clouds** (E2E / Yotta / CtrlS).
-- **Proposed Decision**: Select **AWS India (`ap-south-1` Mumbai primary + `ap-south-2` Hyderabad DR)** as the primary commercial target topology (scoring `9.31/10` across the 17 criteria), while maintaining **100% container, SQL, and S3-API portability with GCP India (`asia-south1` Mumbai, scoring `9.30/10`)** and routing Indic speech (`en-IN`, `hi-IN`, `mr-IN`) through the provider-neutral `INT-12`/`INT-13`/`INT-14` adapter ports (allowing best-of-breed Google Speech V2 / Sarvam AI / Azure Speech without cloud lock-in).
-- **Consequences**: Full India data residency, 5-minute RPO / 60-minute RTO via Multi-AZ PostgreSQL + cross-region WAL/snapshot replication, and one-command Terraform provisioning for Standalone enterprise tenants.
+- **Context**: Argon launches commercially in India requiring DPDP Act 2023 data residency, sub-100ms rural mobile API latency, managed PostgreSQL 16 + PostGIS + RLS, WORM object storage for external audit checkpoint anchoring, and automated provisioning of dedicated Standalone Enterprise tenants.
+- **Reassessed Evaluation (0–5 Discrete Rubric & Sensitivity Analysis in `DOC-ARC-003 v1.1.0`)**:
+  - Both **AWS India (`ap-south-1` Mumbai + `ap-south-2` Hyderabad DR)** and **GCP India (`asia-south1` Mumbai + `asia-south2` Delhi DR)** pass all 4 mandatory knock-out gates and tie within `< 0.5%` in the Balanced Baseline (`4.72/5.00` vs. `4.74/5.00`).
+  - Under the **Enterprise Standalone + IoT/CCTV Sensitivity Profile**, **AWS India wins (`4.79/5` vs `4.46/5`)** due to managed AWS IoT Core (`ap-south-1`) and Kinesis Video Streams.
+  - Under the **Serverless SaaS + Native Marathi Voice Sensitivity Profile**, **GCP India wins (`4.82/5` vs `4.31/5`)** due to Cloud Run scale-to-zero and native Marathi (`mr-IN`) STT/TTS support in Cloud Speech V2 (`Chirp 2`).
+- **Proposed Decision**: Recommend **AWS India (`ap-south-1` + `ap-south-2`)** OR **GCP India (`asia-south1` + `asia-south2`)** as co-equal Tier-1 deployment targets for Project Owner selection, while treating **cross-cloud portability as an explicit engineering design objective** (targeting standard OCI containers, standard PostgreSQL 16 + PostGIS DDL, S3-compatible object storage, and the 14 hexagonal integration ports, subject to empirical migration verification tests rather than assuming "zero-effort switching").
 
 ---
 
-## `ADR-0002`: Dual-Tier Multi-Tenancy Strategy (Shared SaaS vs. Standalone Dedicated)
+## `ADR-0002`: Dual-Tier Multi-Tenancy Strategy (`SAAS_SHARED` vs. `STANDALONE_DEDICATED`) & RLS Trust Boundary
 
 - **Status**: `Proposed`
 - **Approval Authority**: Project Owner
 - **Related Requirements**: `REQ-P0-TEN-001`, `REQ-P0-TEN-002`, `REQ-P0-TEN-003`
-- **Context**: The Master Specification mandates two commercial tiers—**Subscription** (shared cloud for small landholders) and **Standalone** (dedicated cloud tenant with its own database and storage bucket for large landowners)—from a **single codebase**.
-- **Options Considered**:
-  1. Separate codebases or Git branches for SaaS vs. Enterprise. *(Rejected: violates single-codebase mandate and doubles maintenance).*
-  2. Schema-per-tenant inside one shared database. *(Rejected: does not satisfy Standalone dedicated database instance requirement and complicates connection pooling at 50,000 SaaS tenants).*
-  3. **Unified Codebase with Config-Driven Topology (`SAAS_SHARED` vs. `STANDALONE_DEDICATED`) + Universal `tenant_id` & PostgreSQL `FORCE ROW LEVEL SECURITY`**.
-- **Proposed Decision**: Adopt **Option 3**. Every tenant-scoped table includes `tenant_id UUID NOT NULL` and PostgreSQL `FORCE ROW LEVEL SECURITY`. In `SAAS_SHARED` mode, multiple tenants share a PostgreSQL cluster and an S3 bucket with strict `tenants/{tenant_id}/` IAM prefix isolation. In `STANDALONE_DEDICATED` mode, the exact same container artifact connects to a dedicated PostgreSQL database instance and a dedicated S3 bucket provisioned for that single enterprise tenant, while keeping `tenant_id` and PostgreSQL RLS active as defense-in-depth.
-- **Consequences**: Zero code divergence between tiers; identical migration scripts and QA test suites validate both SaaS and Standalone deployments.
+- **Context**: The platform serves Subscription smallholders on shared infrastructure and Standalone Enterprise customers on dedicated database/storage tenants from a single codebase.
+- **Proposed Decision**:
+  1. Single codebase controlled by `DEPLOYMENT_MODE = 'SAAS_SHARED' | 'STANDALONE_DEDICATED'`.
+  2. Universal `tenant_id UUID NOT NULL`, composite `(tenant_id, id)` foreign keys, and `RESTRICTIVE` PostgreSQL `FORCE ROW LEVEL SECURITY` on all 23 tenant-scoped tables.
+  3. **Explicit Trust Boundary & Residual Risk**: Document honestly (`DOC-DB-001` Section 1) that in `SAAS_SHARED`, PostgreSQL RLS with `app_bind_tenant_context()` protects against application query bugs and mid-transaction context switching (`SEC-RLS-005`), **but does not protect against a compromised `argon_app_user` runtime role that achieves arbitrary SQL execution**. Physical database and storage bucket isolation is provided in `STANDALONE_DEDICATED`.
 
 ---
 
-## `ADR-0003`: PostgreSQL 16, PostGIS & Row-Level Security (RLS) Execution and Testing Strategy
+## `ADR-0003`: Four-Level PostgreSQL & PostGIS Verification Architecture and WGS84 Spheroidal Geodesic Spatial Engine
 
 - **Status**: `Proposed`
 - **Approval Authority**: Project Owner
-- **Related Requirements**: `REQ-P0-DB-001`, `REQ-P0-DB-002`, `REQ-P0-DB-003`, `REQ-P0-DOM-002`, `REQ-P0-DOM-003`
-- **Context**: The Master Specification requires PostgreSQL with PostGIS spatial geometry validation (`EPSG:4326`, UTM geodesic area discrepancy checks) and database-level Row-Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY` verified under a non-superuser role). During Gate 0 empirical probing of the AI Studio gVisor container (`Linux 4.19.0-gvisor`, `Debian 12 bookworm`):
-  - No local `postgres` or `postgis` binary is pre-installed.
-  - `@electric-sql/pglite@0.6.1` compiles real **PostgreSQL 16** to WebAssembly and supports full SQL DDL, roles (`CREATE ROLE ... NOBYPASSRLS`, `SET ROLE`), `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, and transactional `SET LOCAL app.current_tenant_id`, **but does NOT bundle the C/C++ `postgis` extension** (GEOS/PROJ/GDAL).
-- **Options Considered**:
-  1. **Option 3A (Native Debian 12 PostgreSQL + PostGIS or Provisioned Cloud SQL PostgreSQL + PostGIS)**: Run `apt-get update && apt-get install -y postgresql postgis` in Gate 3/4 (or connect to an Owner-provisioned Cloud SQL PostgreSQL instance with `CREATE EXTENSION postgis;`) to execute both native PostGIS spatial C-functions and non-superuser RLS inside a live PostgreSQL server daemon.
-  2. **Option 3B (Real PostgreSQL 16 Engine via PGLite for SQL/RLS/Roles + Canonical PostGIS SQL Migrations + Deterministic Geodesic/UTM Spatial Engine)**: If gVisor kernel syscall/network restrictions prevent starting a background native `postgres` daemon via `apt-get` and the Owner chooses not to provision external Cloud SQL during Phase 0, execute all SQL schema migrations, foreign keys, triggers, non-superuser roles (`argon_app_user NOBYPASSRLS`), `FORCE ROW LEVEL SECURITY`, and `SET LOCAL app.current_tenant_id` isolation tests on **real PostgreSQL 16 (`@electric-sql/pglite`)**, maintain canonical PostGIS DDL (`geometry(Polygon, 4326)`) for production PostgreSQL deployments, and run a deterministic WGS84/UTM geodesic & topological polygon engine for spatial tests in the sandbox.
-  3. **Option 3C (In-Memory JavaScript Array Filtering)**: Simulate RLS and database tables in JS arrays. *(Strictly Rejected: prohibited by governance rules).*
-- **Proposed Decision**: Adopt a **Tiered Real-PostgreSQL Verification Strategy (Option 3A primary, Option 3B automatic sandbox fallback — never Option 3C)**:
-  - All database schemas, roles (`argon_migrator` vs. `argon_app_user NOBYPASSRLS`), triggers, and `FORCE ROW LEVEL SECURITY` policies are written in standard PostgreSQL 16 SQL.
-  - In Gate 3/4 (after Owner approval), we will first test native Debian 12 `postgresql` + `postgis` package installation (or Owner-authorized Cloud SQL if requested). If gVisor container constraints block native `apt` daemon startup, we will use `@electric-sql/pglite` so that **100% of RLS, non-superuser role, trigger, and transactional isolation tests execute inside a real PostgreSQL 16 SQL engine**, while pairing canonical PostGIS migration scripts with deterministic geodesic/UTM spatial validation and disclosing the exact runtime environment in the Gate 4 test report.
-- **Consequences**: Guarantees real PostgreSQL SQL & RLS verification without fake JS array filtering, while honestly handling the PostGIS C-extension constraint in WASM/gVisor environments.
+- **Related Requirements**: `REQ-P0-DB-001`..`004`, `REQ-P0-DOM-001`..`003`
+- **Context**:
+  1. `@electric-sql/pglite@0.6.1` runs genuine PostgreSQL 16 WASM (supporting SQL DDL, `NOBYPASSRLS` roles, `FORCE ROW LEVEL SECURITY`, and triggers), **but does not bundle the C/C++ `postgis` extension**.
+  2. Naive per-parcel UTM zone projections fail when geometries cross or approach India's $78^\circ\text{E}$, $84^\circ\text{E}$, or $90^\circ\text{E}$ UTM zone meridians, and relying solely on `NOT ST_Overlaps` fails to reject duplicate (`ST_Equals`) or nested (`ST_Within`/`ST_Contains`) sibling plots.
+- **Proposed Decision**:
+  1. **Four Explicit Verification Levels (`DOC-DB-001` Section 2)**:
+     - **Level A**: PostgreSQL SQL, Role & RLS testing on a genuine PostgreSQL engine (`@electric-sql/pglite` or native PG server).
+     - **Level B**: Native PostgreSQL + PostGIS integration testing (requires genuine PostgreSQL server with compiled `postgis` 3.3/3.4 extension).
+     - **Level C**: Deterministic TypeScript WGS84 spheroidal geodesic & DE-9IM topology algorithm testing outside PostGIS.
+     - **Level D**: Production PostGIS DDL migration validation on a genuine PostgreSQL + PostGIS server.
+     - *Rule*: Level A + Level C is never claimed as equivalent to Level B or Level D; spatial foundation production readiness requires Level B and Level D execution.
+  2. **Authoritative WGS84 Spheroidal Geodesic Area (`CP-P0-001`)**: Compute all parcel, farm, and plot areas (including interior hole subtraction) on the **WGS 84 oblate spheroid** (`ST_Area(geom::geography, true) / 10000.0` ha in PostGIS; Karney WGS84 ellipsoid integration in Level C), eliminating all UTM zone boundary seams across India.
+  3. **2D Interior Intersection Sibling-Plot Rule (`CP-P0-001`)**: Prohibit duplicate (`ST_Equals`), nested (`ST_Within`/`ST_Contains`), and partially overlapping sibling plots where 2D interior intersection area exceeds $\min(10.0\text{ m}^2, 1.0\% \text{ of smaller plot area})$, while allowing shared 1D boundary bunds (`ST_Touches`) and auto-clipping minor GPS slivers $\le 10.0\text{ m}^2$.
 
 ---
 
@@ -77,61 +74,56 @@
 - **Status**: `Proposed`
 - **Approval Authority**: Project Owner
 - **Related Requirements**: `REQ-P0-ID-001`, `REQ-P0-ID-002`, `REQ-P0-ID-003`
-- **Context**: High-insert agricultural tables (activities, offline sync records, audit logs, telemetry) suffer B-Tree index fragmentation under random `UUIDv4` keys, while sequential integer IDs leak tenant volumes and fail during offline client ID generation. Additionally, farmers need human-readable immutable reference codes AND customizable local-language nicknames.
 - **Proposed Decision**:
-  1. **Internal Primary Key (`id`)**: RFC 9562 128-bit time-ordered **`UUIDv7`** (`48-bit unix_ts_ms` + `ver 7` + `12-bit monotonic seq` + `var 10` + `62-bit crypto random`). Can be generated offline or online with monotonic B-Tree locality.
-  2. **Immutable Public Display ID (`public_display_id`)**: Formatted as `<TENANT_CODE>-<FARM_CODE>-<PLOT_CODE>-<NNNNNN>` (e.g., `KRS-FRM01-PLT02-000042`). Any missing hierarchy segment at creation defaults deterministically to **`UNK`** (e.g., `KRS-UNK-UNK-000042` or `UNK-UNK-UNK-000042`). Enforced immutable by database trigger (`ERR_IMMUTABLE_DISPLAY_ID`).
-  3. **Mutable Display Alias (`display_alias`)**: UTF-8 `VARCHAR(120)` allowing farmers to rename any farm or plot in English, Hindi, or Marathi at any time without affecting `id` or `public_display_id`.
-- **Consequences**: Zero B-Tree fragmentation, conflict-free offline entity creation, permanent traceability codes for produce lots/certificates, and farmer-friendly vernacular naming.
+  1. Internal primary keys (`id`) use RFC 9562 time-ordered 128-bit **`UUIDv7`** with 12-bit sub-millisecond monotonic counter.
+  2. Immutable `public_display_id` follows `<TENANT_CODE>-<FARM_CODE>-<PLOT_CODE>-<NNNNNN>` with deterministic **`UNK`** fallback for unbound hierarchy segments (e.g., `KRS-UNK-UNK-000042` or `UNK-UNK-UNK-000042`), enforced immutable by DB trigger (`ERR_IMMUTABLE_DISPLAY_ID`).
+  3. Mutable UTF-8 `display_alias` (`en`/`hi`/`mr`) independent of `id` and `public_display_id`.
 
 ---
 
-## `ADR-0005`: Authentication, Disabled PIN/Biometric Policy, Cooldowns & Scoped Temporal RBAC
+## `ADR-0005`: Authentication Abuse Protection, Disabled PIN/Biometric, Cooldowns & Canonical 15-Capability Authorization
 
 - **Status**: `Proposed`
 - **Approval Authority**: Project Owner
-- **Related Requirements**: `REQ-P0-SEC-001`, `REQ-P0-SEC-002`, `REQ-P0-SEC-003`, `REQ-P0-SEC-004`, `REQ-P0-SEC-005`
-- **Context**: Rural shared devices and SIM-swap risks require hardened authentication, strict cooldown windows, token replay protection, and time-bounded farm management delegation.
+- **Related Requirements**: `REQ-P0-SEC-001`..`005`
 - **Proposed Decision**:
-  1. **OTP-Only Auth in Phase 0**: Mobile number + 6-digit OTP (`TTL = 5 minutes`). **PIN login and Biometric login are explicitly disabled by policy in Phase 0** (`ERR_AUTH_METHOD_DISABLED_IN_PHASE0`).
-  2. **30-Minute OTP Lockout**: 5 consecutive failed OTP attempts trigger a mandatory **30-minute (`1800s`) lockout** (`ERR_OTP_LOCKOUT_ACTIVE`).
-  3. **15-Minute Phone-Change Cooldown**: Changing a user's registered mobile number triggers a mandatory **15-minute (`900s`) cooldown** blocking sensitive mutations (`ERR_PHONE_CHANGE_COOLDOWN_ACTIVE`).
-  4. **JWT Rotation & Token Family Reuse Detection**: 15-minute access JWT + 30-day single-use rotating refresh token tracked by `token_family_id`. Replaying a consumed refresh token immediately revokes the entire `token_family_id` (`ERR_REFRESH_TOKEN_REUSE_DETECTED`).
-  5. **Scoped Temporal Authority**: Non-owner operational actions on a farm require an `ACTIVE` `FarmManagementAssignment` satisfying `valid_from <= reference_date AND (valid_to IS NULL OR valid_to >= reference_date)`.
-- **Consequences**: Eliminates weak device-PIN bypasses, mitigates SIM-swap rapid takeover, and prevents expired farm managers from mutating crop or harvest records.
+  1. **OTP-Only Auth & Abuse Controls (`CP-P0-003`)**: 6-digit CSPRNG OTP stored strictly as `HMAC-SHA256` (`otp_challenges`), 5m TTL, immediate invalidation of prior OTPs on resend, single-use atomic consumption, constant-envelope anti-enumeration responses (`202 Accepted`), per-phone rate limits (60s resend cooldown, 5/hr, 10/24h), and per-IP/subnet sliding-window rate limits (15/15m per IP, 40/15m per `/24` subnet).
+  2. **Disabled PIN & Biometric**: Hard-disabled in Phase 0 (`ERR_AUTH_METHOD_DISABLED_IN_PHASE0`).
+  3. **30-Minute Lockout & Challenge-Bound DoS Protection**: 5 consecutive failed OTP attempts trigger a 30-minute lockout (`REQ-P0-SEC-002`). Verification requires the opaque `otp_challenge_id` bound to the requesting device/subnet (`SEC-AUTH-008`) so an unauthenticated remote attacker cannot trigger a lockout DoS against a victim farmer's phone number.
+  4. **15-Minute Phone-Change Cooldown**: Blocks sensitive mutations for 15 minutes (`900s`) after `phone_changed_at`.
+  5. **Token Family Reuse Revocation**: Single-use refresh token rotation revokes the entire `token_family_id` on replay.
+  6. **Canonical 15-Capability Authorization Matrix (`CP-P0-004`)**: `LAND_OWNER` holds exclusive domain authority over ownership shares, management delegations, KYC/banking, and initiating/approving `>20%` spatial overrides; `FARM_MANAGER` and `WORKER` are evaluated against the formal temporal authority predicate (`valid_from <= effective_date <= valid_to` and not revoked prior to `op_timestamp`); `PLATFORM_ADMIN` is restricted strictly to platform support/governance and denied on farmer domain mutations.
 
 ---
 
-## `ADR-0006`: Append-Only SHA-256 Hash-Chained Audit Log & 1-Hour Checkpoint Sealing
+## `ADR-0006`: Serialized Hash-Chained Audit Log, 1-Hour Checkpoints & External WORM Witness Anchoring
 
 - **Status**: `Proposed`
 - **Approval Authority**: Project Owner
-- **Related Requirements**: `REQ-P0-AUD-001`, `REQ-P0-AUD-002`, `REQ-P0-AUD-003`
-- **Context**: Land ownership records, organic certification evidence, and KYC/banking actions require tamper-evident non-repudiation.
+- **Related Requirements**: `REQ-P0-AUD-001`..`003`
 - **Proposed Decision**:
-  1. Store all security and domain mutation events in an append-only `audit_events` table protected by a PostgreSQL `BEFORE UPDATE OR DELETE OR TRUNCATE` trigger raising `ERR_AUDIT_IMMUTABLE`.
-  2. Compute `event_hash = SHA256(prev_hash || canonical_json(event_payload))` ordered by per-tenant monotonic `sequence_no`.
-  3. Run a deterministic checkpoint sealer every **1 hour (`60 minutes`)** writing an immutable `audit_checkpoints` row chaining `previous_checkpoint_hash`, `first_sequence_no`, `last_sequence_no`, `event_count`, and `tip_hash`.
-- **Consequences**: Any unauthorized database row modification or deletion breaks the cryptographic SHA-256 chain and is pinpointed to the exact 1-hour checkpoint window and sequence number.
+  1. Append-only `audit_events` protected by PostgreSQL triggers (`ERR_AUDIT_IMMUTABLE`) and revoked `UPDATE`/`DELETE`/`TRUNCATE` privileges on `argon_app_user`.
+  2. Per-tenant sequence allocation serialized via `SELECT ... FROM audit_tenant_heads WHERE tenant_id = $1 FOR UPDATE` inside the write transaction, computing `event_hash = SHA256(prev_hash || ':' || RFC8785_JCS(UTF8_NFC(payload)))`.
+  3. Hourly (`60m`) `audit_checkpoints` sealer with idempotent downtime catch-up.
+  4. **External Checkpoint Anchoring (`DOC-SEC-001` Section 2)**: Every 1-hour `checkpoint_hash` is exported immediately to an independent write-once witness anchor (`AuditWitnessAnchorPort` / cross-account WORM Object Lock bucket in production) so that even a privileged database attacker who rewrites PostgreSQL tables and recomputes the in-DB chain is detected via `ERR_EXTERNAL_ANCHOR_MISMATCH`.
 
 ---
 
-## `ADR-0007`: Voice Draft Quarantine & Field-Level Confidence Gating Architecture
+## `ADR-0007`: Voice Draft Quarantine (`VOICE-001`..`022`) & Confidence Gating
 
 - **Status**: `Proposed`
 - **Approval Authority**: Project Owner
 - **Related Requirements**: `REQ-P0-VOI-001`, `REQ-P0-VOI-002`, `REQ-P0-EXT-001`
-- **Context**: Master Specification Section 9 allows farmers to enter any operational record by voice (`en`, `hi`, `mr`), while mandating strict safety against misheard quantities, wrong plots, or hallucinated actions.
-- **Proposed Decision**: Enforce the 22 voice safety invariants (`VOICE-001`..`VOICE-022` in `DOC-ARC-004`). Voice pipelines write strictly to `voice_drafts` (`status = 'DRAFT_PENDING_CONFIRMATION'`) with per-field confidence scores (`HIGH >= 0.85`, `MEDIUM 0.60–0.84`, `LOW < 0.60`). Any required field with `< 0.60` blocks confirmation until manually resolved by the farmer, and committing a record requires an explicit human confirmation transaction (`POST /api/v1/voice/drafts/{id}/confirm`).
-- **Consequences**: Zero risk of silent database corruption from noisy rural audio or STT/LLM misinterpretation.
+- **Proposed Decision**: Enforce all 22 voice safety rules (`VOICE-001`..`VOICE-022`). Voice pipelines (`en`, `hi`, `mr`) write exclusively to `voice_drafts` (`DRAFT_PENDING_CONFIRMATION`) with per-field confidence scores (`HIGH >= 0.85`, `MEDIUM 0.60–0.84`, `LOW < 0.60`), block confirmation whenever any required field has `< 0.60` unresolved confidence, sanitize prompt-injection payloads, and permanently ban administrative mutations from voice entry.
 
 ---
 
-## `ADR-0008`: Offline-First Outbox Synchronization & Non-Destructive Conflict Quarantine
+## `ADR-0008`: Offline-First Outbox Synchronization, Temporal Revocation Check & Conflict Quarantine
 
 - **Status**: `Proposed`
 - **Approval Authority**: Project Owner
-- **Related Requirements**: `REQ-P0-SYN-001`
-- **Context**: Indian farms frequently have intermittent or zero cellular coverage in the field. Multiple actors (owner, manager, worker) may record activities offline and sync hours or days later.
-- **Proposed Decision**: Mobile clients queue mutations as immutable `SyncQueueItem` envelopes identified by client-generated `UUIDv7` (`client_mutation_id`), `base_entity_version`, and `occurred_at`. The server enforces idempotent deduplication, validates the actor's `FarmManagementAssignment` authority as of `occurred_at`, applies non-conflicting updates, and quarantines true concurrent version conflicts into `sync_conflict_records` (`CONFLICT_REQUIRES_REVIEW`) rather than silently dropping data via blind last-write-wins.
-- **Consequences**: 100% offline reliability with zero silent data loss when multiple farm personnel sync concurrent edits.
+- **Related Requirements**: `REQ-P0-SYN-001`, `REQ-P0-PRV-002`
+- **Proposed Decision**:
+  1. Mobile clients submit idempotent `SyncQueueItem` mutations (`client_mutation_id` `UUIDv7`, `base_entity_version`, `occurred_at`).
+  2. Server deduplicates idempotently, verifies that the actor's `FarmManagementAssignment` covered `occurred_at::date` AND was not revoked prior to `occurred_at` (`revoked_at IS NULL OR revoked_at > occurred_at`), merges non-overlapping field edits, and quarantines true concurrent version conflicts into `sync_conflict_records` (`CONFLICT_REQUIRES_REVIEW`).
+  3. **DPDP Nullifying Erasure & Crypto-Shredding (`CP-P0-002`)**: Verified DPDP erasure sets `account_lifecycle_status = 'REDACTED_ERASED'` and `phone_e164 = NULL` (never invalid E.164 dummy strings), destroys the per-user PII Data Encryption Key (`crypto-shredding`), and records an external erasure tombstone for post-restore backup replay.

@@ -1,407 +1,180 @@
-# External Integration Architecture & All 14 Provider-Neutral Adapter Contracts
+# External Integration Architecture, 20-Point Contract Completeness Matrix, Payment Security & Registry/Certification Semantics
 
 - **Document ID**: `DOC-INT-001`
-- **Title**: Provider-Neutral Integration Architecture & Complete Interface Specifications for All 14 External Integrations (`INT-01` through `INT-14`)
-- **Version**: `1.0.0`
-- **Status**: `Proposed` *(Pending Project Owner Approval at Gate 2)*
+- **Title**: Provider-Neutral Integration Architecture, 20-Point Completeness Specifications for All 14 Adapters (`INT-01`..`INT-14`), Payment Security (`INT-04`) & Land/Organic Semantics (`INT-05`/`INT-06`)
+- **Version**: `1.1.0` *(Gate 2 Corrective Review Revision)*
+- **Status**: `Proposed` *(Pending Project Owner & Independent Reviewer Approval at Gate 2)*
 - **Owner Agent**: Agent 7 — External Integrations & Contract Engineer
-- **Reviewer Agent**: Agent 5 — Core Backend & API Engineer
+- **Reviewer Agent**: Agent 5 (Core Backend) & Agent 9 (Security)
 - **Approval Authority**: Project Owner
 - **Phase**: Phase 0 — Foundation
 - **Work Unit**: `WU-P0-17`
 - **Created Date**: `2026-11-30`
 - **Last Updated Date**: `2026-11-30`
-- **Supersedes**: `None`
+- **Supersedes**: `DOC-INT-001 v1.0.0`
 - **Related Requirements**: `REQ-P0-INT-001`, `REQ-P0-VOI-001`, `REQ-P0-VOI-002`
 - **Related ADRs**: `ADR-0001`, `ADR-0007`
-- **Source Files / Schemas / Tests**: `Pre-Implementation (Gate 2 Integration Contracts Baseline)`
+- **Source Files / Schemas / Tests**: `Pre-Implementation (Gate 2 Corrective Review Integration Contracts Baseline)`
 
 ---
 
-## 1. Hexagonal Adapter Architecture & Phase 0 Mock Governance
+## 1. Corrective Workstream J — Universal 20-Dimension Adapter Contract Governance
 
-In compliance with Owner Condition #7 (*"Keep all 14 integration contracts provider-neutral. Do not claim any live external integration exists in Phase 0. Provide deterministic mocks for Phase 0 contract testing"*):
+Every external integration adapter (`INT-01` through `INT-14`) is governed by a mandatory **20-dimension operational contract** enforced by the `BaseIntegrationPort` wrapper before and after invoking any provider driver:
 
-1. **Zero Live Connections in Phase 0**: All 14 external integrations have **`Live Integration Status: NOT CONNECTED (Deterministic Mock Adapter Only in Phase 0)`**.
-2. **Universal Adapter Envelope**: Every adapter implements a common `IntegrationAdapterHealth` metadata contract reporting `{ adapterId, domainName, providerMode: 'DETERMINISTIC_MOCK', liveConnected: false }` alongside its domain methods.
-3. **Standard Resilience Envelope**: Every adapter contract specifies explicit timeout (`timeoutMs`), exponential backoff retry count (`maxRetries`), circuit-breaker threshold (`failureThreshold`), and deterministic error normalization (`IntegrationAdapterError` with `isRetryable: boolean`).
-
----
-
-## 2. Master Summary of All 14 External Integration Contracts (`INT-01`..`INT-14`)
-
-| Adapter ID | Integration Domain | Candidate Production Providers (India/Global) | Timeout / Retries | Phase 0 Implementation Mode | Live Status |
-| :--- | :--- | :--- | :---: | :--- | :--- |
-| `INT-01` | **SMS / OTP Gateway** | MSG91, Kaleyra, AWS SNS (India DLT) | `3000ms` / `2` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-02` | **Transactional Email** | AWS SES (`ap-south-1`), Postmark, SendGrid | `5000ms` / `2` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-03` | **Push Notification** | Firebase Cloud Messaging (FCM), APNs | `3000ms` / `3` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-04` | **Payment Gateway** | Razorpay, Cashfree, PayU India | `8000ms` / `0` (Idempotent Key) | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-05` | **Government Land Record Verification** | Mahabhulekh (7/12 Utara), AgriStack / Bhulekh APIs | `10000ms` / `1` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-06` | **Organic Certification Body** | APEDA TraceNet / NPOP, PGS-India | `12000ms` / `1` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-07` | **IoT Sensor Telemetry Ingestion** | AWS IoT Core, EMQX MQTT Broker, LoRaWAN Gateway | `2000ms` / `2` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-08` | **CCTV Stream & Snapshot Proxy** | MediaMTX RTSP/HLS, AWS Kinesis Video, ONVIF | `5000ms` / `1` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-09` | **Map Tile & Reverse Geocoding** | Google Maps Platform, Mapbox, Bhuvan / OpenStreetMap | `4000ms` / `2` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-10` | **Hyperlocal Weather & Forecast** | IMD (India Meteorological Dept), OpenWeather, Tomorrow.io | `4000ms` / `2` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-11` | **Object Storage (Media & Evidence)** | AWS S3 (`ap-south-1`), Google Cloud Storage, MinIO | `5000ms` / `2` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-12` | **Speech-to-Text (`STT` — `en`/`hi`/`mr`)** | Google Cloud Speech V2 (`Chirp`), Sarvam AI, Azure Speech | `15000ms` / `1` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-13` | **Text-to-Speech (`TTS` — `en`/`hi`/`mr`)** | Sarvam AI Bulbul, Google Cloud TTS, Azure Neural TTS | `10000ms` / `1` | Contract + Deterministic Mock | `NOT CONNECTED` |
-| `INT-14` | **Voice Entity Extraction (NLU -> Draft)** | Gemini Structured Output (via Backend Proxy), Sarvam NLU | `12000ms` / `1` | Contract + Deterministic Mock | `NOT CONNECTED` |
+1. **Input Validation**: Strict runtime schema validation (Zod / JSON Schema) executing *before* network dispatch; malformed inputs throw `ERR_ADAPTER_INVALID_INPUT` (`isRetryable: false`) without invoking the provider.
+2. **Output Validation**: Provider responses are validated against a strict output schema before returning to domain code; unexpected/malformed vendor JSON throws `ERR_ADAPTER_MALFORMED_PROVIDER_RESPONSE`.
+3. **Authentication (Outbound/Inbound)**: Explicit credential mechanism (API Key, OAuth2 Client Credentials, AWS SigV4, Mutual TLS, or HMAC-SHA256 webhook signature).
+4. **Authorization & Tenant Scoping**: Every adapter call requires a verified `tenantId` (`UUIDv7`), checks the tenant's `tenant_entitlements` feature flag/quota, and scopes outbound resource paths/tags to `tenantId`.
+5. **Secrets Injection & Rotation**: Secrets are read exclusively from server-side environment/vault (`process.env`), validated at boot in production mode, and support dual-key overlap (`ACTIVE_KEY` + `SECONDARY_KEY`) during zero-downtime secret rotation.
+6. **Timeout Policy**: Explicit connection timeout (`connectTimeoutMs`) and total read/execution deadline (`totalTimeoutMs`) enforced via `AbortSignal.timeout(totalTimeoutMs)`.
+7. **Retry Policy**: Exponential backoff with full jitter: $t_{\text{delay}} = \text{random}\big(0, \min(t_{\text{max}}, t_{\text{base}} \times 2^{\text{attempt}})\big)$.
+8. **Retryable Error Classification**: Network socket reset (`ECONNRESET`), DNS lookup timeout, HTTP `408 Request Timeout`, HTTP `429 Too Many Requests` (honoring `Retry-After` if $\le 5\text{s}$), and HTTP `502`/`503`/`504`.
+9. **Non-Retryable Error Classification**: HTTP `400`, `401`, `403`, `404`, `409`, `422`, schema validation errors, and business rejections (e.g., invalid phone format, insufficient balance, invalid signature).
+10. **Circuit Breaker Policy**: Per-adapter state machine (`CLOSED -> OPEN -> HALF_OPEN`). Opens when failure rate exceeds `failureThresholdPct` (default `50%`) over a rolling window of `minimumRequests` (default `10` requests in `30s`); remains `OPEN` (failing fast in $<1\text{ms}$ with `ERR_ADAPTER_CIRCUIT_OPEN`) for `openDurationMs` (`30,000ms`) before allowing 1 probe request in `HALF_OPEN`.
+11. **Idempotency Mechanism**: Every state-mutating adapter request carries a mandatory `idempotencyKey` (`UUIDv7`) forwarded to the provider header or deduplicated in the adapter ledger table.
+12. **Outbound Rate Limiting & Backpressure**: Per-tenant and global token-bucket limiters prevent a single noisy tenant from exhausting shared vendor API quotas.
+13. **Cancellation (`AbortSignal`)**: Every adapter method accepts `options?: { signal?: AbortSignal; correlationId: string }`. When the caller or HTTP request aborts, in-flight socket streams and retries terminate immediately.
+14. **Structured Logging**: Emits `ADAPTER_CALL_START` and `ADAPTER_CALL_END` JSON logs containing `adapterId`, `operation`, `tenantId`, `correlationId`, `providerMode`, `durationMs`, `attemptCount`, `circuitState`, and `normalizedErrorCode`.
+15. **Mandatory PII Redaction in Adapter Logs**: Raw phone numbers, email addresses, Aadhaar/PAN/Bank digits, OTP codes, audio buffers, and auth tokens are stripped/masked by the adapter logger before emission.
+16. **Error Normalization**: Vendor-specific error payloads are translated into a canonical `IntegrationAdapterError { adapterId, errorCode, httpStatusEquivalent, isRetryable, vendorStatusCode, correlationId }`.
+17. **Contract Verification Tests**: Dedicated automated test suite (`QA-INT-001` through `QA-INT-014` + `QA-PAY-001`..`003` + `QA-SEM-001`..`002`).
+18. **Deterministic Mock Specification**: Each adapter includes an in-repo deterministic mock driver with fixed seed responses AND deterministic fault-injection triggers (e.g., passing `X-Mock-Fault: TIMEOUT | RATE_LIMIT_429 | VENDOR_503 | MALFORMED_OUTPUT`) so QA tests can deterministically verify retries, timeouts, and circuit-breaker opening.
+19. **Provider Mode**: Explicitly reports `'DETERMINISTIC_MOCK'` in Phase 0.
+20. **Live Integration Status**: Explicitly **`NOT CONNECTED`** across all 14 adapters in Phase 0.
 
 ---
 
-## 3. Detailed Interface Specifications (`INT-01` through `INT-14`)
+## 2. Complete 20-Dimension Specification Matrix Across All 14 Adapters (`INT-01`..`INT-14`)
 
-### 3.1 `INT-01`: SMS / OTP Gateway Contract (`ISmsGatewayAdapter`)
-- **Purpose**: Deliver India DLT-compliant 6-digit OTPs and security alerts (phone number change warnings) in English, Hindi, and Marathi.
-- **Configuration Keys**: `SMS_PROVIDER_DRIVER`, `SMS_API_KEY`, `SMS_DLT_ENTITY_ID`, `SMS_DLT_OTP_TEMPLATE_ID`.
-- **Interface Specification**:
-```typescript
-export interface SmsDispatchRequest {
-  tenantId: string;
-  recipientPhoneE164: string; // ^\+91[6-9][0-9]{9}$
-  templateCode: 'AUTH_OTP' | 'PHONE_CHANGED_ALERT' | 'COOLDOWN_LOCKOUT_ALERT';
-  locale: 'en' | 'hi' | 'mr';
-  variables: Record<string, string>;
-  idempotencyKey: string;
-}
-export interface SmsDispatchResult {
-  messageId: string;
-  providerStatus: 'QUEUED' | 'SENT' | 'FAILED';
-  dispatchedAtIso: string;
-  liveConnected: false;
-}
-export interface ISmsGatewayAdapter {
-  sendTransactionalSms(req: SmsDispatchRequest): Promise<SmsDispatchResult>;
-}
-```
+| ID | Domain & Port Interface | Auth & Secret Env Keys | Connect / Total Timeout | Max Retries & Backoff | Retryable vs. Non-Retryable Errors | Circuit Breaker (`Fail% / MinReq / OpenMs`) | Idempotency & Outbound Rate Limit | PII Redaction in Logs | Contract Test ID & Status |
+| :--- | :--- | :--- | :---: | :---: | :--- | :---: | :--- | :--- | :--- |
+| **`INT-01`** | **SMS / OTP Gateway** (`ISmsGatewayAdapter`) | Header API Key + DLT Entity ID (`SMS_API_KEY`, `SMS_DLT_ENTITY_ID`, `SMS_DLT_TEMPLATE_ID`) | `1000ms` / `3000ms` | `2` (`200ms`, `600ms` jitter) | *Retry*: `502/503/504`, `ETIMEDOUT`<br>*No-Retry*: `400` Invalid E.164, `403` DLT Template Mismatch | `50% / 10 / 20000ms` | `idempotencyKey` (`UUIDv7`); 5 SMS/hr/phone, 100 SMS/s global | Redact `variables.otpCode` -> `'******'`; mask `recipientPhoneE164` -> `'+91******3210'` | `QA-INT-001` (`Mock / NOT CONNECTED`) |
+| **`INT-02`** | **Transactional Email** (`IEmailGatewayAdapter`) | AWS SigV4 / Bearer Token (`EMAIL_API_SECRET`, `EMAIL_FROM_ADDRESS`) | `1500ms` / `5000ms` | `2` (`500ms`, `1500ms` jitter) | *Retry*: `429`, `5xx`, timeout<br>*No-Retry*: `400` Hard bounce / invalid address | `50% / 10 / 30000ms` | `idempotencyKey` (`UUIDv7`); 20 emails/min/tenant | Mask `toAddress` local-part (`'n***@domain.com'`); redact export tokens | `QA-INT-002` (`Mock / NOT CONNECTED`) |
+| **`INT-03`** | **Push Notification** (`IPushNotificationAdapter`) | OAuth2 Service Account JWT (`FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_JSON`) | `1000ms` / `3000ms` | `3` (`250ms`, `750ms`, `2000ms`) | *Retry*: `503` FCM Unavailable, `429`<br>*No-Retry*: `404` `UNREGISTERED` token (auto-prune token) | `60% / 20 / 20000ms` | `notificationId` (`UUIDv7`); 50 pushes/min/tenant | Redact `deviceToken` (log SHA-256 prefix only) | `QA-INT-003` (`Mock / NOT CONNECTED`) |
+| **`INT-04`** | **Payment Gateway** (`IPaymentGatewayAdapter`) | HTTP Basic / Key-Secret + Webhook HMAC-SHA256 (`PAYMENT_KEY_ID`, `PAYMENT_KEY_SECRET`, `PAYMENT_WEBHOOK_SECRET`) | `2000ms` / `8000ms` | `2` **only with same `Idempotency-Key`** (`500ms`, `1500ms`) | *Retry*: Socket timeout/503 with same idempotency key<br>*No-Retry*: `400/422` Card/UPI declined, invalid signature | `40% / 5 / 30000ms` | Mandatory `idempotencyKey` + `payment_webhook_events` ledger; 10 orders/min/tenant | Redact VPA, card last-4, bank IFSC/account in logs | `QA-INT-004`, `QA-PAY-001`..`003` (`Mock / NOT CONNECTED`) |
+| **`INT-05`** | **Land Record Lookup** (`ILandRecordRegistryAdapter`) | mTLS / Gov API Key (`LAND_REGISTRY_API_KEY`, `LAND_REGISTRY_CLIENT_CERT`) | `2000ms` / `10000ms` | `1` (`1000ms` jitter) | *Retry*: `502/503/504` State portal timeout<br>*No-Retry*: `404` Survey/Gat not found (triggers manual evidence mode) | `50% / 5 / 60000ms` | Read-only cached by `(state, district, taluka, village, gat)` for 24h; 5 lookups/min/tenant | Mask `recordedHolderNames` in telemetry logs | `QA-INT-005`, `QA-SEM-001` (`Mock / NOT CONNECTED`) |
+| **`INT-06`** | **Organic Certification** (`IOrganicCertificationAdapter`) | API Key / Signed Token (`ORGANIC_CERT_API_KEY`, `ORGANIC_STANDARD_CATALOG_VER`) | `2000ms` / `12000ms` | `1` (`1000ms` jitter) | *Retry*: `503` Portal down<br>*No-Retry*: `422` Unknown standard version | `50% / 5 / 60000ms` | Read-only for advisory check; `dossierSubmissionId` (`UUIDv7`) for Phase 1C export | Mask farmer personal contact in dossier transmission logs | `QA-INT-006`, `QA-SEM-002` (`Mock / NOT CONNECTED`) |
+| **`INT-07`** | **IoT Sensor Telemetry** (`ISensorTelemetryAdapter`) | Device X.509 Cert / HMAC Token (`IOT_BROKER_SECRET`, `IOT_INGEST_KEY`) | `500ms` / `2000ms` | `2` (`100ms`, `300ms`) | *Retry*: `503` Ingestion queue busy<br>*No-Retry*: `401` Revoked sensor certificate, `422` Out-of-range physics | `60% / 50 / 15000ms` | Deduplicated by `(sensorDeviceId, capturedAtIso)`; enforced by `max_sensors` entitlement | Strip exact farm owner PII from raw telemetry stream | `QA-INT-007` (`Mock / NOT CONNECTED`) |
+| **`INT-08`** | **CCTV Stream Proxy** (`ICctvStreamAdapter`) | HMAC-SHA256 Signed Playback Token (`CCTV_SIGNING_SECRET`, `CCTV_RELAY_KEY`) | `1500ms` / `5000ms` | `1` (`500ms`) | *Retry*: `503` Media relay node busy<br>*No-Retry*: `403` `max_cctv_streams` exceeded, `404` Camera offline | `50% / 10 / 20000ms` | Ephemeral `sessionId` (`UUIDv7`, max TTL `300s`); enforced by `max_cctv_streams` | Never log signed playback token query parameters | `QA-INT-008` (`Mock / NOT CONNECTED`) |
+| **`INT-09`** | **Map & Geocoding** (`IMapGeocodingAdapter`) | Server-Side Scoped API Key (`MAP_PROVIDER_API_KEY`) | `1000ms` / `4000ms` | `2` (`300ms`, `900ms`) | *Retry*: `429`, `503`<br>*No-Retry*: `400` Coordinates outside India bounding box | `50% / 15 / 30000ms` | Geohash-7 spatial cache (24h TTL); 30 req/min/tenant | Round logged coordinates to 3 decimal places (`~110m`) in system logs | `QA-INT-009` (`Mock / NOT CONNECTED`) |
+| **`INT-10`** | **Hyperlocal Weather** (`IWeatherServiceAdapter`) | Server-Side API Key (`WEATHER_API_KEY`) | `1000ms` / `4000ms` | `2` (`300ms`, `900ms`) | *Retry*: `429`, `502/503/504`<br>*No-Retry*: `400` Invalid lat/lng | `50% / 15 / 30000ms` | Geohash-5 weather cache (30m TTL); 20 req/min/tenant | Round logged coordinates to 2 decimal places (`~1.1km`) in system logs | `QA-INT-010` (`Mock / NOT CONNECTED`) |
+| **`INT-11`** | **Object Storage** (`IObjectStorageAdapter`) | AWS SigV4 / IAM Task Role (`OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_KMS_KEY_ID`) | `1000ms` / `5000ms` | `2` (`250ms`, `750ms`) | *Retry*: `500/503` SlowDown<br>*No-Retry*: `403` `storage_quota_gb` exceeded, SHA-256 mismatch | `50% / 20 / 15000ms` | Object key deterministically incorporates `tenantId` & `contentSha256`; max 15m presigned URL TTL | Never log presigned URL query signatures (`X-Amz-Signature`) | `QA-INT-011` (`Mock / NOT CONNECTED`) |
+| **`INT-12`** | **Speech-to-Text (`STT`)** (`ISpeechToTextAdapter`) | Bearer / Service Account Key (`STT_API_KEY`) | `2000ms` / `15000ms` | `1` (`1000ms`) | *Retry*: `429`, `503`<br>*No-Retry*: `422` Audio corrupt / $>120\text{s}$ / unsupported codec | `50% / 10 / 30000ms` | Deduplicated by `(tenantId, audioSha256, locale)`; 15 req/min/tenant | Redact raw transcript from standard `stdout` logs (store only in RLS-protected `voice_drafts`) | `QA-INT-012` (`Mock / NOT CONNECTED`) |
+| **`INT-13`** | **Text-to-Speech (`TTS`)** (`ITextToSpeechAdapter`) | Bearer / Service Account Key (`TTS_API_KEY`) | `1500ms` / `10000ms` | `1` (`800ms`) | *Retry*: `429`, `503`<br>*No-Retry*: `400` Empty text / unsupported locale | `50% / 10 / 30000ms` | Content-addressed cache by `SHA256(locale || text)`; 20 req/min/tenant | Redact farmer names from TTS synthesis telemetry logs | `QA-INT-013` (`Mock / NOT CONNECTED`) |
+| **`INT-14`** | **Voice Entity Extraction** (`IVoiceExtractionAdapter`) | Server-Side LLM/NLU Secret (`VOICE_EXTRACTOR_SECRET` — **never client-side**) | `2000ms` / `12000ms` | `1` (`1000ms`) | *Retry*: `429`, `503`<br>*No-Retry*: `422` Prompt injection blocked (`SEC-VOI-001`), schema validation failure | `50% / 10 / 30000ms` | Deduplicated by `(tenantId, draftId)`; creates `VoiceDraft` only (`VOICE-001`) | Strip PII & sanitize control tokens prior to outbound prompt construction | `QA-INT-014`, `SEC-VOI-001` (`Mock / NOT CONNECTED`) |
 
-### 3.2 `INT-02`: Transactional Email Contract (`IEmailGatewayAdapter`)
-- **Purpose**: Deliver enterprise invoice receipts, DPDP data export links, and Standalone tenant onboarding summaries.
-- **Configuration Keys**: `EMAIL_PROVIDER_DRIVER`, `EMAIL_FROM_ADDRESS`, `EMAIL_SMTP_OR_API_SECRET`.
-- **Interface Specification**:
-```typescript
-export interface EmailDispatchRequest {
-  tenantId: string;
-  toAddress: string;
-  subject: string;
-  templateId: 'DPDP_EXPORT_READY' | 'STANDALONE_LICENSE_SUMMARY' | 'SECURITY_AUDIT_ALERT';
-  locale: 'en' | 'hi' | 'mr';
-  templateVars: Record<string, string>;
-  idempotencyKey: string;
-}
-export interface EmailDispatchResult {
-  messageId: string;
-  accepted: boolean;
-  dispatchedAtIso: string;
-  liveConnected: false;
-}
-export interface IEmailGatewayAdapter {
-  sendEmail(req: EmailDispatchRequest): Promise<EmailDispatchResult>;
-}
-```
+---
 
-### 3.3 `INT-03`: Push Notification Contract (`IPushNotificationAdapter`)
-- **Purpose**: Push low-latency offline sync conflict notifications, weather warnings, and sensor alerts to farmer mobile devices.
-- **Configuration Keys**: `PUSH_PROVIDER_DRIVER`, `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_JSON`.
-- **Interface Specification**:
-```typescript
-export interface PushNotificationRequest {
-  tenantId: string;
-  userId: string;
-  deviceToken: string;
-  title: string;
-  body: string;
-  locale: 'en' | 'hi' | 'mr';
-  dataPayload: Record<string, string>;
-}
-export interface PushNotificationResult {
-  notificationId: string;
-  deliveredToGateway: boolean;
-  liveConnected: false;
-}
-export interface IPushNotificationAdapter {
-  sendPush(req: PushNotificationRequest): Promise<PushNotificationResult>;
-}
-```
+## 3. Corrective Workstream K — Payment Contract (`INT-04`) Security Architecture (Deferred Execution / Phase 0 Contract)
 
-### 3.4 `INT-04`: Payment Gateway Contract (`IPaymentGatewayAdapter`)
-- **Purpose**: Create SaaS subscription checkout orders, B2B marketplace escrow intents (Phase 1C), and verify HMAC webhook signatures.
-- **Configuration Keys**: `PAYMENT_PROVIDER_DRIVER`, `PAYMENT_KEY_ID`, `PAYMENT_KEY_SECRET`, `PAYMENT_WEBHOOK_SECRET`.
-- **Interface Specification**:
+Although live payment collection and B2B checkout are deferred to Phase 1C (`Live Integration Status: NOT CONNECTED`), the `INT-04` (`IPaymentGatewayAdapter`) contract and database ledger rules are hardened in Phase 0 across 12 mandatory payment security invariants:
+
+1. **Raw-Body HMAC Signature Verification**:
+   - Webhook endpoints must parse the **unmodified raw HTTP request `Buffer`** (prior to any JSON parser or whitespace mutation) and verify `HMAC_SHA256(PAYMENT_WEBHOOK_SECRET, rawBodyBuffer)` using constant-time `crypto.timingSafeEqual`. Any JSON-re-serialized signature check is prohibited (`QA-PAY-001`).
+2. **Timestamp Tolerance & Replay Protection**:
+   - Every webhook request must carry a provider timestamp header (`X-Webhook-Timestamp`) within **$\pm 300\text{ seconds}$ (5 minutes)** of server UTC clock. Payloads outside the 300s window are rejected with `ERR_PAYMENT_WEBHOOK_TIMESTAMP_EXPIRED`.
+3. **Webhook Event Persistence & Idempotency (`payment_webhook_events`)**:
+   - Every verified webhook event is inserted into `payment_webhook_events (provider_event_id VARCHAR(128) PRIMARY KEY, provider_order_id VARCHAR(128) NOT NULL, event_type VARCHAR(64) NOT NULL, event_timestamp TIMESTAMPTZ NOT NULL, raw_payload_sha256 CHAR(64) NOT NULL, processed_status VARCHAR(24) NOT NULL, received_at TIMESTAMPTZ NOT NULL)`.
+4. **Duplicate Event Handling**:
+   - If `provider_event_id` already exists in `payment_webhook_events` (`ON CONFLICT (provider_event_id) DO NOTHING`), the handler immediately returns HTTP `200 OK` (`{ deduplicated: true }`) without re-executing entitlement or ledger transitions (`QA-PAY-002`).
+5. **Out-of-Order Event Handling (`Monotonic State Rank`)**:
+   - Webhook events frequently arrive out of order (e.g., `payment.captured` arriving 200ms before `payment.authorized`).
+   - Each payment order state has a strict numeric rank:
+     $$\text{Rank}(\text{CREATED}) = 10 < \text{Rank}(\text{AUTHORIZED}) = 20 < \text{Rank}(\text{CAPTURED}) = 30 < \text{Rank}(\text{SETTLED}) = 40$$
+     (with terminal failure/refund branches $\text{FAILED} = 25$ only allowed from $<30$, and $\text{REFUND\_PENDING} = 50 \to \text{REFUNDED} = 60$ only allowed from $\ge 30$).
+   - If a delayed lower-rank event (`AUTHORIZED`, rank 20) arrives when the order is already at `CAPTURED` (rank 30), the event is recorded in `payment_webhook_events` as `'IGNORED_SUPERSEDED_STATE'` and never downgrades the order back to `AUTHORIZED` (`QA-PAY-003`).
+6. **Server-Side Authoritative Payment Status (Zero Trust in Client Redirects)**:
+   - Mobile/web success callbacks from a client checkout SDK are treated strictly as **untrusted UI hints**. Subscription entitlements or B2B escrow statuses transition **only** upon either a signature-verified server webhook OR a direct server-to-server `fetchOrderStatus(providerOrderId)` reconciliation call.
+7. **Automated Payment Reconciliation**:
+   - A background reconciliation specification queries orders stuck in `CREATED` or `AUTHORIZED` for $> 15\text{ minutes}$ via `IPaymentGatewayAdapter.fetchAuthoritativeOrderStatus(providerOrderId)` to heal dropped webhooks.
+8. **Subscription & Entitlement State Transitions**:
+   - Transitioning a SaaS subscription to `CAPTURED` updates `tenant_entitlements` atomically inside the same PostgreSQL transaction as the payment ledger update and appends a hash-chained `SUBSCRIPTION_ENTITLEMENT_UPDATED` event to `audit_events`.
+9. **Refund Handling & Idempotency**:
+   - Refund requests require a unique `refundIdempotencyKey` (`UUIDv7`), verify that `total_refunded_paise + requested_refund_paise <= captured_amount_paise`, and downgrade/revoke unpaid entitlement periods only after refund confirmation.
+10. **Provider Outages & Failure Recovery**:
+    - If the payment provider circuit breaker is `OPEN`, checkout creation fails fast with `ERR_ADAPTER_CIRCUIT_OPEN` (`503`), while existing active subscriptions remain in a **72-hour grace window** (`PAST_DUE_GRACE`) so farmers never lose field logging access during a payment gateway outage.
+
+---
+
+## 4. Corrective Workstream L — Land Record (`INT-05`) & Organic Certification (`INT-06`) Domain Semantics
+
+### 4.1 `INT-05` Government Land Record Lookup vs. Legal Ownership Semantics
+To prevent critical legal and domain misrepresentation, the platform enforces a strict **6-Level Epistemological Distinction** for land records (`REQ-P0-DOM-004`, `QA-SEM-001`):
+
+| Semantic Level | Platform Status Code | Exact Meaning & Evidentiary Weight | What It Authorizes in Argon | What It Does NOT Mean |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Data Lookup** | `REGISTRY_DATA_FETCHED` | Raw metadata returned by an external state revenue portal (e.g., Mahabhulekh 7/12 Utara / AgriStack lookup) or entered manually. | Populates draft parcel area and survey/gat metadata for farmer review. | Does not confirm identity or ownership of the logged-in user. |
+| **2. Data Matching** | `HEURISTIC_NAME_SURVEY_MATCH` | Phonetic/transliterated string similarity match between user's profile name (`en`/`hi`/`mr`) and a holder name listed on the survey lookup. | Assists onboarding review. | Heuristic name matches in rural villages (where many residents share surnames) are **never** proof of identity or sole title. |
+| **3. Documentary Evidence** | `DOCUMENTARY_EVIDENCE_ATTACHED` | Farmer uploads a signed/stamped 7/12 extract, 8A khata, ferfar mutation entry, or registered lease deed stored in `evidence_attachments` with SHA-256 hash. | Satisfies platform documentary evidence requirement for `PROVISIONAL_PENDING_DOCS -> OPERATIONAL_COMPLETE_VERIFIED`. | Platform storage of a PDF/photo does not authenticate government issuance without review. |
+| **4. Government-Source Record Verification** | `GOVT_SOURCE_RECORD_MATCHED` | Digital signature or official API response from state land registry confirms the survey number and recorded area exist in the state revenue database. | Confirms survey parcel existence and official declared area (`declared_area_hectares`). | **Does NOT constitute legally verified ownership or conclusive judicial title.** |
+| **5. Platform Operational Completeness** | `OPERATIONAL_COMPLETE_VERIFIED` | Internal platform state indicating $\sum \text{ownership\_share\_pct} = 100.00\%$ and required supporting evidence is attached with no active dispute. | Enables full platform operational workflows (crop cycles, produce lots, dossier preparation). | Strictly an internal platform operational status. |
+| **6. Legal Ownership / Authorized Legal Determination** | **`OUTSIDE_PLATFORM_AUTHORITY` (Prohibited Claim)** | Conclusive legal title to agricultural land in India, which can only be determined by competent Revenue Courts / Civil Courts and registered conveyances. | **N/A — Argon never asserts or issues legal title determinations.** | **Invariant**: No API field, database enum, or UI message may ever label a parcel as `"Legally Verified Ownership"` based on an `INT-05` lookup (`QA-SEM-001`). |
+
+### 4.2 `INT-06` Organic Input Advisory Checks vs. Actual Organic Certification Semantics
+Similarly, the platform enforces a strict **5-Level Distinction** for organic workflows (`QA-SEM-002`):
+
+1. **Rule-Based Advisory Check (`ADVISORY_PERMITTED` | `ADVISORY_RESTRICTED` | `ADVISORY_PROHIBITED`)**:
+   - When a farmer records an `ActivityRecord`, `INT-06` evaluates the input against a rule table and returns an **advisory compliance classification**. This check is explicitly labeled `advisoryOnly: true` and carries a disclaimer that field application context, buffer zones, and certification body review govern actual compliance.
+2. **Versioned Standard Reference (`standard_version_id`)**:
+   - Every advisory check must pin an explicit, immutable standard version identifier and effective date (e.g., `standardVersionId: 'NPOP_INDIA_EDITION_8_2024'`, `standardEffectiveDate: '2024-04-01'` or `'PGS_INDIA_GREEN_V2_2023'`). Unversioned `"ORGANIC"` checks are rejected (`ERR_ORGANIC_STANDARD_VERSION_REQUIRED`).
+3. **Certification Dossier Preparation (`DOSSIER_COMPILED_FOR_SUBMISSION`)**:
+   - The platform compiles the farmer's 3-year cultivation history, spatial plot boundaries, input evidence attachments, and SHA-256 audit chain into a structured inspection dossier for submission to an accredited certification body. Compiling a dossier does **not** grant organic status.
+4. **Authorized Certification-Body Decision**:
+   - Under India's National Programme for Organic Production (NPOP / APEDA TraceNet) and PGS-India, only an **Accredited Certification Body (CB)** or **PGS Regional Council** has legal authority to inspect a farm, test soil/residue samples, and issue an organic scope certificate.
+5. **Actual Organic Status on `ProduceLot` (`CONVENTIONAL` | `IN_CONVERSION` | `CERTIFIED_ORGANIC`)**:
+   - Setting `organic_status = 'CERTIFIED_ORGANIC'` on any `ProduceLot` is **blocked at the domain invariant layer** unless the farm holds an active, non-expired `ExternalOrganicCertificate` record containing `{ certificationBodyCode, accreditationNumber, scopeCertificateNumber, standardVersionId, validFrom, validTo, certificateEvidenceAttachmentId }` where `harvest_date BETWEEN validFrom AND validTo` (`ERR_MISSING_ACCREDITED_ORGANIC_CERTIFICATE`, `QA-SEM-002`).
+
+---
+
+## 5. Updated TypeScript Port Contracts for `INT-04`, `INT-05` & `INT-06`
+
 ```typescript
-export interface PaymentOrderRequest {
-  tenantId: string;
-  amountPaise: number; // Integer INR paise (e.g., 49900 = ₹499.00)
-  currency: 'INR';
-  purpose: 'SAAS_SUBSCRIPTION' | 'STANDALONE_LICENSE' | 'B2B_PRODUCE_LOT_ESCROW';
-  referenceEntityId: string;
-  idempotencyKey: string;
+// INT-04: Hardened Payment Gateway Contract (Workstream K)
+export interface PaymentWebhookVerifyRequest {
+  rawBodyBuffer: Uint8Array; // Must be raw unparsed HTTP body bytes
+  signatureHeader: string;
+  timestampHeader: string;
+  serverNowEpochSeconds: number;
 }
-export interface PaymentOrderResult {
+export interface PaymentWebhookEventRecord {
+  providerEventId: string;
   providerOrderId: string;
-  amountPaise: number;
-  currency: 'INR';
-  status: 'CREATED' | 'AUTHORIZED' | 'CAPTURED' | 'FAILED';
-  liveConnected: false;
+  eventType: 'ORDER_CREATED' | 'PAYMENT_AUTHORIZED' | 'PAYMENT_CAPTURED' | 'PAYMENT_FAILED' | 'REFUND_PROCESSED';
+  stateRank: 10 | 20 | 25 | 30 | 40 | 50 | 60;
+  eventTimestampIso: string;
+  rawPayloadSha256: string;
 }
-export interface IPaymentGatewayAdapter {
-  createOrder(req: PaymentOrderRequest): Promise<PaymentOrderResult>;
-  verifyWebhookSignature(rawBody: string, signatureHeader: string): Promise<boolean>;
-}
-```
 
-### 3.5 `INT-05`: Government Land Record Verification Contract (`ILandRecordRegistryAdapter`)
-- **Purpose**: Verify Indian State land survey/gat metadata (e.g., Maharashtra 7/12 Utara / AgriStack parcel lookup) when available, with graceful manual fallback when state portals are offline.
-- **Configuration Keys**: `LAND_REGISTRY_DRIVER`, `LAND_REGISTRY_ENDPOINT`, `LAND_REGISTRY_API_KEY`.
-- **Interface Specification**:
-```typescript
-export interface LandRecordLookupRequest {
-  tenantId: string;
-  stateCode: string; // e.g., 'MH'
-  districtName: string;
-  talukaName: string;
-  villageName: string;
-  surveyGatNumber: string;
-}
+// INT-05: Hardened Land Record Registry Contract (Workstream L)
 export interface LandRecordLookupResult {
   lookupId: string;
   registryAvailable: boolean;
   verifiedAreaHectares: number | null;
   recordedHolderNames: string[];
-  verificationMode: 'MOCK_DETERMINISTIC' | 'MANUAL_FALLBACK_REQUIRED';
+  registryVerificationLevel:
+    | 'USER_DECLARED_ONLY'
+    | 'HEURISTIC_NAME_SURVEY_MATCH'
+    | 'GOVT_SOURCE_RECORD_MATCHED'; // Never 'LEGALLY_VERIFIED_OWNERSHIP'
+  legalTitleDisclaimer: 'REVENUE_RECORD_MATCH_ONLY_NOT_LEGAL_TITLE_DETERMINATION';
+  providerMode: 'DETERMINISTIC_MOCK';
   liveConnected: false;
 }
-export interface ILandRecordRegistryAdapter {
-  lookupParcelRecord(req: LandRecordLookupRequest): Promise<LandRecordLookupResult>;
-}
-```
 
-### 3.6 `INT-06`: Organic Certification Body Contract (`IOrganicCertificationAdapter`)
-- **Purpose**: Validate input compliance against NPOP / PGS-India permitted organic input lists and prepare dossier submission packages (Phase 1C).
-- **Configuration Keys**: `ORGANIC_CERT_DRIVER`, `ORGANIC_CERT_BODY_CODE`.
-- **Interface Specification**:
-```typescript
+// INT-06: Hardened Organic Certification Contract (Workstream L)
 export interface OrganicInputCheckRequest {
   tenantId: string;
-  standardCode: 'NPOP_INDIA' | 'PGS_INDIA';
+  standardVersionId: 'NPOP_INDIA_EDITION_8_2024' | 'PGS_INDIA_GREEN_V2_2023';
   inputProductName: string;
+  activeIngredientCode?: string;
 }
 export interface OrganicInputCheckResult {
-  standardCode: 'NPOP_INDIA' | 'PGS_INDIA';
-  complianceStatus: 'PERMITTED_ORGANIC' | 'RESTRICTED_REQUIRES_REVIEW' | 'PROHIBITED_SYNTHETIC';
+  standardVersionId: 'NPOP_INDIA_EDITION_8_2024' | 'PGS_INDIA_GREEN_V2_2023';
+  standardEffectiveDate: string;
+  advisoryStatus: 'ADVISORY_PERMITTED' | 'ADVISORY_RESTRICTED_REQUIRES_CB_APPROVAL' | 'ADVISORY_PROHIBITED_SYNTHETIC';
+  advisoryOnly: true; // Never self-certifies farm or produce lot
   reasonCode: string;
+  providerMode: 'DETERMINISTIC_MOCK';
   liveConnected: false;
-}
-export interface IOrganicCertificationAdapter {
-  evaluateInputCompliance(req: OrganicInputCheckRequest): Promise<OrganicInputCheckResult>;
-}
-```
-
-### 3.7 `INT-07`: IoT Sensor Telemetry Ingestion Contract (`ISensorTelemetryAdapter`)
-- **Purpose**: Normalize soil moisture, NPK, EC, pH, and ambient temperature/humidity readings from farm IoT gateways (Phase 1D implementation; Phase 0 contract + entitlement check).
-- **Configuration Keys**: `IOT_BROKER_DRIVER`, `IOT_MQTT_ENDPOINT`.
-- **Interface Specification**:
-```typescript
-export interface SensorTelemetryPayload {
-  tenantId: string;
-  farmId: string;
-  plotId: string;
-  sensorDeviceId: string;
-  capturedAtIso: string;
-  metrics: {
-    soilMoisturePct?: number;
-    soilTempCelsius?: number;
-    soilPh?: number;
-    ambientTempCelsius?: number;
-    relativeHumidityPct?: number;
-  };
-}
-export interface SensorIngestionAck {
-  ingestionId: string;
-  accepted: boolean;
-  thresholdAlertTriggered: boolean;
-  liveConnected: false;
-}
-export interface ISensorTelemetryAdapter {
-  ingestReading(payload: SensorTelemetryPayload): Promise<SensorIngestionAck>;
-}
-```
-
-### 3.8 `INT-08`: CCTV Stream & Snapshot Proxy Contract (`ICctvStreamAdapter`)
-- **Purpose**: Issue short-lived signed HLS/WebRTC playback tokens and capture timestamped snapshot evidence from farm CCTV streams (Phase 1D implementation; Phase 0 contract).
-- **Configuration Keys**: `CCTV_RELAY_DRIVER`, `CCTV_SIGNING_SECRET`.
-- **Interface Specification**:
-```typescript
-export interface CctvStreamSessionRequest {
-  tenantId: string;
-  farmId: string;
-  cameraStreamId: string;
-  requestedByUserId: string;
-  ttlSeconds: number;
-}
-export interface CctvStreamSessionResult {
-  sessionId: string;
-  signedPlaybackUrl: string;
-  expiresAtIso: string;
-  liveConnected: false;
-}
-export interface ICctvStreamAdapter {
-  createPlaybackSession(req: CctvStreamSessionRequest): Promise<CctvStreamSessionResult>;
-}
-```
-
-### 3.9 `INT-09`: Map Tile & Reverse Geocoding Contract (`IMapGeocodingAdapter`)
-- **Purpose**: Resolve GPS coordinates (`lat`, `lng`) to Indian State, District, Taluka, and Village names and provide satellite tile layer metadata for plot boundary drawing.
-- **Configuration Keys**: `MAP_PROVIDER_DRIVER`, `MAP_PROVIDER_API_KEY`.
-- **Interface Specification**:
-```typescript
-export interface ReverseGeocodeRequest {
-  tenantId: string;
-  latitude: number;
-  longitude: number;
-  locale: 'en' | 'hi' | 'mr';
-}
-export interface ReverseGeocodeResult {
-  stateCode: string;
-  districtName: string;
-  talukaName: string;
-  villageName: string;
-  utmZoneEpsg: 'EPSG:32643' | 'EPSG:32644' | 'EPSG:32645' | 'EPSG:32646';
-  liveConnected: false;
-}
-export interface IMapGeocodingAdapter {
-  reverseGeocode(req: ReverseGeocodeRequest): Promise<ReverseGeocodeResult>;
-}
-```
-
-### 3.10 `INT-10`: Hyperlocal Weather & Forecast Contract (`IWeatherServiceAdapter`)
-- **Purpose**: Fetch current weather conditions and 7-day rainfall/wind forecasts for spray/harvest advisories and activity log enrichment.
-- **Configuration Keys**: `WEATHER_PROVIDER_DRIVER`, `WEATHER_API_KEY`.
-- **Interface Specification**:
-```typescript
-export interface WeatherLookupRequest {
-  tenantId: string;
-  latitude: number;
-  longitude: number;
-}
-export interface WeatherSnapshotResult {
-  observedAtIso: string;
-  tempCelsius: number;
-  humidityPct: number;
-  windSpeedKmh: number;
-  rainProbabilityPct: number;
-  advisoryCode: 'SAFE_FOR_FIELD_OPS' | 'HIGH_WIND_SPRAY_WARNING' | 'HEAVY_RAIN_ALERT';
-  liveConnected: false;
-}
-export interface IWeatherServiceAdapter {
-  getCurrentWeather(req: WeatherLookupRequest): Promise<WeatherSnapshotResult>;
-}
-```
-
-### 3.11 `INT-11`: Object Storage Contract (`IObjectStorageAdapter`)
-- **Purpose**: Generate tenant-isolated pre-signed upload/download URLs storing photo, video, voice audio, and KYC documents (`tenants/{tenant_id}/...` in `SAAS_SHARED`, or dedicated bucket in `STANDALONE_DEDICATED`) with mandatory SHA-256 checksum binding.
-- **Configuration Keys**: `OBJECT_STORAGE_DRIVER`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_REGION`.
-- **Interface Specification**:
-```typescript
-export interface PresignedUploadRequest {
-  tenantId: string;
-  deploymentTier: 'SAAS_SHARED' | 'STANDALONE_DEDICATED';
-  category: 'EVIDENCE_PHOTO' | 'EVIDENCE_VIDEO' | 'VOICE_AUDIO' | 'KYC_DOCUMENT';
-  fileName: string;
-  contentType: string;
-  contentSha256: string;
-  fileSizeBytes: number;
-}
-export interface PresignedUploadResult {
-  objectKey: string; // Guaranteed to start with tenants/<tenantId>/ in SAAS_SHARED
-  bucketName: string;
-  presignedPutUrl: string;
-  expiresAtIso: string;
-  liveConnected: false;
-}
-export interface IObjectStorageAdapter {
-  createPresignedUploadUrl(req: PresignedUploadRequest): Promise<PresignedUploadResult>;
-}
-```
-
-### 3.12 `INT-12`: Speech-to-Text Contract (`ISpeechToTextAdapter` — `en`/`hi`/`mr`)
-- **Purpose**: Transcribe farmer voice recordings in English (`en-IN`), Hindi (`hi-IN`), and Marathi (`mr-IN`) into raw text transcripts with word/segment confidence scores.
-- **Configuration Keys**: `STT_PROVIDER_DRIVER`, `STT_API_KEY`.
-- **Interface Specification**:
-```typescript
-export interface SttTranscribeRequest {
-  tenantId: string;
-  audioObjectKey: string;
-  audioSha256: string;
-  locale: 'en' | 'hi' | 'mr';
-  durationMs: number;
-}
-export interface SttTranscribeResult {
-  rawTranscript: string;
-  detectedLocale: 'en' | 'hi' | 'mr';
-  transcriptConfidence: number; // [0.00, 1.00]
-  liveConnected: false;
-}
-export interface ISpeechToTextAdapter {
-  transcribeAudio(req: SttTranscribeRequest): Promise<SttTranscribeResult>;
-}
-```
-
-### 3.13 `INT-13`: Text-to-Speech Contract (`ITextToSpeechAdapter` — `en`/`hi`/`mr`)
-- **Purpose**: Synthesize natural vernacular readback audio (`en`, `hi`, `mr`) so farmers with low literacy can listen to a spoken summary of their `VoiceDraft` before confirming it (`VOICE-019`).
-- **Configuration Keys**: `TTS_PROVIDER_DRIVER`, `TTS_API_KEY`.
-- **Interface Specification**:
-```typescript
-export interface TtsSynthesizeRequest {
-  tenantId: string;
-  text: string;
-  locale: 'en' | 'hi' | 'mr';
-}
-export interface TtsSynthesizeResult {
-  audioObjectKey: string;
-  durationMs: number;
-  locale: 'en' | 'hi' | 'mr';
-  liveConnected: false;
-}
-export interface ITextToSpeechAdapter {
-  synthesizeReadback(req: TtsSynthesizeRequest): Promise<TtsSynthesizeResult>;
-}
-```
-
-### 3.14 `INT-14`: Voice Entity Extraction Contract (`IVoiceExtractionAdapter`)
-- **Purpose**: Parse a sanitized `en`/`hi`/`mr` farmer transcript into a structured **`VoiceDraft`** candidate payload with per-field confidence scores (`[0.00, 1.00]`) and low-confidence flags (`< 0.60`), strictly prohibited from executing direct DB mutations (`VOICE-001`).
-- **Configuration Keys**: `VOICE_EXTRACTOR_DRIVER` (server-side only; never exposed to client).
-- **Interface Specification**:
-```typescript
-export interface ExtractedField<T> {
-  value: T | null;
-  confidence: number; // [0.00, 1.00]
-  confidenceBand: 'HIGH' | 'MEDIUM' | 'LOW';
-  requiresManualResolution: boolean; // true whenever confidence < 0.60 or value is null
-}
-export interface VoiceExtractionRequest {
-  tenantId: string;
-  locale: 'en' | 'hi' | 'mr';
-  sanitizedTranscript: string;
-  availablePlotAliases: Array<{ plotId: string; publicDisplayId: string; displayAlias: string }>;
-  referenceTimestampIso: string;
-}
-export interface VoiceExtractionResult {
-  targetEntityType: 'ACTIVITY_RECORD' | 'HARVEST_RECORD';
-  fields: {
-    plotId: ExtractedField<string>;
-    activityOrHarvestType: ExtractedField<string>;
-    inputOrCropName: ExtractedField<string>;
-    quantity: ExtractedField<number>;
-    unit: ExtractedField<'KG' | 'LITER' | 'GRAM' | 'HOURS'>;
-    occurredAtDate: ExtractedField<string>;
-  };
-  overallConfidence: number;
-  hasUnresolvedLowConfidence: boolean;
-  promptInjectionDetected: boolean;
-  liveConnected: false;
-}
-export interface IVoiceExtractionAdapter {
-  extractStructuredDraft(req: VoiceExtractionRequest): Promise<VoiceExtractionResult>;
 }
 ```

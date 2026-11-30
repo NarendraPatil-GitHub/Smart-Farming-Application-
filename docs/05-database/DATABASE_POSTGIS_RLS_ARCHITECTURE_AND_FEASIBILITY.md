@@ -1,9 +1,9 @@
-# PostgreSQL, PostGIS & RLS Empirical Feasibility Assessment and Database Architecture
+# PostgreSQL, PostGIS & RLS Empirical Feasibility Assessment, Threat Model and Database Architecture
 
 - **Document ID**: `DOC-DB-001`
-- **Title**: Evidence-Based PostgreSQL, PostGIS & Row-Level Security (RLS) Feasibility Report, Role Separation & Schema/RLS Catalog
-- **Version**: `1.0.0`
-- **Status**: `Proposed` *(Pending Project Owner Approval at Gate 2)*
+- **Title**: Realistic PostgreSQL RLS Threat Model, Four-Level PostGIS Verification Strategy, Role Separation & Schema/RLS Catalog
+- **Version**: `1.1.0` *(Gate 2 Corrective Review Revision)*
+- **Status**: `Proposed` *(Pending Project Owner & Independent Reviewer Approval at Gate 2)*
 - **Owner Agent**: Agent 3 — Cloud, Database & Multi-Tenant Architect
 - **Reviewer Agent**: Agent 8 (Independent QA) & Agent 9 (Security)
 - **Approval Authority**: Project Owner
@@ -11,136 +11,121 @@
 - **Work Unit**: `WU-P0-06`, `WU-P0-07`
 - **Created Date**: `2026-11-30`
 - **Last Updated Date**: `2026-11-30`
-- **Supersedes**: `None`
+- **Supersedes**: `DOC-DB-001 v1.0.0`
 - **Related Requirements**: `REQ-P0-DB-001`, `REQ-P0-DB-002`, `REQ-P0-DB-003`, `REQ-P0-DB-004`, `REQ-P0-DOM-002`, `REQ-P0-DOM-003`
 - **Related ADRs**: `ADR-0002`, `ADR-0003`
-- **Source Files / Schemas / Tests**: `Pre-Implementation (Gate 2 Database & Feasibility Baseline)`
+- **Source Files / Schemas / Tests**: `Pre-Implementation (Gate 2 Corrective Review Baseline)`
 
 ---
 
-## 1. Evidence-Based PostgreSQL, PostGIS & RLS Feasibility Assessment (Owner Condition #3)
+## 1. Corrective Workstream A — Realistic PostgreSQL RLS Threat Model & Trust Boundaries
 
-In accordance with Section 3 of the Project Owner's Conditional Authorization (*"Before selecting PGLite or any alternative, perform an evidence-based feasibility assessment. Validate actual PostgreSQL execution, required PostGIS extension support, spatial functions, database-level RLS, non-superuser role behaviour, FORCE ROW LEVEL SECURITY, tenant-context binding and the required isolation tests. Do not assume PGLite supports all required PostGIS capabilities"*), we executed direct runtime probes inside the active environment.
+### 1.1 Explicit Trust Boundary & Residual Risk Disclosure
+A critical architectural truth must be stated without overclaiming:
 
-### 1.1 Empirical Findings from Container & Package Inspection
+> **What PostgreSQL RLS Protects Against vs. What It Does NOT Protect Against**:
+> 1. **What RLS Protects Against**: Application programming bugs where a developer omits a `WHERE tenant_id = $1` predicate, forgets a tenant join condition, or writes an ORM query that inadvertently scans a table across tenants within a properly wrapped request transaction.
+> 2. **What Standard GUC-Based RLS (`SET LOCAL app.current_tenant_id`) Does NOT Protect Against**:
+>    - **Compromised Runtime Database Credentials / Arbitrary SQL Execution**: In PostgreSQL, custom Grand Unified Configuration (GUC) session variables (`app.*`) are user-settable by any database session. If an attacker compromises the `argon_app_user` database password, achieves Remote Code Execution (RCE) inside the API container, or exploits a stacked/function-calling SQL injection vulnerability (`SELECT set_config('app.current_tenant_id', '<victim_uuid>', true)`), **vanilla GUC-based RLS cannot stop that session from switching `app.current_tenant_id` to another tenant and reading/modifying that tenant's rows**.
+>    - Therefore, **RLS is a defense-in-depth control against accidental cross-tenant query bugs, NOT a standalone barrier against arbitrary SQL execution under the shared runtime DB role**.
 
-| Probe Dimension | Empirical Inspection Result | Technical Implication |
-| :--- | :--- | :--- |
-| **OS & Kernel Runtime** | `Linux 4.19.0-gvisor #1 SMP x86_64` running `Debian GNU/Linux 12 (bookworm)` as `uid=0(root)` | Google gVisor sandboxed container; `/usr/bin/apt-get` and `/usr/bin/dpkg` are present; no Docker daemon (`docker` absent) |
-| **Pre-Installed Native DB Binaries** | `which postgres psql pg_ctl initdb` -> `NONE` | No native PostgreSQL server cluster is pre-installed in the base container image |
-| **`@electric-sql/pglite@0.6.1` Registry & Export Probe** | `npm view @electric-sql/pglite version exports` -> `v0.6.1` (PostgreSQL 16 compiled to WebAssembly) | Ships core PostgreSQL 16 SQL engine, PL/pgSQL, transactions, roles, `ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, `./contrib/*` (e.g., `pgcrypto`, `uuid-ossp`, `btree_gist`, `cube`, `earthdistance`), and `./vector` (`pgvector`) |
-| **Does `@electric-sql/pglite` Bundle `postgis`?** | **NO** — `postgis` is **not** present in `@electric-sql/pglite@0.6.1` exports | Because PostGIS relies on large native C/C++ shared libraries (`libgeos`, `libproj`, `libgdal`), vanilla `@electric-sql/pglite` **cannot execute `CREATE EXTENSION postgis;` or native C-backed `ST_GeomFromGeoJSON`, `ST_IsValid`, `ST_Area`, `ST_Transform`, `ST_Contains`, `ST_Overlaps`** |
-| **Does `@electric-sql/pglite` Support Real PostgreSQL RLS & Non-Superuser Roles?** | **YES (100% Native PG16 Engine)** | PGLite executes the actual PostgreSQL 16 C backend compiled to WASM: `CREATE ROLE argon_app_user NOSUPERUSER NOBYPASSRLS`, `SET ROLE argon_app_user`, `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`, `ALTER TABLE ... FORCE ROW LEVEL SECURITY`, `CREATE POLICY ... USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)`, and `SET LOCAL app.current_tenant_id` execute natively in PostgreSQL SQL |
+### 1.2 Systematic Analysis of All 14 RLS Threat Dimensions
 
-### 1.2 Evaluated Options for Real PostgreSQL + PostGIS + RLS Verification in Gate 3 / Gate 4
+| # | Threat / Architectural Dimension | Realistic Vulnerability Mechanism | Hardened Architectural Control & Residual Risk | Verification Test ID |
+| :- | :--- | :--- | :--- | :--- |
+| 1 | **Ability of DB Sessions to Modify Custom Settings (`app.*`)** | Any PostgreSQL session can execute `SET`, `SET LOCAL`, or `SELECT set_config('app.current_tenant_id', ...)` for arbitrary custom namespaces. | **Cryptographic Context Binding (Defense-in-Depth)**: In addition to `app.current_tenant_id`, the transaction binder sets `app.current_tenant_tx_nonce` and `app.current_tenant_mac = HMAC_SHA256(DB_CONTEXT_SECRET, tx_id || tenant_id)`. Even so, if the app container memory itself is compromised (RCE), the attacker holds `DB_CONTEXT_SECRET`. **Residual Risk**: Documented as accepted shared-pool risk in `SAAS_SHARED`; eliminated physically in `STANDALONE_DEDICATED` (separate DB instance per enterprise tenant). | `SEC-RLS-004` |
+| 2 | **Compromised Application DB Credentials (`argon_app_user`)** | Attacker steals `DATABASE_URL` and connects directly to PostgreSQL. | Database resides in an isolated private VPC subnet with zero public IP exposure, security-group ingress restricted strictly to the API container task security group, short-lived IAM/rotated DB credentials, and `REVOKE TRUNCATE` / append-only audit triggers. **Residual Risk**: Direct DB credential compromise inside the private VPC allows setting `app.current_tenant_id` for any tenant in `SAAS_SHARED`. | `SEC-RLS-004` |
+| 3 | **SQL Injection (SQLi) & `set_config()` Abuse** | Even if multi-statement queries are disabled, an injection inside a `SELECT` expression could invoke `set_config('app.current_tenant_id', '...', true)` mid-query. |1. **Strict Parameterized Queries Only** (100% bound parameters `$1, $2`; string concatenation banned by ESLint/AST gate).<br>2. **Immutable Intra-Transaction Latch**: Once bound at transaction start, a transaction-local trigger/function detects if `app.current_tenant_id` is mutated mid-transaction and aborts with `ERR_TENANT_CONTEXT_MUTATION_FORBIDDEN`. | `SEC-RLS-003`, `SEC-RLS-005` |
+| 4 | **Tenant Context Binding from Validated Auth Claims** | Application reads `tenant_id` from an untrusted HTTP header (`X-Tenant-ID`), query param, or request body instead of the verified JWT / session table. | `TenantBinder` middleware extracts `tenant_id` **exclusively** from the cryptographically verified Access JWT (`sub`, `tid`) cross-checked against the user's active tenant membership. Any mismatch with route/body parameters aborts with HTTP `403`. | `SEC-RLS-001` |
+| 5 | **Transaction-Scoped Tenant Context (`SET LOCAL`)** | In PostgreSQL, executing `SET LOCAL` **outside** an explicit `BEGIN ... COMMIT` transaction block issues a warning and either takes no effect or, if `SET SESSION` is mistakenly used, persists on the connection forever. | The database repository layer prohibits bare pool queries for tenant tables. All queries must execute through `withTenantTransaction(tenantId, userId, fn)`, which verifies `inTransaction === true` immediately after `BEGIN`, executes `SET LOCAL`, and guarantees `COMMIT`/`ROLLBACK`. | `SEC-RLS-006` |
+| 6 | **Connection Pooling & Context Leakage** | A pooled connection used by Tenant A is returned to the pool with residual session state and handed to Tenant B. |1. `SET SESSION app.current_tenant_id` is banned by static analysis; only `SET LOCAL` (which PostgreSQL automatically clears at transaction end) is permitted.<br>2. Pool `release` hook explicitly runs `RESET app.current_tenant_id; RESET app.current_user_id;` before returning any connection to idle state. | `SEC-RLS-007` |
+| 7 | **Transaction Rollback & Connection Reuse** | An unhandled exception aborts a query mid-transaction; the connection is returned to the pool in an aborted transaction state (`25P02`) or with stale variables. | `withTenantTransaction` wraps execution in `try / catch / finally`: on any error, it explicitly executes `ROLLBACK` (which natively reverts all `SET LOCAL` settings in PostgreSQL) and runs the pool reset hook before releasing the client. | `SEC-RLS-007` |
+| 8 | **Context Changes Within a Transaction** | Code attempts to switch `app.current_tenant_id` from Tenant A to Tenant B mid-transaction. | Cross-tenant workflows within a single transaction are prohibited by architecture. `bind_tenant_context(uuid)` checks if a context was already bound for the current `txid_current()` and raises `SQLSTATE 42501` (`ERR_MID_TX_TENANT_SWITCH_PROHIBITED`) if called a second time with a different UUID. | `SEC-RLS-005` |
+| 9 | **Malformed & Missing Tenant Context** | `app.current_tenant_id` is unset (`NULL`), empty string `''`, whitespace, or non-UUID text. | `app_current_tenant_id()` wraps `NULLIF(TRIM(current_setting('app.current_tenant_id', true)), '')::UUID` in an `EXCEPTION WHEN OTHERS THEN RETURN NULL` block. When `NULL`, `tenant_id = NULL` evaluates to SQL `UNKNOWN` (falsy), returning `0 rows` on `SELECT` and failing `WITH CHECK` on `INSERT`/`UPDATE`. | `QA-RLS-004`, `SEC-RLS-003` |
+| 10 | **`SECURITY DEFINER` Function Hazards** | In PostgreSQL, a `SECURITY DEFINER` function runs with the privileges of the **function owner**. If owned by a superuser or table owner without `FORCE ROW LEVEL SECURITY`, it bypasses RLS completely! |1. **Default Ban**: Domain queries must use `SECURITY INVOKER` (the default).<br>2. **Strict Rules for Any Required `SECURITY DEFINER` Helper**: Must be owned by a dedicated role with `NOBYPASSRLS`, must declare `SET search_path = pg_catalog, public`, must re-assert `app_current_tenant_id() IS NOT NULL`, and every underlying table must have `FORCE ROW LEVEL SECURITY` enabled so even the table owner cannot bypass RLS. | `SEC-RLS-008` |
+| 11 | **Privileged Database Functions & Triggers** | System triggers (such as `audit_events` hash chaining or `FOREIGN KEY` checks) execute during mutations. | Foreign keys (`ON DELETE RESTRICT`) include `tenant_id` in composite unique/foreign key constraints (`FOREIGN KEY (tenant_id, farm_id) REFERENCES farms(tenant_id, id)`) so a child row in Tenant A can **never** reference a parent row in Tenant B even at the internal FK constraint layer! | `SEC-RLS-009` |
+| 12 | **Schema & Role Permissions** | Default PostgreSQL `public` schema grants `CREATE` to `PUBLIC` in older PG versions (changed in PG 15+, but must be explicit). | Migration `0001` executes `REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO argon_app_user;`. `argon_app_user` cannot execute `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, or `GRANT`. | `QA-RLS-003` |
+| 13 | **Runtime vs. Migration vs. Audit Verifier Role Separation** | Using one DB user for both migrations and runtime queries makes `FORCE ROW LEVEL SECURITY` the only guard and allows runtime DDL injection. | Three strictly separated roles:<br>- `argon_migrator` (DDL & schema owner, `NOBYPASSRLS`, used only by migration CLI)<br>- `argon_app_user` (DML runtime pool, `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`)<br>- `argon_audit_verifier` (Read-only role on `audit_events` & `audit_checkpoints` for independent integrity verification). | `QA-RLS-003` |
+| 14 | **Adversarial Cross-Tenant Access Scenarios** | Attacker attempts: (a) IDOR (`GET /plots/<TenantB_Plot>`), (b) Body tenant forgery (`POST /plots {tenant_id: TenantB}`), (c) Cross-tenant parent FK (`POST /plots {tenant_id: TenantA, farm_id: TenantB_Farm}`), (d) Pool leakage after crash. | Covered by composite `(tenant_id, id)` foreign keys + `RESTRICTIVE` RLS `USING` and `WITH CHECK` policies + `SEC-RLS-001` through `SEC-RLS-009` adversarial test suite. | `SEC-RLS-001`..`009` |
 
-| Option | Architecture & Execution Mechanism | Real PG16 SQL & `FORCE RLS` + Non-Superuser Role? | Native `CREATE EXTENSION postgis` C-Functions? | Sandbox / Operational Constraints |
-| :--- | :--- | :---: | :---: | :--- |
-| **Option A: Native Debian 12 PostgreSQL 15/16 + PostGIS 3.3 via `apt-get` in Container** | Install `postgresql` and `postgresql-postgis` from Debian Bookworm repositories (`apt-get update && apt-get install -y postgresql postgis`) and start a local cluster on socket/port `5432` | **YES (100% Native)** | **YES (100% Native PostGIS 3.3 GEOS/PROJ)** | Requires `apt-get` outbound mirror access and gVisor shared-memory/IPC permission during Gate 3 setup |
-| **Option B: Provisioned Google Cloud SQL for PostgreSQL (`cloudsql-setup` Skill) or External Managed PG+PostGIS** | Provision a managed Google Cloud SQL PostgreSQL instance (supports `CREATE EXTENSION IF NOT EXISTS postgis;`, `SQL_ADMIN_USER` for DDL, `SQL_USER` non-superuser for RLS) | **YES (100% Native Managed Cloud SQL)** | **YES (100% Native PostGIS)** | AI Studio's `cloudsql-setup` tool automatically provisions Firebase Auth + Drizzle ORM together and requires explicit Project Owner interactive confirmation |
-| **Option C: Real PostgreSQL 16 WASM (`@electric-sql/pglite`) for SQL/RLS/Roles + Canonical PostGIS Migrations + Deterministic Geodesic/UTM Spatial Engine** | Run all SQL tables, constraints, triggers, `CREATE ROLE argon_app_user NOBYPASSRLS`, `FORCE ROW LEVEL SECURITY`, and `SET LOCAL app.current_tenant_id` tests inside real PostgreSQL 16 (`pglite`), while keeping production PostGIS DDL migrations (`geometry(Polygon, 4326)`) and executing a deterministic WGS84/UTM (`EPSG:32643`–`32646`) spatial validator for polygon closure, self-intersection, containment, overlap, and geodesic area | **YES (100% Real PG16 Engine for SQL, Roles & `FORCE RLS`)** | **Simulated via Deterministic Geodesic/UTM Engine in WASM Sandbox (Native PostGIS DDL preserved for PG server)** | Zero external network or gVisor daemon dependencies; 100% self-contained in-repo CLI verification |
-
-### 1.3 Proposed Strategy (`ADR-0003` — Awaiting Project Owner Decision)
-1. **Production Target**: Standard **PostgreSQL 16 + PostGIS 3.4** (`CREATE EXTENSION IF NOT EXISTS postgis;`).
-2. **Phase 0 Verification Hierarchy**:
-   - If the Project Owner authorizes **Option A** (attempting native Debian `postgresql` + `postgis` installation in Gate 3) or **Option B** (managed Cloud SQL / external PostgreSQL connection), both native PostGIS C-functions and `FORCE ROW LEVEL SECURITY` will run against the live PostgreSQL server daemon.
-   - If the gVisor container blocks native `apt` daemon startup and the Owner prefers not to invoke Cloud SQL provisioning during Phase 0, **Option C** guarantees that **every SQL table, trigger, `NOBYPASSRLS` role, `FORCE ROW LEVEL SECURITY` policy, and cross-tenant isolation test runs on a real PostgreSQL 16 SQL engine (`@electric-sql/pglite`)**—never JavaScript array filtering—while openly reporting that spatial predicates in the local WASM sandbox run via the deterministic geodesic/UTM engine.
-
----
-
-## 2. Database Role Separation (`REQ-P0-DB-002`)
-
-To guarantee that Row-Level Security is never accidentally bypassed in production or during QA testing, database access is split across two strictly separated PostgreSQL roles:
+### 1.3 Hardened Transaction Context Binding SQL & Composite Tenant Foreign Keys
+To prevent both mid-transaction context switching and cross-tenant foreign-key references:
 
 ```sql
--- 1. Privileged Migration & Schema Owner Role (Used ONLY by CLI migration runner)
-CREATE ROLE argon_migrator WITH LOGIN NOSUPERUSER CREATEDB CREATEROLE;
+-- 1. Composite Unique Constraints on Parent Tables for Tenant-Bound Foreign Keys
+-- Every child table references (tenant_id, parent_id) -> parent(tenant_id, id)
+-- guaranteeing at the relational constraint level that a row in Tenant A can never point to a parent in Tenant B.
+ALTER TABLE farms ADD CONSTRAINT uq_farms_tenant_id UNIQUE (tenant_id, id);
+ALTER TABLE land_parcels ADD CONSTRAINT uq_land_parcels_tenant_id UNIQUE (tenant_id, id);
+ALTER TABLE plots ADD CONSTRAINT uq_plots_tenant_id UNIQUE (tenant_id, id);
+ALTER TABLE crop_cycles ADD CONSTRAINT uq_crop_cycles_tenant_id UNIQUE (tenant_id, id);
 
--- 2. Least-Privilege Runtime Application Role (Used by API pool & RLS QA tests)
-CREATE ROLE argon_app_user WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-
--- Grant CRUD on domain tables to argon_app_user, except audit_events is INSERT/SELECT only
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO argon_app_user;
-REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_events, audit_checkpoints FROM argon_app_user;
-REVOKE TRUNCATE ON ALL TABLES IN SCHEMA public FROM argon_app_user;
-```
-
-Because every table is owned by `argon_migrator` AND specifies `ALTER TABLE <table_name> FORCE ROW LEVEL SECURITY;`, even the table owner is subject to RLS unless explicitly exempted, and `argon_app_user` (`NOBYPASSRLS`) can **never** bypass RLS under any circumstances.
-
----
-
-## 3. Fail-Closed Row-Level Security (RLS) Policy Catalog (`REQ-P0-DB-001`, `REQ-P0-DB-003`)
-
-### 3.1 Helper Function for Safe Tenant Context Extraction
-```sql
-CREATE OR REPLACE FUNCTION app_current_tenant_id() RETURNS UUID AS $$
+-- 2. Single-Assignment Transaction-Scoped Context Setter (Prevents Mid-Transaction Tenant Switching)
+CREATE OR REPLACE FUNCTION app_bind_tenant_context(p_tenant_id UUID, p_user_id UUID) RETURNS VOID AS $$
 DECLARE
-    raw_val TEXT;
+    v_existing_tenant TEXT;
+    v_existing_txid TEXT;
+    v_current_txid TEXT;
 BEGIN
-    raw_val := NULLIF(TRIM(current_setting('app.current_tenant_id', true)), '');
-    IF raw_val IS NULL THEN
-        RETURN NULL;
+    IF p_tenant_id IS NULL THEN
+        RAISE EXCEPTION 'ERR_INVALID_TENANT_CONTEXT: tenant_id cannot be NULL' USING ERRCODE = '42501';
     END IF;
-    RETURN raw_val::UUID;
-EXCEPTION WHEN OTHERS THEN
-    -- Fail closed (NULL) if setting is malformed or not a valid UUID
-    RETURN NULL;
+
+    v_current_txid := txid_current()::TEXT;
+    v_existing_txid := NULLIF(current_setting('app.bound_txid', true), '');
+    v_existing_tenant := NULLIF(current_setting('app.current_tenant_id', true), '');
+
+    -- Prohibit changing tenant_id once bound inside the same transaction ID
+    IF v_existing_txid = v_current_txid AND v_existing_tenant IS NOT NULL AND v_existing_tenant <> p_tenant_id::TEXT THEN
+        RAISE EXCEPTION 'ERR_MID_TX_TENANT_SWITCH_PROHIBITED: Cannot switch tenant context within an active transaction'
+            USING ERRCODE = '42501';
+    END IF;
+
+    PERFORM set_config('app.bound_txid', v_current_txid, true);
+    PERFORM set_config('app.current_tenant_id', p_tenant_id::TEXT, true);
+    PERFORM set_config('app.current_user_id', COALESCE(p_user_id::TEXT, ''), true);
 END;
-$$ LANGUAGE plpgsql STABLE SECURITY INVOKER;
+$$ LANGUAGE plpgsql VOLATILE SECURITY INVOKER;
 ```
-
-### 3.2 Universal RLS Policy Pattern Applied to All Tenant-Scoped Tables
-The following exact DDL pattern is applied to all tenant-scoped tables (`tenant_entitlements`, `user_accounts`, `auth_session_families`, `land_parcels`, `land_relationships`, `farms`, `farm_management_assignments`, `plots`, `crop_cycles`, `activity_records`, `evidence_attachments`, `harvest_records`, `produce_lots`, `produce_lot_harvest_links`, `voice_drafts`, `sync_queue_records`, `sync_conflict_records`, `audit_events`, `audit_checkpoints`, and the 4 `ext_*` tables):
-
-```sql
-ALTER TABLE <table_name> ENABLE ROW LEVEL SECURITY;
-ALTER TABLE <table_name> FORCE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS tenant_isolation_policy ON <table_name>;
-
-CREATE POLICY tenant_isolation_policy ON <table_name>
-    AS RESTRICTIVE
-    FOR ALL
-    TO argon_app_user
-    USING (tenant_id = app_current_tenant_id())
-    WITH CHECK (tenant_id = app_current_tenant_id());
-```
-
-### 3.3 Fail-Closed Verification Behavior
-1. **Unset Context (`app.current_tenant_id` not set)**: `app_current_tenant_id()` returns `NULL`. In SQL three-valued logic, `tenant_id = NULL` evaluates to `UNKNOWN` (falsy). Therefore:
-   - `SELECT * FROM farms` returns **`0 rows`**.
-   - `INSERT`, `UPDATE`, and `DELETE` fail immediately.
-2. **Cross-Tenant Read/Update/Delete**: When `SET LOCAL app.current_tenant_id = '<Tenant_A>'`, rows with `tenant_id = '<Tenant_B>'` are invisible to `SELECT`, `UPDATE`, and `DELETE` (`0 rows` affected).
-3. **Cross-Tenant Insert**: When `SET LOCAL app.current_tenant_id = '<Tenant_A>'`, an `INSERT` containing `tenant_id = '<Tenant_B>'` violates the `WITH CHECK` clause and aborts the transaction with PostgreSQL error `42501` (`new row violates row-level security policy`).
 
 ---
 
-## 4. Spatial Geometry & Geodesic Area Architecture (`REQ-P0-DOM-002`, `REQ-P0-DOM-003`)
+## 2. Corrective Workstream B — Four-Level PostgreSQL & PostGIS Verification Architecture
 
-### 4.1 Coordinate Reference Systems (CRS)
-- **Storage CRS**: `EPSG:4326` (WGS 84 longitude/latitude degrees), stored both as validated GeoJSON (`boundary_geojson JSONB`) and PostGIS geometry (`geom geometry(Polygon, 4326)`).
-- **Area Computation Projection (India UTM Zones)**:
-  - Western India / Maharashtra / Gujarat ($72^\circ\text{E}$ to $78^\circ\text{E}$): **`EPSG:32643` (WGS 84 / UTM zone 43N)**
-  - Central India ($78^\circ\text{E}$ to $84^\circ\text{E}$): **`EPSG:32644` (WGS 84 / UTM zone 44N)**
-  - Eastern India ($84^\circ\text{E}$ to $90^\circ\text{E}$): **`EPSG:32645` (WGS 84 / UTM zone 45N)**
-  - North-East India ($90^\circ\text{E}$ to $96^\circ\text{E}$): **`EPSG:32646` (WGS 84 / UTM zone 46N)**
-  - Or direct WGS84 spheroidal geodesic area (`ST_Area(geom::geography) / 10000.0` in hectares).
+### 2.1 Explicit Separation of the Four Verification Levels
+In accordance with Corrective Workstream B, the engineering foundation strictly distinguishes four distinct verification levels and prohibits conflating them:
 
-### 4.2 Spatial Validation SQL & Topological Rules
-1. **Ring Closure & Minimum Vertices**: Exterior ring must contain $\ge 4$ coordinate pairs where $P_0 = P_{n-1}$.
-2. **Topological Validity**: `ST_IsValid(geom) = TRUE` (no self-intersecting bow-tie edges or spikes).
-3. **Plot-in-Farm Containment**: `ST_CoveredBy(plot.geom, farm.geom) = TRUE` (with a `0.5m` GPS jitter buffer tolerance configurable per tenant).
-4. **Sibling Plot Non-Overlap**: For any existing active plot $p_2$ in the same `farm_id` ($p_2.\text{id} \ne \text{plot.id}$): `ST_Overlaps(plot.geom, p_2.geom) = FALSE` and interior intersection area $< 1.0\text{ m}^2$.
+| Verification Level | Name & Scope | Execution Engine Required | What It Proves | What It Does NOT Prove |
+| :--- | :--- | :--- | :--- | :--- |
+| **Level A** | **PostgreSQL SQL, Role & RLS Verification** | Genuine PostgreSQL 16 C-engine (runs natively in `@electric-sql/pglite@0.6.1` WASM or native PostgreSQL 15/16 server daemon) | Proves SQL DDL, composite `(tenant_id, id)` foreign keys, triggers, `argon_app_user` (`NOBYPASSRLS`), `ENABLE`/`FORCE ROW LEVEL SECURITY`, and `app_bind_tenant_context()` transaction isolation. | **Does NOT test or prove native PostGIS C-extensions (`libgeos`/`libproj`)**. |
+| **Level B** | **Native PostgreSQL + PostGIS Integration Testing** | Genuine PostgreSQL 15/16 server daemon with compiled `postgis` 3.3/3.4 extension (`CREATE EXTENSION postgis;`) | Proves native PostGIS spatial types (`geometry(MultiPolygon,4326)`, `geography(MultiPolygon,4326)`), `ST_IsValid`, `ST_Area(geom::geography, true)`, `ST_CoveredBy`, `ST_Intersection`, and GiST spatial indexes. | Cannot run inside vanilla `@electric-sql/pglite` WASM because PGLite does not bundle `postgis`. |
+| **Level C** | **Deterministic Spatial Algorithm Testing Outside PostGIS** | Pure TypeScript Geodesic (Karney WGS84 ellipsoid) & DE-9IM Planar/Spherical Topology Engine | Proves mathematical correctness of offline mobile/client geometry pre-validation, WGS84 spheroidal area discrepancy math, ring closure, hole subtraction, and sibling-plot intersection rules in environments lacking native PostGIS. | **Is NOT a substitute for Level B or Level D native PostGIS verification.** |
+| **Level D** | **Production PostGIS Migration Validation** | Genuine PostgreSQL 15/16 + PostGIS 3.3/3.4 server executing the unmodified production `.sql` migration bundle (`0001`..`0005`) | Proves that all production DDL migrations, spatial GiST indexes, spatial check constraints, and rollback/verify scripts apply cleanly without syntax or extension errors on a real PostGIS server. | Cannot be certified on PGLite alone. |
 
----
+> **Governance Rule**: **The spatial foundation is NOT declared production-ready until both Level B and Level D are executed and evidenced on a genuine PostgreSQL + PostGIS environment.** Testing on PGLite (Level A) + TypeScript Spatial Validator (Level C) provides local sandbox regression coverage for SQL/RLS and mathematical spatial logic, and must always be labeled `Level A + Level C Verified (Level B/D Pending Native PostGIS Execution)` whenever native PostGIS is unavailable in a sandboxed container.
 
-## 5. Indexing, Migration & Backup Strategy
+### 2.2 Empirical Feasibility & Reproducible Execution Method for Levels A, B, C, and D
 
-1. **Primary & Composite B-Tree Indexes**:
-   - Every table is indexed on `(tenant_id, id)` and `(tenant_id, public_display_id)`.
-   - `farm_management_assignments`: `CREATE INDEX idx_fma_lookup ON farm_management_assignments (tenant_id, farm_id, assigned_user_id, status, valid_from, valid_to);`
-   - `audit_events`: `CREATE UNIQUE INDEX idx_audit_tenant_seq ON audit_events (tenant_id, sequence_no);`
-2. **Spatial GiST Indexes (PostGIS)**:
-   - `CREATE INDEX idx_farms_geom ON farms USING GIST (geom);`
-   - `CREATE INDEX idx_plots_geom ON plots USING GIST (geom);`
-3. **Forward-Only Versioned Migrations**: Stored as numbered SQL files (`0001_init_extensions_and_roles.sql`, `0002_core_domain_tables.sql`, `0003_rls_policies.sql`, `0004_audit_immutability_triggers.sql`, `0005_phase2_extension_hooks.sql`) tracked in `schema_migrations (version, checksum_sha256, applied_at)`.
+During Gate 0 and the Gate 2 Corrective Review, we inspected the container's package configuration:
+- `/etc/apt/sources.list` and `/etc/apt/sources.list.d/debian.sources` exist for `Debian GNU/Linux 12 (bookworm)`.
+- `/var/lib/apt/lists/` is initially unpopulated (`0 files`) until `apt-get update` is executed.
+- No `postgres` or `postgis` binaries are pre-installed in the base container image.
+
+Therefore, we define the following **Reproducible Multi-Environment Verification Protocol** for Gate 3/4 (to be executed only after Project Owner approval of Gate 2):
+
+| Environment Option | Target Verification Levels | Exact Target Stack & Versions | Reproducible Setup & Test Commands | Preconditions & Limitations |
+| :--- | :--- | :--- | :--- | :--- |
+| **Environment 1: Local Container Native Debian 12 PostgreSQL + PostGIS** *(Attempted First in Gate 3/4 if authorized)* | **Levels A, B, C, and D (Complete)** | Debian 12 Bookworm `postgresql-15` (`15.x`) + `postgresql-15-postgis-3` (`PostGIS 3.3.x`, `GEOS 3.11`, `PROJ 9.1`) | 1. `apt-get update && apt-get install -y postgresql postgresql-postgis postgis`<br>2. `pg_ctlcluster 15 main start`<br>3. `su - postgres -c "psql -f sql/0001_roles_and_extensions.sql"`<br>4. `npm run test:db:postgis` (runs as `argon_app_user NOBYPASSRLS`) | Requires outbound access to `deb.debian.org` and gVisor SYSV/POSIX shared memory support for `pg_ctlcluster`. |
+| **Environment 2: GitHub Actions / Docker CI Service Container** *(Standard External CI Verification)* | **Levels A, B, C, and D (Complete)** | Official `postgis/postgis:16-3.4-alpine` (`PostgreSQL 16.4`, `PostGIS 3.4.2`, `GEOS 3.12`, `PROJ 9.3`) | 1. Service container `postgis/postgis:16-3.4-alpine` on port `5432`<br>2. `npm run db:migrate:prod`<br>3. `npm run test:level-a-rls && npm run test:level-b-postgis && npm run test:level-d-migrations` | Runs automatically on every GitHub push/PR on the `main` branch where Docker service containers are natively supported. |
+| **Environment 3: Owner-Authorized Managed PostgreSQL + PostGIS** *(Optional Staging Validation)* | **Levels A, B, C, and D (Complete)** | AWS RDS PostgreSQL `16.4` + PostGIS `3.4` (`ap-south-1`) or GCP Cloud SQL PostgreSQL `16` + PostGIS `3.4` (`asia-south1`) | 1. Inject `STAGING_DATABASE_ADMIN_URL` and `STAGING_DATABASE_APP_URL`<br>2. `npm run db:migrate:prod`<br>3. `npm run test:all-levels` | Requires explicit Project Owner authorization and credentials; **never provisioned without Owner approval**. |
+| **Environment 4: Local In-Process WASM Sandbox (`@electric-sql/pglite@0.6.1` + Geodesic Engine)** *(Always Available In-Container)* | **Level A (Real PG16 SQL/RLS) + Level C (Deterministic Geodesic/Topology) ONLY** | `@electric-sql/pglite@0.6.1` (`PostgreSQL 16.3 WASM`), extensions: `pgcrypto`, `uuid-ossp`, `btree_gist` | `npm run test:level-a-rls && npm run test:level-c-spatial` | Zero network or daemon dependencies; **explicitly reports Level B & Level D as `SKIPPED_REQUIRES_NATIVE_POSTGIS_DAEMON`**. |
+
+### 2.3 Required Test Evidence Metadata for Gate 4 Reports
+Every Gate 4 database and spatial test run must emit a signed JSON/Markdown evidence header recording:
+- `verificationLevelsExecuted`: subset of `['LEVEL_A_PG_SQL_RLS', 'LEVEL_B_NATIVE_POSTGIS', 'LEVEL_C_DETERMINISTIC_SPATIAL', 'LEVEL_D_PROD_POSTGIS_MIGRATIONS']`
+- `postgresVersion`: output of `SELECT version();`
+- `postgisFullVersion`: output of `SELECT PostGIS_Full_Version();` (or `'NOT_AVAILABLE_IN_PGLITE_WASM'` when running Environment 4)
+- `installedExtensions`: output of `SELECT extname, extversion FROM pg_extension;`
+- `runtimeRoleAttributes`: output of `SELECT rolname, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname IN ('argon_migrator', 'argon_app_user', 'argon_audit_verifier');`
+- `rlsTableEnforcement`: output of `SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r';`
+- `gitCommitOrTreeSha256`: repository artifact hash manifest.
