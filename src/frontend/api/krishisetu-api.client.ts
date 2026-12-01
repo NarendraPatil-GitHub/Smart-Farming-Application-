@@ -24,6 +24,18 @@ import {
   UpdateCropCycleRequestDto,
   UpdateFarmActivityRequestDto,
 } from '../../backend/core-domain/dto/crop-activity.dto';
+import {
+  CreateHarvestRequestDto,
+  CreateProduceLotRequestDto,
+  HarvestFilterQueryDto,
+  HarvestRecordResponseDto,
+  ProduceInventoryOverviewDto,
+  ProduceLotFilterQueryDto,
+  ProduceLotResponseDto,
+  UpdateHarvestRequestDto,
+  UpdateProduceLotRequestDto,
+  UpdateProduceLotStorageRequestDto,
+} from '../../backend/core-domain/dto/harvest-produce.dto';
 
 export interface ActiveFarmerSession {
   readonly tenantId: string;
@@ -41,6 +53,13 @@ export interface PendingOfflineActivityItem {
   readonly clientActivityId: string;
   readonly tenantId: string;
   readonly payload: CreateFarmActivityRequestDto;
+  readonly queuedAtIso: string;
+}
+
+export interface PendingOfflineHarvestItem {
+  readonly clientHarvestId: string;
+  readonly tenantId: string;
+  readonly payload: CreateHarvestRequestDto;
   readonly queuedAtIso: string;
 }
 
@@ -67,6 +86,7 @@ export class FarmerApiClientError extends Error {
 
 const SESSION_STORAGE_KEY = 'krishisetu_farmer_session_v1';
 const OFFLINE_ACTIVITY_QUEUE_KEY = 'krishisetu_pending_activities_v1';
+const OFFLINE_HARVEST_QUEUE_KEY = 'krishisetu_pending_harvests_v1';
 
 export function loadSavedFarmerSession(): ActiveFarmerSession | null {
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -176,6 +196,89 @@ export function removePendingOfflineActivity(
     );
     window.localStorage.setItem(
       OFFLINE_ACTIVITY_QUEUE_KEY,
+      JSON.stringify(remaining)
+    );
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+export function loadPendingOfflineHarvests(
+  tenantId: string
+): readonly PendingOfflineHarvestItem[] {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return [];
+  }
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_HARVEST_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as PendingOfflineHarvestItem[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item.tenantId === tenantId);
+  } catch {
+    return [];
+  }
+}
+
+export function enqueuePendingOfflineHarvest(
+  tenantId: string,
+  payload: CreateHarvestRequestDto
+): PendingOfflineHarvestItem {
+  const clientHarvestId =
+    payload.clientHarvestId?.trim() ||
+    `offline-hrv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const item: PendingOfflineHarvestItem = {
+    clientHarvestId,
+    tenantId,
+    payload: {
+      ...payload,
+      clientHarvestId,
+    },
+    queuedAtIso: new Date().toISOString(),
+  };
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(OFFLINE_HARVEST_QUEUE_KEY);
+      const existing: PendingOfflineHarvestItem[] = raw ? JSON.parse(raw) : [];
+      const deduplicated = existing.filter(
+        (e) =>
+          !(
+            e.tenantId === tenantId &&
+            e.clientHarvestId === item.clientHarvestId
+          )
+      );
+      deduplicated.push(item);
+      window.localStorage.setItem(
+        OFFLINE_HARVEST_QUEUE_KEY,
+        JSON.stringify(deduplicated)
+      );
+    } catch {
+      // Ignore quota issues
+    }
+  }
+
+  return item;
+}
+
+export function removePendingOfflineHarvest(
+  tenantId: string,
+  clientHarvestId: string
+): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_HARVEST_QUEUE_KEY);
+    if (!raw) return;
+    const existing: PendingOfflineHarvestItem[] = JSON.parse(raw);
+    const remaining = existing.filter(
+      (e) =>
+        !(e.tenantId === tenantId && e.clientHarvestId === clientHarvestId)
+    );
+    window.localStorage.setItem(
+      OFFLINE_HARVEST_QUEUE_KEY,
       JSON.stringify(remaining)
     );
   } catch {
@@ -576,6 +679,163 @@ export class KrishiSetuApiClient {
       }
     );
     return parseApiResponse<FarmActivityResponseDto>(res);
+  }
+
+  // ==========================================================================
+  // WU-P0-34: HARVEST & PRODUCE LOT MANAGEMENT API CLIENT METHODS
+  // ==========================================================================
+  public async listHarvests(
+    session: ActiveFarmerSession,
+    filters?: HarvestFilterQueryDto
+  ): Promise<PaginatedListResponse<HarvestRecordResponseDto>> {
+    const params = new URLSearchParams({ page: '1', pageSize: '100' });
+    if (filters?.farmId) params.set('farmId', filters.farmId);
+    if (filters?.plotId) params.set('plotId', filters.plotId);
+    if (filters?.cropCycleId) params.set('cropCycleId', filters.cropCycleId);
+    if (filters?.fromDate) params.set('fromDate', filters.fromDate);
+    if (filters?.toDate) params.set('toDate', filters.toDate);
+
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/harvests?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<PaginatedListResponse<HarvestRecordResponseDto>>(
+      res
+    );
+  }
+
+  public async getHarvest(
+    session: ActiveFarmerSession,
+    harvestId: string
+  ): Promise<HarvestRecordResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/harvests/${harvestId}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<HarvestRecordResponseDto>(res);
+  }
+
+  public async createHarvest(
+    session: ActiveFarmerSession,
+    dto: CreateHarvestRequestDto
+  ): Promise<HarvestRecordResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/harvests`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<HarvestRecordResponseDto>(res);
+  }
+
+  public async updateHarvest(
+    session: ActiveFarmerSession,
+    harvestId: string,
+    dto: UpdateHarvestRequestDto
+  ): Promise<HarvestRecordResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/harvests/${harvestId}`, {
+      method: 'PATCH',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<HarvestRecordResponseDto>(res);
+  }
+
+  public async listProduceLots(
+    session: ActiveFarmerSession,
+    filters?: ProduceLotFilterQueryDto
+  ): Promise<PaginatedListResponse<ProduceLotResponseDto>> {
+    const params = new URLSearchParams({ page: '1', pageSize: '100' });
+    if (filters?.farmId) params.set('farmId', filters.farmId);
+    if (filters?.plotId) params.set('plotId', filters.plotId);
+    if (filters?.cropCycleId) params.set('cropCycleId', filters.cropCycleId);
+    if (filters?.harvestId) params.set('harvestId', filters.harvestId);
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.storageType) params.set('storageType', filters.storageType);
+    if (filters?.qualityGrade) params.set('qualityGrade', filters.qualityGrade);
+
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/produce-lots?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<PaginatedListResponse<ProduceLotResponseDto>>(res);
+  }
+
+  public async getProduceLot(
+    session: ActiveFarmerSession,
+    lotId: string
+  ): Promise<ProduceLotResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/produce-lots/${lotId}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<ProduceLotResponseDto>(res);
+  }
+
+  public async createProduceLot(
+    session: ActiveFarmerSession,
+    dto: CreateProduceLotRequestDto
+  ): Promise<ProduceLotResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/produce-lots`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<ProduceLotResponseDto>(res);
+  }
+
+  public async updateProduceLot(
+    session: ActiveFarmerSession,
+    lotId: string,
+    dto: UpdateProduceLotRequestDto
+  ): Promise<ProduceLotResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/produce-lots/${lotId}`, {
+      method: 'PATCH',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<ProduceLotResponseDto>(res);
+  }
+
+  public async updateProduceLotStorage(
+    session: ActiveFarmerSession,
+    lotId: string,
+    dto: UpdateProduceLotStorageRequestDto
+  ): Promise<ProduceLotResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/produce-lots/${lotId}/storage`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<ProduceLotResponseDto>(res);
+  }
+
+  public async getProduceInventoryOverview(
+    session: ActiveFarmerSession,
+    filters?: { farmId?: string; plotId?: string; cropCycleId?: string }
+  ): Promise<ProduceInventoryOverviewDto> {
+    const params = new URLSearchParams();
+    if (filters?.farmId) params.set('farmId', filters.farmId);
+    if (filters?.plotId) params.set('plotId', filters.plotId);
+    if (filters?.cropCycleId) params.set('cropCycleId', filters.cropCycleId);
+    const queryStr = params.toString() ? `?${params.toString()}` : '';
+
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/produce-inventory/overview${queryStr}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<ProduceInventoryOverviewDto>(res);
   }
 }
 

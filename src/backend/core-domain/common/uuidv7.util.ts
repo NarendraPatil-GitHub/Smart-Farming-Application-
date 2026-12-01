@@ -44,7 +44,7 @@ export function generateUuidV7(nowMs: number = Date.now()): string {
 export function buildPublicDisplayId(
   tenantCode: string,
   stateCode: string | null | undefined,
-  entityPrefix: 'USR' | 'FRM' | 'PRC' | 'PLT' | 'CRP' | 'ACT',
+  entityPrefix: 'USR' | 'FRM' | 'PRC' | 'PLT' | 'CRP' | 'ACT' | 'HRV' | 'LOT',
   uuidV7: string
 ): string {
   const cleanTenant =

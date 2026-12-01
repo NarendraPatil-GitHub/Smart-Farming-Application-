@@ -10,6 +10,7 @@ import {
   Home,
   Layers,
   MapPin,
+  Package,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -36,15 +37,29 @@ import {
   FarmActivityResponseDto,
 } from './backend/core-domain/dto/crop-activity.dto';
 import {
+  CreateHarvestRequestDto,
+  CreateProduceLotRequestDto,
+  HarvestRecordResponseDto,
+  ProduceInventoryOverviewDto,
+  ProduceLotResponseDto,
+  UpdateHarvestRequestDto,
+  UpdateProduceLotRequestDto,
+  UpdateProduceLotStorageRequestDto,
+} from './backend/core-domain/dto/harvest-produce.dto';
+import {
   ActiveFarmerSession,
   defaultKrishiSetuApi,
   enqueuePendingOfflineActivity,
+  enqueuePendingOfflineHarvest,
   FarmerApiClientError,
   KrishiSetuApiClient,
   loadPendingOfflineActivities,
+  loadPendingOfflineHarvests,
   loadSavedFarmerSession,
   PendingOfflineActivityItem,
+  PendingOfflineHarvestItem,
   removePendingOfflineActivity,
+  removePendingOfflineHarvest,
   saveFarmerSession,
 } from './frontend/api/krishisetu-api.client';
 import {
@@ -62,6 +77,14 @@ import {
   ParcelWorkflowModal,
   PlotWorkflowModal,
 } from './frontend/components/FarmerWorkflowModals';
+import {
+  CreateOrEditProduceLotModal,
+  HomeHarvestProduceSection,
+  PlotHarvestSummaryStrip,
+  ProduceLotsManagementScreen,
+  RecordHarvestModal,
+  UpdateProduceLotStorageModal,
+} from './frontend/components/HarvestProduceSection';
 import {
   FARMER_TRANSLATIONS,
   INDIAN_LOCATION_PRESETS,
@@ -85,7 +108,8 @@ export type ActiveScreen =
   | 'FARM_DETAIL'
   | 'PARCELS_LIST'
   | 'PARCEL_DETAIL'
-  | 'PLOTS_LIST';
+  | 'PLOTS_LIST'
+  | 'PRODUCE_LOTS';
 
 export type ActiveModal =
   | null
@@ -97,7 +121,12 @@ export type ActiveModal =
   | 'EDIT_PLOT'
   | 'START_CROP'
   | 'RECORD_ACTIVITY'
-  | 'ACTIVITY_TIMELINE';
+  | 'ACTIVITY_TIMELINE'
+  | 'RECORD_HARVEST'
+  | 'EDIT_HARVEST'
+  | 'CREATE_PRODUCE_LOT'
+  | 'EDIT_PRODUCE_LOT'
+  | 'UPDATE_LOT_STORAGE';
 
 export interface KrishiSetuAppProps {
   readonly apiClient?: KrishiSetuApiClient;
@@ -126,6 +155,15 @@ export function App(props: KrishiSetuAppProps) {
   >(null);
   const [selectedCropCycleIdForActivity, setSelectedCropCycleIdForActivity] =
     useState<string | null>(null);
+  const [selectedHarvestIdForLot, setSelectedHarvestIdForLot] = useState<
+    string | null
+  >(null);
+  const [editingHarvest, setEditingHarvest] =
+    useState<HarvestRecordResponseDto | null>(null);
+  const [editingProduceLot, setEditingProduceLot] =
+    useState<ProduceLotResponseDto | null>(null);
+  const [storageTargetLot, setStorageTargetLot] =
+    useState<ProduceLotResponseDto | null>(null);
 
   // Persisted Domain Data
   const [farms, setFarms] = useState<readonly FarmResponseDto[]>([]);
@@ -139,6 +177,17 @@ export function App(props: KrishiSetuAppProps) {
   >([]);
   const [pendingOfflineActivities, setPendingOfflineActivities] = useState<
     readonly PendingOfflineActivityItem[]
+  >([]);
+  const [harvests, setHarvests] = useState<readonly HarvestRecordResponseDto[]>(
+    []
+  );
+  const [produceLots, setProduceLots] = useState<
+    readonly ProduceLotResponseDto[]
+  >([]);
+  const [inventoryOverview, setInventoryOverview] =
+    useState<ProduceInventoryOverviewDto | null>(null);
+  const [pendingOfflineHarvests, setPendingOfflineHarvests] = useState<
+    readonly PendingOfflineHarvestItem[]
   >([]);
 
   // UI Feedback & Loading states
@@ -270,21 +319,38 @@ export function App(props: KrishiSetuAppProps) {
       setIsLoadingData(true);
       try {
         await apiClient.ensureSessionReady(activeSession);
-        const [farmsRes, parcelsRes, plotsRes, cropsRes, activitiesRes] =
-          await Promise.all([
-            apiClient.listFarms(activeSession),
-            apiClient.listParcels(activeSession),
-            apiClient.listPlots(activeSession),
-            apiClient.listCropCycles(activeSession),
-            apiClient.listActivities(activeSession),
-          ]);
+        const [
+          farmsRes,
+          parcelsRes,
+          plotsRes,
+          cropsRes,
+          activitiesRes,
+          harvestsRes,
+          produceLotsRes,
+          inventoryRes,
+        ] = await Promise.all([
+          apiClient.listFarms(activeSession),
+          apiClient.listParcels(activeSession),
+          apiClient.listPlots(activeSession),
+          apiClient.listCropCycles(activeSession),
+          apiClient.listActivities(activeSession),
+          apiClient.listHarvests(activeSession),
+          apiClient.listProduceLots(activeSession),
+          apiClient.getProduceInventoryOverview(activeSession),
+        ]);
         setFarms(farmsRes.items);
         setParcels(parcelsRes.items);
         setPlots(plotsRes.items);
         setCropCycles(cropsRes.items);
         setActivities(activitiesRes.items);
+        setHarvests(harvestsRes.items);
+        setProduceLots(produceLotsRes.items);
+        setInventoryOverview(inventoryRes);
         setPendingOfflineActivities(
           loadPendingOfflineActivities(activeSession.tenantId)
+        );
+        setPendingOfflineHarvests(
+          loadPendingOfflineHarvests(activeSession.tenantId)
         );
       } catch (err) {
         const msg =
@@ -1130,6 +1196,300 @@ export function App(props: KrishiSetuAppProps) {
     }
   };
 
+  // ==========================================================================
+  // WU-P0-34: HARVEST & PRODUCE LOT WORKFLOW HANDLERS
+  // ==========================================================================
+  const openRecordHarvestModal = (
+    targetPlotId?: string,
+    targetCropCycleId?: string
+  ) => {
+    if (cropCycles.length === 0) {
+      openStartCropModal(targetPlotId);
+      return;
+    }
+    setEditingHarvest(null);
+    setSelectedPlotIdForCrop(targetPlotId ?? cropCycles[0]?.plotId ?? null);
+    setSelectedCropCycleIdForActivity(
+      targetCropCycleId ?? cropCycles[0]?.cropCycleId ?? null
+    );
+    setBannerMessage(null);
+    setActiveModal('RECORD_HARVEST');
+  };
+
+  const openEditHarvestModal = (harvest: HarvestRecordResponseDto) => {
+    setEditingHarvest(harvest);
+    setSelectedPlotIdForCrop(harvest.plotId);
+    setSelectedCropCycleIdForActivity(harvest.cropCycleId);
+    setBannerMessage(null);
+    setActiveModal('EDIT_HARVEST');
+  };
+
+  const openCreateProduceLotModal = (targetHarvestId?: string) => {
+    if (harvests.length === 0) {
+      openRecordHarvestModal();
+      return;
+    }
+    setEditingProduceLot(null);
+    setSelectedHarvestIdForLot(
+      targetHarvestId ?? harvests[0]?.harvestId ?? null
+    );
+    setBannerMessage(null);
+    setActiveModal('CREATE_PRODUCE_LOT');
+  };
+
+  const openEditProduceLotModal = (lot: ProduceLotResponseDto) => {
+    setEditingProduceLot(lot);
+    setSelectedHarvestIdForLot(lot.harvestId);
+    setBannerMessage(null);
+    setActiveModal('EDIT_PRODUCE_LOT');
+  };
+
+  const openUpdateLotStorageModal = (lot: ProduceLotResponseDto) => {
+    setStorageTargetLot(lot);
+    setBannerMessage(null);
+    setActiveModal('UPDATE_LOT_STORAGE');
+  };
+
+  const handleRecordHarvestSubmit = async (
+    dto: CreateHarvestRequestDto
+  ): Promise<HarvestRecordResponseDto | null> => {
+    if (!session) return null;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+
+    if (editingHarvest) {
+      try {
+        const updated = await apiClient.updateHarvest(
+          session,
+          editingHarvest.harvestId,
+          {
+            harvestDate: dto.harvestDate,
+            harvestType: dto.harvestType,
+            quantity: dto.quantity,
+            unit: dto.unit,
+            estimatedQualityGrade: dto.estimatedQualityGrade,
+            harvestingMethod: dto.harvestingMethod,
+            labourCount: dto.labourCount,
+            harvestCostInr: dto.harvestCostInr,
+            harvestNotes: dto.harvestNotes,
+            photos: dto.photos,
+          }
+        );
+        await loadAllWorkspaceData(session);
+        setEditingHarvest(null);
+        setActiveModal(null);
+        setBannerMessage({
+          type: 'success',
+          title: updated.feedback?.message ?? 'Harvest Updated',
+          detail:
+            updated.feedback?.nextStepHint ??
+            `Updated harvest record for ${updated.cropName}.`,
+        });
+        return updated;
+      } catch (err) {
+        setBannerMessage({
+          type: 'error',
+          title:
+            err instanceof FarmerApiClientError
+              ? err.title
+              : 'Could Not Update Harvest',
+          detail:
+            err instanceof FarmerApiClientError
+              ? err.farmerFriendlyMessage
+              : 'Please check the updated harvest quantity and date.',
+        });
+        return null;
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
+
+    if (!isOnline) {
+      enqueuePendingOfflineHarvest(session.tenantId, dto);
+      setPendingOfflineHarvests(
+        loadPendingOfflineHarvests(session.tenantId)
+      );
+      setActiveModal(null);
+      setIsSubmitting(false);
+      setBannerMessage({
+        type: 'info',
+        title: t.offlineQueuedBadge,
+        detail:
+          'Your harvest record was saved offline on this device and will synchronize without duplicates when connection returns.',
+      });
+      return null;
+    }
+
+    try {
+      const created = await apiClient.createHarvest(session, dto);
+      await loadAllWorkspaceData(session);
+      setBannerMessage({
+        type: 'success',
+        title: created.feedback?.message ?? 'Harvest Recorded',
+        detail:
+          created.feedback?.nextStepHint ??
+          `Recorded ${created.quantity} ${created.unit} of ${created.cropName}.`,
+      });
+      return created;
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Could Not Save Harvest',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please check the harvest date, quantity, and unit.',
+      });
+      return null;
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCreateProduceLotSubmit = async (
+    dto: CreateProduceLotRequestDto
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const created = await apiClient.createProduceLot(session, dto);
+      await loadAllWorkspaceData(session);
+      setActiveModal(null);
+      setBannerMessage({
+        type: 'success',
+        title: created.feedback?.message ?? 'Produce Lot Created',
+        detail:
+          created.feedback?.nextStepHint ??
+          `Created lot ${created.publicDisplayId} (${created.quantity} ${created.unit}).`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Check Lot Quantity',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please make sure the lot quantity does not exceed the remaining harvest balance.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUpdateProduceLotSubmit = async (
+    lotId: string,
+    dto: UpdateProduceLotRequestDto
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const updated = await apiClient.updateProduceLot(session, lotId, dto);
+      await loadAllWorkspaceData(session);
+      setEditingProduceLot(null);
+      setActiveModal(null);
+      setBannerMessage({
+        type: 'success',
+        title: updated.feedback?.message ?? 'Produce Lot Updated',
+        detail:
+          updated.feedback?.nextStepHint ??
+          `Updated lot ${updated.publicDisplayId} (${updated.farmerFriendlyStatusLabel}).`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Could Not Update Produce Lot',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please check the lot quantity and quality details.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUpdateProduceLotStorageSubmit = async (
+    lotId: string,
+    dto: UpdateProduceLotStorageRequestDto
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const updated = await apiClient.updateProduceLotStorage(
+        session,
+        lotId,
+        dto
+      );
+      await loadAllWorkspaceData(session);
+      setStorageTargetLot(null);
+      setActiveModal(null);
+      setBannerMessage({
+        type: 'success',
+        title: updated.feedback?.message ?? 'Storage Details Saved',
+        detail:
+          updated.feedback?.nextStepHint ??
+          `Saved storage information for ${updated.publicDisplayId}.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Could Not Save Storage Details',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please check the storage type, location, and date.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSyncOfflineHarvests = async () => {
+    if (!session) return;
+    const queue = loadPendingOfflineHarvests(session.tenantId);
+    if (queue.length === 0) return;
+
+    setIsSubmitting(true);
+    try {
+      for (const item of queue) {
+        await apiClient.createHarvest(session, item.payload);
+        removePendingOfflineHarvest(session.tenantId, item.clientHarvestId);
+      }
+      await loadAllWorkspaceData(session);
+      setBannerMessage({
+        type: 'success',
+        title: 'Offline Harvests Synchronized',
+        detail: `Synchronized ${queue.length} pending harvest record(s).`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title: 'Harvest Sync Interrupted',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Some offline harvest records could not be synced yet. They remain safely queued.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const formatSoilLabel = (code: string): string => {
     switch (code) {
       case 'BLACK_COTTON_REGUR':
@@ -1237,6 +1597,20 @@ export function App(props: KrishiSetuAppProps) {
             }`}
           >
             {t.navPlots}
+          </a>
+          <a
+            href="#produce-lots"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveScreen('PRODUCE_LOTS');
+            }}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeScreen === 'PRODUCE_LOTS'
+                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                : 'hover:text-slate-900'
+            }`}
+          >
+            {t.navProduceLots}
           </a>
         </nav>
 
@@ -1685,6 +2059,31 @@ export function App(props: KrishiSetuAppProps) {
                   }
                   onSyncOfflineActivities={() =>
                     void handleSyncOfflineActivities()
+                  }
+                />
+
+                {/* WU-P0-34: Harvest & Produce Lots Section on Home Screen */}
+                <HomeHarvestProduceSection
+                  t={t}
+                  farms={farms}
+                  plots={plots}
+                  cropCycles={cropCycles}
+                  harvests={harvests}
+                  produceLots={produceLots}
+                  inventoryOverview={inventoryOverview}
+                  pendingOfflineHarvests={pendingOfflineHarvests}
+                  onOpenRecordHarvest={(plotId, cropCycleId) =>
+                    openRecordHarvestModal(plotId, cropCycleId)
+                  }
+                  onOpenCreateProduceLot={(harvestId) =>
+                    openCreateProduceLotModal(harvestId)
+                  }
+                  onOpenUpdateStorage={(lot) => openUpdateLotStorageModal(lot)}
+                  onOpenManageProduceScreen={() =>
+                    setActiveScreen('PRODUCE_LOTS')
+                  }
+                  onSyncOfflineHarvests={() =>
+                    void handleSyncOfflineHarvests()
                   }
                 />
 
@@ -2243,6 +2642,27 @@ export function App(props: KrishiSetuAppProps) {
                                 void handleCompleteCropCycle(cId)
                               }
                             />
+
+                            <PlotHarvestSummaryStrip
+                              t={t}
+                              plot={plot}
+                              plotCropCycles={plotCropCycles}
+                              plotHarvests={harvests.filter(
+                                (h) => h.plotId === plot.plotId
+                              )}
+                              plotProduceLots={produceLots.filter(
+                                (l) => l.plotId === plot.plotId
+                              )}
+                              onRecordHarvestForPlot={(pId, cId) =>
+                                openRecordHarvestModal(pId, cId)
+                              }
+                              onCreateProduceLotForHarvest={(hId) =>
+                                openCreateProduceLotModal(hId)
+                              }
+                              onOpenManageProduceForPlot={() =>
+                                setActiveScreen('PRODUCE_LOTS')
+                              }
+                            />
                           </div>
                         );
                       })}
@@ -2522,6 +2942,27 @@ export function App(props: KrishiSetuAppProps) {
                                 void handleCompleteCropCycle(cId)
                               }
                             />
+
+                            <PlotHarvestSummaryStrip
+                              t={t}
+                              plot={plot}
+                              plotCropCycles={plotCropCycles}
+                              plotHarvests={harvests.filter(
+                                (h) => h.plotId === plot.plotId
+                              )}
+                              plotProduceLots={produceLots.filter(
+                                (l) => l.plotId === plot.plotId
+                              )}
+                              onRecordHarvestForPlot={(pId, cId) =>
+                                openRecordHarvestModal(pId, cId)
+                              }
+                              onCreateProduceLotForHarvest={(hId) =>
+                                openCreateProduceLotModal(hId)
+                              }
+                              onOpenManageProduceForPlot={() =>
+                                setActiveScreen('PRODUCE_LOTS')
+                              }
+                            />
                           </div>
                         );
                       })}
@@ -2758,12 +3199,58 @@ export function App(props: KrishiSetuAppProps) {
                               void handleCompleteCropCycle(cId)
                             }
                           />
+
+                          <PlotHarvestSummaryStrip
+                            t={t}
+                            plot={plot}
+                            plotCropCycles={plotCropCycles}
+                            plotHarvests={harvests.filter(
+                              (h) => h.plotId === plot.plotId
+                            )}
+                            plotProduceLots={produceLots.filter(
+                              (l) => l.plotId === plot.plotId
+                            )}
+                            onRecordHarvestForPlot={(pId, cId) =>
+                              openRecordHarvestModal(pId, cId)
+                            }
+                            onCreateProduceLotForHarvest={(hId) =>
+                              openCreateProduceLotModal(hId)
+                            }
+                            onOpenManageProduceForPlot={() =>
+                              setActiveScreen('PRODUCE_LOTS')
+                            }
+                          />
                         </div>
                       );
                     })}
                   </div>
                 )}
               </div>
+            )}
+
+            {/* ==============================================================
+                SCREEN 7: HARVEST & PRODUCE LOTS MANAGEMENT SCREEN (WU-P0-34)
+                ============================================================== */}
+            {activeScreen === 'PRODUCE_LOTS' && (
+              <ProduceLotsManagementScreen
+                t={t}
+                farms={farms}
+                plots={plots}
+                cropCycles={cropCycles}
+                harvests={harvests}
+                produceLots={produceLots}
+                inventoryOverview={inventoryOverview}
+                onBackToHome={() => setActiveScreen('HOME')}
+                onOpenRecordHarvest={(plotId, cropCycleId) =>
+                  openRecordHarvestModal(plotId, cropCycleId)
+                }
+                onOpenEditHarvest={(harvest) => openEditHarvestModal(harvest)}
+                onOpenCreateProduceLot={(harvestId) =>
+                  openCreateProduceLotModal(harvestId)
+                }
+                onOpenEditProduceLot={(lot) => openEditProduceLotModal(lot)}
+                onOpenUpdateStorage={(lot) => openUpdateLotStorageModal(lot)}
+              />
             )}
           </div>
         )}
@@ -2775,7 +3262,7 @@ export function App(props: KrishiSetuAppProps) {
       {session && (
         <nav
           aria-label="Mobile Bottom Navigation"
-          className="fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-4 items-center border-t border-slate-200 bg-white/95 px-2 backdrop-blur-md md:hidden"
+          className="fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-5 items-center border-t border-slate-200 bg-white/95 px-2 backdrop-blur-md md:hidden"
         >
           <button
             type="button"
@@ -2823,6 +3310,18 @@ export function App(props: KrishiSetuAppProps) {
           >
             <Sprout className="h-5 w-5" />
             <span className="mt-0.5 truncate">{t.navPlots}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveScreen('PRODUCE_LOTS')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+              activeScreen === 'PRODUCE_LOTS'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Package className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navProduceLots}</span>
           </button>
         </nav>
       )}
@@ -2981,6 +3480,63 @@ export function App(props: KrishiSetuAppProps) {
             openRecordActivityModal(plotId, cropCycleId)
           }
           onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {/* WU-P0-34: Harvest & Produce Lot Modals */}
+      {(activeModal === 'RECORD_HARVEST' || activeModal === 'EDIT_HARVEST') && (
+        <RecordHarvestModal
+          t={t}
+          isSubmitting={isSubmitting}
+          plots={plots}
+          cropCycles={cropCycles}
+          initialPlotId={selectedPlotIdForCrop}
+          initialCropCycleId={selectedCropCycleIdForActivity}
+          editingHarvest={editingHarvest}
+          onSubmit={(dto) => handleRecordHarvestSubmit(dto)}
+          onOfferCreateProduceLot={(harvestId) => {
+            setSelectedHarvestIdForLot(harvestId);
+            setEditingProduceLot(null);
+            setActiveModal('CREATE_PRODUCE_LOT');
+          }}
+          onCancel={() => {
+            setEditingHarvest(null);
+            setActiveModal(null);
+          }}
+        />
+      )}
+
+      {(activeModal === 'CREATE_PRODUCE_LOT' ||
+        activeModal === 'EDIT_PRODUCE_LOT') && (
+        <CreateOrEditProduceLotModal
+          t={t}
+          isSubmitting={isSubmitting}
+          harvests={harvests}
+          initialHarvestId={selectedHarvestIdForLot}
+          editingLot={editingProduceLot}
+          onSubmitCreate={(dto) => handleCreateProduceLotSubmit(dto)}
+          onSubmitUpdate={(lotId, dto) =>
+            handleUpdateProduceLotSubmit(lotId, dto)
+          }
+          onCancel={() => {
+            setEditingProduceLot(null);
+            setActiveModal(null);
+          }}
+        />
+      )}
+
+      {activeModal === 'UPDATE_LOT_STORAGE' && storageTargetLot && (
+        <UpdateProduceLotStorageModal
+          t={t}
+          isSubmitting={isSubmitting}
+          lot={storageTargetLot}
+          onSubmit={(lotId, dto) =>
+            handleUpdateProduceLotStorageSubmit(lotId, dto)
+          }
+          onCancel={() => {
+            setStorageTargetLot(null);
+            setActiveModal(null);
+          }}
         />
       )}
     </div>

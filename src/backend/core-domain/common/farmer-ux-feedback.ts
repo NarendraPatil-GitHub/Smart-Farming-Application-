@@ -175,6 +175,66 @@ export const FARMER_FEEDBACK_CATALOG: Readonly<
       mr: 'आपण ही नोंद कधीही प्लॉटच्या कामकाज वेळपत्रकात पाहू शकता.',
     },
   },
+  HARVEST_RECORDED_SUCCESS: {
+    message: {
+      en: 'Harvest recorded successfully for your crop.',
+      hi: 'आपकी फसल की कटाई / उपज सफलतापूर्वक दर्ज हो गई है।',
+      mr: 'तुमच्या पिकाची काढणी / उत्पन्न यशस्वीरित्या नोंदवले गेले आहे.',
+    },
+    nextStepHint: {
+      en: 'You can now create one or more produce lots from this harvest to track quality and storage.',
+      hi: 'अब आप गुणवत्ता और भंडारण दर्ज करने के लिए इस उपज से एक या अधिक उपज लॉट (Produce Lots) बना सकते हैं।',
+      mr: 'आता आपण प्रतवारी (ग्रेड) आणि साठवणूक नोंदवण्यासाठी या काढणीतून शेतमाल लॉट तयार करू शकता.',
+    },
+  },
+  HARVEST_UPDATED_SUCCESS: {
+    message: {
+      en: 'Harvest record updated.',
+      hi: 'कटाई की जानकारी अपडेट कर दी गई है।',
+      mr: 'काढणीची माहिती अद्ययावत केली आहे.',
+    },
+    nextStepHint: {
+      en: 'Your harvest quantity and remaining available produce have been recalculated.',
+      hi: 'आपकी कुल उपज और उपलब्ध शेष मात्रा का हिसाब अपडेट हो गया है।',
+      mr: 'तुमचे एकूण उत्पन्न आणि शिल्लक शेतमालाचा हिशोब अद्ययावत झाला आहे.',
+    },
+  },
+  PRODUCE_LOT_CREATED_SUCCESS: {
+    message: {
+      en: 'Produce lot created from your harvest.',
+      hi: 'आपकी उपज से नया उपज लॉट (Produce Lot) बन गया है।',
+      mr: 'तुमच्या काढणीतून नवीन शेतमाल लॉट तयार झाला आहे.',
+    },
+    nextStepHint: {
+      en: 'You can record where this lot is stored (farm storage, warehouse, or cold storage) anytime.',
+      hi: 'आप कभी भी दर्ज कर सकते हैं कि यह लॉट कहाँ रखा गया है (खेत गोदाम, वेयरहाउस या कोल्ड स्टोरेज)।',
+      mr: 'हा शेतमाल लॉट कुठे साठवला आहे (शेत गोदाम, वखार किंवा कोल्ड स्टोरेज) हे आपण कधीही नोंदवू शकता.',
+    },
+  },
+  PRODUCE_LOT_UPDATED_SUCCESS: {
+    message: {
+      en: 'Produce lot details saved.',
+      hi: 'उपज लॉट की जानकारी सुरक्षित कर ली गई है।',
+      mr: 'शेतमाल लॉटची माहिती जतन केली आहे.',
+    },
+    nextStepHint: {
+      en: 'Your updated produce lot grade, quantity, and status are active.',
+      hi: 'आपकी बदली हुई ग्रेड, मात्रा और स्थिति लागू हो गई है।',
+      mr: 'आपली सुधारित प्रतवारी, प्रमाण आणि स्थिती लागू झाली आहे.',
+    },
+  },
+  PRODUCE_LOT_STORAGE_UPDATED_SUCCESS: {
+    message: {
+      en: 'Produce storage details updated.',
+      hi: 'उपज भंडारण (स्टोरेज) की जानकारी सुरक्षित हो गई है।',
+      mr: 'शेतमाल साठवणूक (स्टोरेज) माहिती जतन झाली आहे.',
+    },
+    nextStepHint: {
+      en: 'This produce lot is now tracked in your farm storage inventory.',
+      hi: 'यह उपज लॉट अब आपके भंडारण स्टॉक में दिखाई देगा।',
+      mr: 'हा शेतमाल लॉट आता तुमच्या साठवणूक साठ्यात दिसून येईल.',
+    },
+  },
 };
 
 export function buildFarmerFeedback(

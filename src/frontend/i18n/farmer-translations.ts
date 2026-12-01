@@ -391,6 +391,108 @@ export interface FarmerTranslations {
   readonly photoAttachedBadge: string;
   readonly offlineQueuedBadge: string;
   readonly syncPendingButton: string;
+
+  // WU-P0-34: Harvest & Produce Lot Management
+  readonly navProduceLots: string;
+  readonly harvestSectionHeading: string;
+  readonly harvestSectionSubheading: string;
+  readonly recordHarvestButton: string;
+  readonly manageProduceButton: string;
+  readonly createProduceLotButton: string;
+  readonly viewHarvestHistoryButton: string;
+  readonly totalHarvestRecordsLabel: string;
+  readonly totalHarvestedProduceLabel: string;
+  readonly assignedToLotsLabel: string;
+  readonly availableForLotsLabel: string;
+  readonly inStorageProduceLabel: string;
+  readonly remainingProduceLabel: string;
+
+  // Agricultural Units
+  readonly unitKg: string;
+  readonly unitGram: string;
+  readonly unitQuintal: string;
+  readonly unitMetricTonne: string;
+  readonly unitPiece: string;
+  readonly unitCrate: string;
+  readonly unitOther: string;
+
+  // Harvest Types & Methods
+  readonly harvestTypeLabel: string;
+  readonly harvestTypeMain: string;
+  readonly harvestTypePartial: string;
+  readonly harvestTypeSubsequent: string;
+  readonly harvestMethodLabel: string;
+  readonly harvestMethodManual: string;
+  readonly harvestMethodMechanized: string;
+  readonly harvestMethodCombined: string;
+  readonly harvestMethodOther: string;
+
+  // Produce Quality & Self-Declared Distinction
+  readonly qualityGradeLabel: string;
+  readonly gradeAOption: string;
+  readonly gradeBOption: string;
+  readonly gradeCOption: string;
+  readonly gradeOtherOption: string;
+  readonly gradeNotGradedOption: string;
+  readonly selfDeclaredQualityDisclaimer: string;
+  readonly qualityNotesLabel: string;
+  readonly visualQualityLabel: string;
+
+  // Guided Record Harvest Workflow
+  readonly recordHarvestModalTitle: string;
+  readonly editHarvestModalTitle: string;
+  readonly harvestDateLabel: string;
+  readonly harvestQuantityLabel: string;
+  readonly harvestNotesLabel: string;
+  readonly harvestNotesPlaceholder: string;
+  readonly saveHarvestButton: string;
+  readonly harvestSavedNextStepTitle: string;
+  readonly harvestSavedNextStepDesc: string;
+  readonly createProduceLotNowButton: string;
+  readonly doneForNowButton: string;
+
+  // Produce Lot & Storage Management
+  readonly produceLotsScreenHeading: string;
+  readonly produceLotsScreenSubheading: string;
+  readonly createProduceLotModalTitle: string;
+  readonly editProduceLotModalTitle: string;
+  readonly updateStorageModalTitle: string;
+  readonly selectHarvestRecordLabel: string;
+  readonly availableFromHarvestHelper: string;
+  readonly lotQuantityLabel: string;
+  readonly lotSeparationBasisLabel: string;
+  readonly basisQuality: string;
+  readonly basisSize: string;
+  readonly basisStorage: string;
+  readonly basisPackaging: string;
+  readonly basisDestination: string;
+  readonly basisGeneral: string;
+  readonly storageTypeLabel: string;
+  readonly storageFarmStorage: string;
+  readonly storageWarehouse: string;
+  readonly storageColdStorage: string;
+  readonly storageOther: string;
+  readonly storageNoneYet: string;
+  readonly storageLocationNameLabel: string;
+  readonly storageLocationPlaceholder: string;
+  readonly storageDateLabel: string;
+  readonly packagingTypeLabel: string;
+  readonly packagingTypePlaceholder: string;
+  readonly bagOrCrateCountLabel: string;
+  readonly storageNotesLabel: string;
+  readonly intendedDestinationLabel: string;
+  readonly lotStatusLabel: string;
+  readonly lotStatusHarvested: string;
+  readonly lotStatusStored: string;
+  readonly lotStatusClosed: string;
+  readonly saveProduceLotButton: string;
+  readonly saveStorageButton: string;
+  readonly updateStorageButton: string;
+  readonly emptyHarvestsTitle: string;
+  readonly emptyHarvestsDescription: string;
+  readonly emptyProduceLotsTitle: string;
+  readonly emptyProduceLotsDescription: string;
+  readonly syncPendingHarvestsButton: string;
 }
 
 export const FARMER_TRANSLATIONS: Record<
@@ -644,6 +746,110 @@ export const FARMER_TRANSLATIONS: Record<
     photoAttachedBadge: 'Field Photo Saved',
     offlineQueuedBadge: 'Saved Offline (Pending Sync)',
     syncPendingButton: 'Sync Pending Activities',
+
+    // WU-P0-34: Harvest & Produce Lot Management
+    navProduceLots: 'Harvest & Produce',
+    harvestSectionHeading: 'Harvest & Produce Lots',
+    harvestSectionSubheading:
+      'Record harvested crop quantities, create graded produce lots, and track where your produce is stored.',
+    recordHarvestButton: '+ Record Harvest',
+    manageProduceButton: 'Manage Produce Lots',
+    createProduceLotButton: '+ Create Produce Lot',
+    viewHarvestHistoryButton: 'Harvest History',
+    totalHarvestRecordsLabel: 'Harvest Records',
+    totalHarvestedProduceLabel: 'Total Harvested',
+    assignedToLotsLabel: 'Assigned to Lots',
+    availableForLotsLabel: 'Available for Lots',
+    inStorageProduceLabel: 'In Storage',
+    remainingProduceLabel: 'Remaining Produce',
+
+    unitKg: 'Kilogram (kg)',
+    unitGram: 'Gram (g)',
+    unitQuintal: 'Quintal (100 kg)',
+    unitMetricTonne: 'Metric Tonne (1000 kg)',
+    unitPiece: 'Piece / Unit',
+    unitCrate: 'Crate',
+    unitOther: 'Other Unit',
+
+    harvestTypeLabel: 'Harvest Type',
+    harvestTypeMain: 'Main Harvest',
+    harvestTypePartial: 'Partial Harvest / First Picking',
+    harvestTypeSubsequent: 'Subsequent Picking',
+    harvestMethodLabel: 'Harvesting Method',
+    harvestMethodManual: 'Manual Hand Harvesting',
+    harvestMethodMechanized: 'Mechanized Harvester',
+    harvestMethodCombined: 'Combined Manual & Machine',
+    harvestMethodOther: 'Other Method',
+
+    qualityGradeLabel: 'Farmer Estimated Quality Grade',
+    gradeAOption: 'Grade A (Best Quality)',
+    gradeBOption: 'Grade B (Standard Quality)',
+    gradeCOption: 'Grade C (Processing / Mixed)',
+    gradeOtherOption: 'Other Grade',
+    gradeNotGradedOption: 'Not Graded Yet',
+    selfDeclaredQualityDisclaimer:
+      'Self-Declared Farmer Quality — Not Laboratory Certified',
+    qualityNotesLabel: 'Quality Notes',
+    visualQualityLabel: 'Visual Observations (Size, Color, Dryness)',
+
+    recordHarvestModalTitle: 'Record Crop Harvest',
+    editHarvestModalTitle: 'Edit Harvest Record',
+    harvestDateLabel: 'Harvest Date',
+    harvestQuantityLabel: 'Harvested Quantity',
+    harvestNotesLabel: 'Harvest Notes',
+    harvestNotesPlaceholder:
+      'e.g. First picking of cured red onion bulbs from West beds',
+    saveHarvestButton: 'Save Harvest Record',
+    harvestSavedNextStepTitle: 'Harvest Saved Successfully',
+    harvestSavedNextStepDesc:
+      'Would you like to divide or assign this harvested produce into a Produce Lot with quality grade and storage details now?',
+    createProduceLotNowButton: '+ Create Produce Lot Now',
+    doneForNowButton: 'Done for Now',
+
+    produceLotsScreenHeading: 'My Produce Lots & Storage Inventory',
+    produceLotsScreenSubheading:
+      'Manage harvested produce lots, farmer quality grades, and on-farm, warehouse, or cold storage details.',
+    createProduceLotModalTitle: 'Create Produce Lot from Harvest',
+    editProduceLotModalTitle: 'Edit Produce Lot',
+    updateStorageModalTitle: 'Update Produce Storage Details',
+    selectHarvestRecordLabel: 'Select Harvest Record',
+    availableFromHarvestHelper: 'Remaining available from this harvest',
+    lotQuantityLabel: 'Produce Lot Quantity',
+    lotSeparationBasisLabel: 'How is this lot separated?',
+    basisQuality: 'By Quality Grade (Grade A / B / C)',
+    basisSize: 'By Produce Size',
+    basisStorage: 'By Storage Location',
+    basisPackaging: 'By Packaging (Bags / Crates)',
+    basisDestination: 'By Intended Market / Buyer',
+    basisGeneral: 'Full or General Lot',
+    storageTypeLabel: 'Where is this produce stored?',
+    storageFarmStorage: 'On-Farm Storage / Kanda Chawl / Shed',
+    storageWarehouse: 'Warehouse / Godown',
+    storageColdStorage: 'Cold Storage',
+    storageOther: 'Other Storage',
+    storageNoneYet: 'Not Placed in Storage Yet (Freshly Harvested)',
+    storageLocationNameLabel: 'Storage Location or Godown Name',
+    storageLocationPlaceholder: 'e.g. Pimpalgaon Kanda Chawl Shed #2',
+    storageDateLabel: 'Date Placed in Storage',
+    packagingTypeLabel: 'Packaging Type',
+    packagingTypePlaceholder: 'e.g. 50 kg Jute Bags, 20 kg Plastic Crates',
+    bagOrCrateCountLabel: 'Number of Bags / Crates',
+    storageNotesLabel: 'Storage Notes',
+    intendedDestinationLabel: 'Intended Market or Destination',
+    lotStatusLabel: 'Produce Lot Status',
+    lotStatusHarvested: 'Freshly Harvested',
+    lotStatusStored: 'In Storage',
+    lotStatusClosed: 'Lot Closed',
+    saveProduceLotButton: 'Save Produce Lot',
+    saveStorageButton: 'Save Storage Details',
+    updateStorageButton: 'Storage Details',
+    emptyHarvestsTitle: 'No harvests recorded yet',
+    emptyHarvestsDescription:
+      'Select any active crop and tap "Record Harvest" to log harvested quantities and create produce lots.',
+    emptyProduceLotsTitle: 'No produce lots created yet',
+    emptyProduceLotsDescription:
+      'Create produce lots from your harvest records to organize quality grades and track storage.',
+    syncPendingHarvestsButton: 'Sync Pending Harvests',
   },
 
   hi: {
@@ -892,6 +1098,109 @@ export const FARMER_TRANSLATIONS: Record<
     photoAttachedBadge: 'फोटो सुरक्षित',
     offlineQueuedBadge: 'ऑफ़लाइन सुरक्षित (सिंक बाकी)',
     syncPendingButton: 'बाकी कार्य सिंक करें',
+
+    // WU-P0-34: Harvest & Produce Lot Management
+    navProduceLots: 'उपज और भंडारण',
+    harvestSectionHeading: 'फसल कटाई और उपज लॉट (Produce Lots)',
+    harvestSectionSubheading:
+      'कटाई की गई उपज की मात्रा दर्ज करें, गुणवत्ता के अनुसार उपज लॉट बनाएँ और भंडारण (स्टोरेज) का हिसाब रखें।',
+    recordHarvestButton: '+ कटाई / उपज दर्ज करें',
+    manageProduceButton: 'उपज लॉट संभालें',
+    createProduceLotButton: '+ नया उपज लॉट बनाएँ',
+    viewHarvestHistoryButton: 'कटाई इतिहास',
+    totalHarvestRecordsLabel: 'कटाई रिकॉर्ड',
+    totalHarvestedProduceLabel: 'कुल कटाई / उपज',
+    assignedToLotsLabel: 'लॉट में बाँटी गई उपज',
+    availableForLotsLabel: 'लॉट बनाने हेतु शेष',
+    inStorageProduceLabel: 'भंडारण (स्टोरेज) में',
+    remainingProduceLabel: 'कुल उपलब्ध उपज',
+
+    unitKg: 'किलोग्राम (kg)',
+    unitGram: 'ग्राम (g)',
+    unitQuintal: 'क्विंटल (100 किलो)',
+    unitMetricTonne: 'मीट्रिक टन (1000 किलो)',
+    unitPiece: 'नग / पीस',
+    unitCrate: 'क्रेट (Crate)',
+    unitOther: 'अन्य इकाई',
+
+    harvestTypeLabel: 'कटाई का प्रकार',
+    harvestTypeMain: 'मुख्य कटाई',
+    harvestTypePartial: 'आंशिक तुड़ाई / पहली खेप',
+    harvestTypeSubsequent: 'अगली तुड़ाई / कटाई',
+    harvestMethodLabel: 'कटाई की विधि',
+    harvestMethodManual: 'हाथ से कटाई / तुड़ाई',
+    harvestMethodMechanized: 'मशीन / हार्वेस्टर द्वारा',
+    harvestMethodCombined: 'मज़दूर और मशीन दोनों',
+    harvestMethodOther: 'अन्य विधि',
+
+    qualityGradeLabel: 'किसान द्वारा अनुमानित गुणवत्ता ग्रेड',
+    gradeAOption: 'ग्रेड A (उत्तम गुणवत्ता)',
+    gradeBOption: 'ग्रेड B (मध्यम गुणवत्ता)',
+    gradeCOption: 'ग्रेड C (सामान्य / मिश्रित)',
+    gradeOtherOption: 'अन्य ग्रेड',
+    gradeNotGradedOption: 'अभी ग्रेडिंग नहीं हुई',
+    selfDeclaredQualityDisclaimer:
+      'किसान द्वारा घोषित गुणवत्ता — प्रयोगशाला (लैब) प्रमाणित नहीं',
+    qualityNotesLabel: 'गुणवत्ता टिप्पणी',
+    visualQualityLabel: 'दिखावट (आकार, रंग, सूखापन)',
+
+    recordHarvestModalTitle: 'फसल कटाई / उपज दर्ज करें',
+    editHarvestModalTitle: 'कटाई विवरण बदलें',
+    harvestDateLabel: 'कटाई की तारीख',
+    harvestQuantityLabel: 'कटाई की कुल मात्रा',
+    harvestNotesLabel: 'कटाई टिप्पणी',
+    harvestNotesPlaceholder: 'उदा. पश्चिम प्लॉट से लाल प्याज की पहली खुदाई',
+    saveHarvestButton: 'कटाई सुरक्षित करें',
+    harvestSavedNextStepTitle: 'कटाई सफलतापूर्वक दर्ज हो गई',
+    harvestSavedNextStepDesc:
+      'क्या आप अभी इस उपज से गुणवत्ता ग्रेड और भंडारण विवरण के साथ एक उपज लॉट (Produce Lot) बनाना चाहते हैं?',
+    createProduceLotNowButton: '+ अभी उपज लॉट बनाएँ',
+    doneForNowButton: 'अभी के लिए पूर्ण',
+
+    produceLotsScreenHeading: 'मेरे उपज लॉट और भंडारण (स्टोरेज) स्टॉक',
+    produceLotsScreenSubheading:
+      'कटाई के बाद बनाए गए उपज लॉट, गुणवत्ता ग्रेड और खेत गोदाम, वेयरहाउस या कोल्ड स्टोरेज की जानकारी संभालें।',
+    createProduceLotModalTitle: 'कटाई से नया उपज लॉट बनाएँ',
+    editProduceLotModalTitle: 'उपज लॉट विवरण बदलें',
+    updateStorageModalTitle: 'भंडारण (स्टोरेज) जानकारी अपडेट करें',
+    selectHarvestRecordLabel: 'कटाई रिकॉर्ड चुनें',
+    availableFromHarvestHelper: 'इस कटाई से लॉट बनाने के लिए उपलब्ध शेष मात्रा',
+    lotQuantityLabel: 'उपज लॉट की मात्रा',
+    lotSeparationBasisLabel: 'यह लॉट किस आधार पर अलग किया गया है?',
+    basisQuality: 'गुणवत्ता ग्रेड के अनुसार (Grade A / B / C)',
+    basisSize: 'आकार (Size) के अनुसार',
+    basisStorage: 'भंडारण स्थान के अनुसार',
+    basisPackaging: 'पैकिंग (बोरी / क्रेट) के अनुसार',
+    basisDestination: 'मंडी / गंतव्य के अनुसार',
+    basisGeneral: 'सामान्य / पूरा लॉट',
+    storageTypeLabel: 'यह उपज कहाँ रखी गई है?',
+    storageFarmStorage: 'खेत गोदाम / प्याज चाल / शेड',
+    storageWarehouse: 'वेयरहाउस / गोदाम',
+    storageColdStorage: 'कोल्ड स्टोरेज (शीतगृह)',
+    storageOther: 'अन्य भंडारण',
+    storageNoneYet: 'अभी स्टोरेज में नहीं रखा गया (ताज़ा कटाई)',
+    storageLocationNameLabel: 'गोदाम या स्टोरेज का नाम / स्थान',
+    storageLocationPlaceholder: 'उदा. पिंपलगाँव प्याज चाल शेड नं. २',
+    storageDateLabel: 'भंडारण की तारीख',
+    packagingTypeLabel: 'पैकिंग का प्रकार',
+    packagingTypePlaceholder: 'उदा. ५० किलो जूट बोरी, २० किलो प्लास्टिक क्रेट',
+    bagOrCrateCountLabel: 'बोरियों / क्रेट की संख्या',
+    storageNotesLabel: 'भंडारण टिप्पणी',
+    intendedDestinationLabel: 'संभावित मंडी या गंतव्य',
+    lotStatusLabel: 'उपज लॉट की स्थिति',
+    lotStatusHarvested: 'कटाई पूर्ण (खेत में)',
+    lotStatusStored: 'भंडारण (स्टोरेज) में',
+    lotStatusClosed: 'लॉट बंद / पूर्ण',
+    saveProduceLotButton: 'उपज लॉट सुरक्षित करें',
+    saveStorageButton: 'भंडारण जानकारी सुरक्षित करें',
+    updateStorageButton: 'स्टोरेज विवरण',
+    emptyHarvestsTitle: 'अभी कोई फसल कटाई दर्ज नहीं की गई है',
+    emptyHarvestsDescription:
+      'किसी भी फसल को चुनें और उपज की मात्रा व लॉट दर्ज करने के लिए "कटाई / उपज दर्ज करें" दबाएँ।',
+    emptyProduceLotsTitle: 'अभी कोई उपज लॉट नहीं बनाया गया है',
+    emptyProduceLotsDescription:
+      'अपनी कटाई से उपज लॉट बनाएँ ताकि आप ग्रेडिंग और गोदाम/कोल्ड स्टोरेज का हिसाब रख सकें।',
+    syncPendingHarvestsButton: 'बाकी कटाई सिंक करें',
   },
 
   mr: {
@@ -1140,6 +1449,109 @@ export const FARMER_TRANSLATIONS: Record<
     photoAttachedBadge: 'फोटो जोडला आहे',
     offlineQueuedBadge: 'ऑफलाइन जतन (सिंक बाकी)',
     syncPendingButton: 'बाकी कामे सिंक करा',
+
+    // WU-P0-34: Harvest & Produce Lot Management
+    navProduceLots: 'शेतमाल व साठवणूक',
+    harvestSectionHeading: 'पीक काढणी आणि शेतमाल लॉट (Produce Lots)',
+    harvestSectionSubheading:
+      'काढणी केलेल्या शेतमालाचे प्रमाण नोंदवा, प्रतवारीनुसार (ग्रेड) लॉट तयार करा आणि साठवणुकीचा हिशोब ठेवा.',
+    recordHarvestButton: '+ काढणी / उत्पन्न नोंदवा',
+    manageProduceButton: 'शेतमाल लॉट पहा',
+    createProduceLotButton: '+ नवीन शेतमाल लॉट बनवा',
+    viewHarvestHistoryButton: 'काढणी इतिहास',
+    totalHarvestRecordsLabel: 'काढणी नोंदी',
+    totalHarvestedProduceLabel: 'एकूण काढणी / उत्पन्न',
+    assignedToLotsLabel: 'लॉटमध्ये विभागलेला माल',
+    availableForLotsLabel: 'लॉटसाठी शिल्लक माल',
+    inStorageProduceLabel: 'साठवणुकीत (स्टोरेज)',
+    remainingProduceLabel: 'उपलब्ध शिल्लक शेतमाल',
+
+    unitKg: 'किलोग्रॅम (kg)',
+    unitGram: 'ग्रॅम (g)',
+    unitQuintal: 'क्विंटल (१०० किलो)',
+    unitMetricTonne: 'मेट्रिक टन (१००० किलो)',
+    unitPiece: 'नग / युनिट',
+    unitCrate: 'क्रेट (Crate)',
+    unitOther: 'इतर परिमाण',
+
+    harvestTypeLabel: 'काढणीचा प्रकार',
+    harvestTypeMain: 'मुख्य काढणी',
+    harvestTypePartial: 'आंशिक तोडणी / पहिला हप्ता',
+    harvestTypeSubsequent: 'पुढील तोडणी / काढणी',
+    harvestMethodLabel: 'काढणीची पद्धत',
+    harvestMethodManual: 'मजुरांमार्फत हाताने काढणी',
+    harvestMethodMechanized: 'मशीन / हार्वेस्टरने काढणी',
+    harvestMethodCombined: 'मजूर आणि मशीन एकत्रित',
+    harvestMethodOther: 'इतर पद्धत',
+
+    qualityGradeLabel: 'शेतकरी घोषित प्रतवारी (Quality Grade)',
+    gradeAOption: 'ग्रेड A (उत्तम प्रत)',
+    gradeBOption: 'ग्रेड B (मध्यम प्रत)',
+    gradeCOption: 'ग्रेड C (साधारण / मिश्र)',
+    gradeOtherOption: 'इतर प्रत',
+    gradeNotGradedOption: 'अजून प्रतवारी नाही',
+    selfDeclaredQualityDisclaimer:
+      'शेतकरी घोषित प्रतवारी — प्रयोगशाळा (लॅब) प्रमाणित नाही',
+    qualityNotesLabel: 'प्रतवारी टीप',
+    visualQualityLabel: 'पाहणी निरीक्षण (आकार, रंग, सुकवण)',
+
+    recordHarvestModalTitle: 'पीक काढणी / उत्पन्न नोंदवा',
+    editHarvestModalTitle: 'काढणी माहिती बदला',
+    harvestDateLabel: 'काढणीची तारीख',
+    harvestQuantityLabel: 'काढणी केलेले प्रमाण',
+    harvestNotesLabel: 'काढणी टीप',
+    harvestNotesPlaceholder: 'उदा. पश्चिम प्लॉटमधील लाल कांद्याची पहिली काढणी',
+    saveHarvestButton: 'काढणी नोंद जतन करा',
+    harvestSavedNextStepTitle: 'काढणी यशस्वीरित्या जतन झाली',
+    harvestSavedNextStepDesc:
+      'या काढणी केलेल्या शेतमालातून प्रतवारी आणि साठवणूक माहितीसह शेतमाल लॉट (Produce Lot) आता तयार करायचा का?',
+    createProduceLotNowButton: '+ आता शेतमाल लॉट बनवा',
+    doneForNowButton: 'आतासाठी पूर्ण',
+
+    produceLotsScreenHeading: 'माझे शेतमाल लॉट आणि साठवणूक (स्टोरेज) साठा',
+    produceLotsScreenSubheading:
+      'काढणीनंतर तयार केलेले शेतमाल लॉट, प्रतवारी (ग्रेड) आणि कांदा चाळ, वखार किंवा कोल्ड स्टोरेजची माहिती सांभाळा.',
+    createProduceLotModalTitle: 'काढणीतून नवीन शेतमाल लॉट तयार करा',
+    editProduceLotModalTitle: 'शेतमाल लॉट माहिती बदला',
+    updateStorageModalTitle: 'साठवणूक (स्टोरेज) माहिती अद्ययावत करा',
+    selectHarvestRecordLabel: 'काढणी नोंद निवडा',
+    availableFromHarvestHelper: 'या काढणीतून लॉटसाठी उपलब्ध शिल्लक शेतमाल',
+    lotQuantityLabel: 'शेतमाल लॉटचे प्रमाण',
+    lotSeparationBasisLabel: 'हा लॉट कशाच्या आधारे वेगळा केला आहे?',
+    basisQuality: 'प्रतवारीनुसार (Grade A / B / C)',
+    basisSize: 'आकारानुसार (Size)',
+    basisStorage: 'साठवणूक ठिकाणानुसार',
+    basisPackaging: 'पॅकिंगनुसार (गोणी / क्रेट)',
+    basisDestination: 'बाजारपेठ / विक्री नियोजनानुसार',
+    basisGeneral: 'सर्वसाधारण / संपूर्ण लॉट',
+    storageTypeLabel: 'हा शेतमाल कुठे साठवला आहे?',
+    storageFarmStorage: 'शेत गोदाम / कांदा चाळ / शेड',
+    storageWarehouse: 'वखार / गोदाम (Warehouse)',
+    storageColdStorage: 'कोल्ड स्टोरेज (शीतगृह)',
+    storageOther: 'इतर साठवणूक',
+    storageNoneYet: 'अजून साठवणुकीत ठेवलेला नाही (ताजी काढणी)',
+    storageLocationNameLabel: 'साठवणूक ठिकाण किंवा गोदामाचे नाव',
+    storageLocationPlaceholder: 'उदा. पिंपळगाव कांदा चाळ शेड क्र. २',
+    storageDateLabel: 'साठवणुकीची तारीख',
+    packagingTypeLabel: 'पॅकिंग प्रकार',
+    packagingTypePlaceholder: 'उदा. ५० किलो गोणी, २० किलो प्लास्टिक क्रेट',
+    bagOrCrateCountLabel: 'गोणी / क्रेटची संख्या',
+    storageNotesLabel: 'साठवणूक टीप',
+    intendedDestinationLabel: 'नियोजित बाजारपेठ किंवा ठिकाण',
+    lotStatusLabel: 'शेतमाल लॉटची स्थिती',
+    lotStatusHarvested: 'ताजी काढणी (शेतात)',
+    lotStatusStored: 'साठवणुकीत (स्टोरेज)',
+    lotStatusClosed: 'लॉट बंद / पूर्ण',
+    saveProduceLotButton: 'शेतमाल लॉट जतन करा',
+    saveStorageButton: 'साठवणूक माहिती जतन करा',
+    updateStorageButton: 'साठवणूक माहिती',
+    emptyHarvestsTitle: 'अजून कोणतीही पीक काढणी नोंदवलेली नाही',
+    emptyHarvestsDescription:
+      'कोणतेही पीक निवडा आणि काढणीचे प्रमाण व लॉट तयार करण्यासाठी "काढणी / उत्पन्न नोंदवा" दाबा.',
+    emptyProduceLotsTitle: 'अजून कोणताही शेतमाल लॉट तयार केलेला नाही',
+    emptyProduceLotsDescription:
+      'प्रतवारी (ग्रेड) आणि कांदा चाळ / कोल्ड स्टोरेजचा हिशोब ठेवण्यासाठी काढणीतून शेतमाल लॉट तयार करा.',
+    syncPendingHarvestsButton: 'बाकी काढणी नोंदी सिंक करा',
   },
 };
 
