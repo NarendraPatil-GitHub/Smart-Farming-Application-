@@ -14,6 +14,16 @@ import {
   UpdateLandParcelRequestDto,
   UpdatePlotRequestDto,
 } from '../../backend/core-domain/dto/core-domain.dto';
+import {
+  CreateCropCycleRequestDto,
+  CreateFarmActivityRequestDto,
+  CropCycleLifecycleStatus,
+  CropCycleResponseDto,
+  FarmActivityFilterQueryDto,
+  FarmActivityResponseDto,
+  UpdateCropCycleRequestDto,
+  UpdateFarmActivityRequestDto,
+} from '../../backend/core-domain/dto/crop-activity.dto';
 
 export interface ActiveFarmerSession {
   readonly tenantId: string;
@@ -25,6 +35,13 @@ export interface ActiveFarmerSession {
   readonly phoneE164: string;
   readonly primaryRole: DomainRole;
   readonly locale: SupportedFarmerLocale;
+}
+
+export interface PendingOfflineActivityItem {
+  readonly clientActivityId: string;
+  readonly tenantId: string;
+  readonly payload: CreateFarmActivityRequestDto;
+  readonly queuedAtIso: string;
 }
 
 export class FarmerApiClientError extends Error {
@@ -49,6 +66,7 @@ export class FarmerApiClientError extends Error {
 }
 
 const SESSION_STORAGE_KEY = 'krishisetu_farmer_session_v1';
+const OFFLINE_ACTIVITY_QUEUE_KEY = 'krishisetu_pending_activities_v1';
 
 export function loadSavedFarmerSession(): ActiveFarmerSession | null {
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -79,6 +97,89 @@ export function saveFarmerSession(session: ActiveFarmerSession | null): void {
     }
   } catch {
     // Ignore storage quota issues
+  }
+}
+
+export function loadPendingOfflineActivities(
+  tenantId: string
+): readonly PendingOfflineActivityItem[] {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return [];
+  }
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_ACTIVITY_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as PendingOfflineActivityItem[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item.tenantId === tenantId);
+  } catch {
+    return [];
+  }
+}
+
+export function enqueuePendingOfflineActivity(
+  tenantId: string,
+  payload: CreateFarmActivityRequestDto
+): PendingOfflineActivityItem {
+  const clientActivityId =
+    payload.clientActivityId?.trim() ||
+    `offline-act-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const item: PendingOfflineActivityItem = {
+    clientActivityId,
+    tenantId,
+    payload: {
+      ...payload,
+      clientActivityId,
+    },
+    queuedAtIso: new Date().toISOString(),
+  };
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(OFFLINE_ACTIVITY_QUEUE_KEY);
+      const existing: PendingOfflineActivityItem[] = raw ? JSON.parse(raw) : [];
+      const deduplicated = existing.filter(
+        (e) =>
+          !(
+            e.tenantId === tenantId &&
+            e.clientActivityId === item.clientActivityId
+          )
+      );
+      deduplicated.push(item);
+      window.localStorage.setItem(
+        OFFLINE_ACTIVITY_QUEUE_KEY,
+        JSON.stringify(deduplicated)
+      );
+    } catch {
+      // Ignore quota issues
+    }
+  }
+
+  return item;
+}
+
+export function removePendingOfflineActivity(
+  tenantId: string,
+  clientActivityId: string
+): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_ACTIVITY_QUEUE_KEY);
+    if (!raw) return;
+    const existing: PendingOfflineActivityItem[] = JSON.parse(raw);
+    const remaining = existing.filter(
+      (e) =>
+        !(e.tenantId === tenantId && e.clientActivityId === clientActivityId)
+    );
+    window.localStorage.setItem(
+      OFFLINE_ACTIVITY_QUEUE_KEY,
+      JSON.stringify(remaining)
+    );
+  } catch {
+    // Ignore storage issues
   }
 }
 
@@ -325,6 +426,158 @@ export class KrishiSetuApiClient {
     });
     return parseApiResponse<PlotResponseDto>(res);
   }
+
+  // ==========================================================================
+  // WU-P0-33: CROP CYCLE & FARM ACTIVITY API CLIENT METHODS
+  // ==========================================================================
+  public async listCropCycles(
+    session: ActiveFarmerSession,
+    filters?: {
+      farmId?: string;
+      plotId?: string;
+      status?: CropCycleLifecycleStatus;
+    }
+  ): Promise<PaginatedListResponse<CropCycleResponseDto>> {
+    const params = new URLSearchParams({ page: '1', pageSize: '100' });
+    if (filters?.farmId) params.set('farmId', filters.farmId);
+    if (filters?.plotId) params.set('plotId', filters.plotId);
+    if (filters?.status) params.set('status', filters.status);
+
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/crop-cycles?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<PaginatedListResponse<CropCycleResponseDto>>(res);
+  }
+
+  public async getCropCycle(
+    session: ActiveFarmerSession,
+    cropCycleId: string
+  ): Promise<CropCycleResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/crop-cycles/${cropCycleId}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<CropCycleResponseDto>(res);
+  }
+
+  public async createCropCycle(
+    session: ActiveFarmerSession,
+    dto: CreateCropCycleRequestDto
+  ): Promise<CropCycleResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/crop-cycles`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<CropCycleResponseDto>(res);
+  }
+
+  public async updateCropCycle(
+    session: ActiveFarmerSession,
+    cropCycleId: string,
+    dto: UpdateCropCycleRequestDto
+  ): Promise<CropCycleResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/crop-cycles/${cropCycleId}`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CropCycleResponseDto>(res);
+  }
+
+  public async completeCropCycle(
+    session: ActiveFarmerSession,
+    cropCycleId: string,
+    actualHarvestDate?: string,
+    notes?: string
+  ): Promise<CropCycleResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/crop-cycles/${cropCycleId}/complete`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify({ actualHarvestDate, notes }),
+      }
+    );
+    return parseApiResponse<CropCycleResponseDto>(res);
+  }
+
+  public async cancelCropCycle(
+    session: ActiveFarmerSession,
+    cropCycleId: string,
+    notes?: string
+  ): Promise<CropCycleResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/crop-cycles/${cropCycleId}/cancel`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify({ notes }),
+      }
+    );
+    return parseApiResponse<CropCycleResponseDto>(res);
+  }
+
+  public async listActivities(
+    session: ActiveFarmerSession,
+    filters?: FarmActivityFilterQueryDto
+  ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
+    const params = new URLSearchParams({ page: '1', pageSize: '100' });
+    if (filters?.farmId) params.set('farmId', filters.farmId);
+    if (filters?.plotId) params.set('plotId', filters.plotId);
+    if (filters?.cropCycleId) params.set('cropCycleId', filters.cropCycleId);
+    if (filters?.activityType) params.set('activityType', filters.activityType);
+    if (filters?.fromDate) params.set('fromDate', filters.fromDate);
+    if (filters?.toDate) params.set('toDate', filters.toDate);
+
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/activities?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<PaginatedListResponse<FarmActivityResponseDto>>(res);
+  }
+
+  public async recordActivity(
+    session: ActiveFarmerSession,
+    dto: CreateFarmActivityRequestDto
+  ): Promise<FarmActivityResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/activities`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<FarmActivityResponseDto>(res);
+  }
+
+  public async updateActivity(
+    session: ActiveFarmerSession,
+    activityId: string,
+    dto: UpdateFarmActivityRequestDto
+  ): Promise<FarmActivityResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/activities/${activityId}`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FarmActivityResponseDto>(res);
+  }
 }
 
 export const defaultKrishiSetuApi = new KrishiSetuApiClient();
+

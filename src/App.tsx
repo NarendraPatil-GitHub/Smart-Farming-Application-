@@ -30,17 +30,33 @@ import {
   PlotResponseDto,
 } from './backend/core-domain/dto/core-domain.dto';
 import {
+  CreateCropCycleRequestDto,
+  CreateFarmActivityRequestDto,
+  CropCycleResponseDto,
+  FarmActivityResponseDto,
+} from './backend/core-domain/dto/crop-activity.dto';
+import {
   ActiveFarmerSession,
   defaultKrishiSetuApi,
+  enqueuePendingOfflineActivity,
   FarmerApiClientError,
   KrishiSetuApiClient,
+  loadPendingOfflineActivities,
   loadSavedFarmerSession,
+  PendingOfflineActivityItem,
+  removePendingOfflineActivity,
   saveFarmerSession,
 } from './frontend/api/krishisetu-api.client';
 import {
   BoundaryMapPreview,
-  PlotOverlayItem,
 } from './frontend/components/BoundaryMapPreview';
+import {
+  CropActivityTimelineModal,
+  HomeMyCropsSection,
+  PlotCropAndActivitiesCard,
+  RecordActivityModal,
+  StartCropModal,
+} from './frontend/components/CropActivitySection';
 import {
   FarmWorkflowModal,
   ParcelWorkflowModal,
@@ -78,7 +94,10 @@ export type ActiveModal =
   | 'CREATE_PARCEL'
   | 'EDIT_PARCEL'
   | 'CREATE_PLOT'
-  | 'EDIT_PLOT';
+  | 'EDIT_PLOT'
+  | 'START_CROP'
+  | 'RECORD_ACTIVITY'
+  | 'ACTIVITY_TIMELINE';
 
 export interface KrishiSetuAppProps {
   readonly apiClient?: KrishiSetuApiClient;
@@ -102,11 +121,25 @@ export function App(props: KrishiSetuAppProps) {
   const [selectedFarmId, setSelectedFarmId] = useState<string | null>(null);
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [editingPlotId, setEditingPlotId] = useState<string | null>(null);
+  const [selectedPlotIdForCrop, setSelectedPlotIdForCrop] = useState<
+    string | null
+  >(null);
+  const [selectedCropCycleIdForActivity, setSelectedCropCycleIdForActivity] =
+    useState<string | null>(null);
 
   // Persisted Domain Data
   const [farms, setFarms] = useState<readonly FarmResponseDto[]>([]);
   const [parcels, setParcels] = useState<readonly LandParcelResponseDto[]>([]);
   const [plots, setPlots] = useState<readonly PlotResponseDto[]>([]);
+  const [cropCycles, setCropCycles] = useState<readonly CropCycleResponseDto[]>(
+    []
+  );
+  const [activities, setActivities] = useState<
+    readonly FarmActivityResponseDto[]
+  >([]);
+  const [pendingOfflineActivities, setPendingOfflineActivities] = useState<
+    readonly PendingOfflineActivityItem[]
+  >([]);
 
   // UI Feedback & Loading states
   const [isLoadingData, setIsLoadingData] = useState<boolean>(false);
@@ -237,14 +270,22 @@ export function App(props: KrishiSetuAppProps) {
       setIsLoadingData(true);
       try {
         await apiClient.ensureSessionReady(activeSession);
-        const [farmsRes, parcelsRes, plotsRes] = await Promise.all([
-          apiClient.listFarms(activeSession),
-          apiClient.listParcels(activeSession),
-          apiClient.listPlots(activeSession),
-        ]);
+        const [farmsRes, parcelsRes, plotsRes, cropsRes, activitiesRes] =
+          await Promise.all([
+            apiClient.listFarms(activeSession),
+            apiClient.listParcels(activeSession),
+            apiClient.listPlots(activeSession),
+            apiClient.listCropCycles(activeSession),
+            apiClient.listActivities(activeSession),
+          ]);
         setFarms(farmsRes.items);
         setParcels(parcelsRes.items);
         setPlots(plotsRes.items);
+        setCropCycles(cropsRes.items);
+        setActivities(activitiesRes.items);
+        setPendingOfflineActivities(
+          loadPendingOfflineActivities(activeSession.tenantId)
+        );
       } catch (err) {
         const msg =
           err instanceof FarmerApiClientError
@@ -911,6 +952,184 @@ export function App(props: KrishiSetuAppProps) {
     }
   };
 
+  // ==========================================================================
+  // WU-P0-33: CROP CYCLE & FARM ACTIVITY WORKFLOW HANDLERS
+  // ==========================================================================
+  const openStartCropModal = (targetPlotId?: string) => {
+    if (plots.length === 0) {
+      openCreatePlotModal(selectedParcel?.parcelId);
+      return;
+    }
+    setSelectedPlotIdForCrop(targetPlotId ?? plots[0]?.plotId ?? null);
+    setBannerMessage(null);
+    setActiveModal('START_CROP');
+  };
+
+  const openRecordActivityModal = (
+    targetPlotId: string,
+    targetCropCycleId: string
+  ) => {
+    setSelectedPlotIdForCrop(targetPlotId);
+    setSelectedCropCycleIdForActivity(targetCropCycleId);
+    setBannerMessage(null);
+    setActiveModal('RECORD_ACTIVITY');
+  };
+
+  const openActivityTimelineModal = (
+    targetCropCycleId?: string,
+    targetPlotId?: string
+  ) => {
+    setSelectedCropCycleIdForActivity(targetCropCycleId ?? null);
+    setSelectedPlotIdForCrop(targetPlotId ?? null);
+    setBannerMessage(null);
+    setActiveModal('ACTIVITY_TIMELINE');
+  };
+
+  const handleStartCropSubmit = async (dto: CreateCropCycleRequestDto) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const created = await apiClient.createCropCycle(session, dto);
+      await loadAllWorkspaceData(session);
+      setActiveModal(null);
+      setBannerMessage({
+        type: 'success',
+        title: created.feedback?.message ?? 'Crop Cycle Started',
+        detail:
+          created.feedback?.nextStepHint ??
+          `Started "${created.cropName}" (${created.farmerFriendlyStatusLabel}). You can now record farming activities.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Please Check Crop Details',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please check the crop name, sowing date, and plot status.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRecordActivitySubmit = async (
+    dto: CreateFarmActivityRequestDto
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+
+    if (!isOnline) {
+      enqueuePendingOfflineActivity(session.tenantId, dto);
+      setPendingOfflineActivities(
+        loadPendingOfflineActivities(session.tenantId)
+      );
+      setActiveModal(null);
+      setIsSubmitting(false);
+      setBannerMessage({
+        type: 'info',
+        title: t.offlineQueuedBadge,
+        detail:
+          'Your farming activity was saved offline on this device and will synchronize without duplicates when connection returns.',
+      });
+      return;
+    }
+
+    try {
+      const created = await apiClient.recordActivity(session, dto);
+      await loadAllWorkspaceData(session);
+      setActiveModal(null);
+      setBannerMessage({
+        type: 'success',
+        title: created.feedback?.message ?? 'Farming Activity Saved',
+        detail:
+          created.feedback?.nextStepHint ??
+          `Recorded ${created.farmerFriendlyTypeLabel} on ${created.activityDate}.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Could Not Save Activity',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please check the activity details and try again.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCompleteCropCycle = async (cropCycleId: string) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const completed = await apiClient.completeCropCycle(session, cropCycleId);
+      await loadAllWorkspaceData(session);
+      setBannerMessage({
+        type: 'success',
+        title: completed.feedback?.message ?? 'Harvest Completed',
+        detail:
+          completed.feedback?.nextStepHint ??
+          `Crop "${completed.cropName}" marked as completed. The plot is ready for the next season.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Could Not Complete Crop',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Unable to complete the crop cycle right now.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSyncOfflineActivities = async () => {
+    if (!session) return;
+    const queue = loadPendingOfflineActivities(session.tenantId);
+    if (queue.length === 0) return;
+
+    setIsSubmitting(true);
+    try {
+      for (const item of queue) {
+        await apiClient.recordActivity(session, item.payload);
+        removePendingOfflineActivity(session.tenantId, item.clientActivityId);
+      }
+      await loadAllWorkspaceData(session);
+      setBannerMessage({
+        type: 'success',
+        title: 'Offline Activities Synchronized',
+        detail: `Synchronized ${queue.length} pending farming activity record(s) to your farm diary.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title: 'Sync Interrupted',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Some offline activities could not be synced yet. They remain safely queued.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const formatSoilLabel = (code: string): string => {
     switch (code) {
       case 'BLACK_COTTON_REGUR':
@@ -1446,6 +1665,29 @@ export function App(props: KrishiSetuAppProps) {
                   </div>
                 </section>
 
+                {/* WU-P0-33: My Crops & Field Diary Section on Home Screen */}
+                <HomeMyCropsSection
+                  t={t}
+                  farms={farms}
+                  plots={plots}
+                  cropCycles={cropCycles}
+                  activities={activities}
+                  pendingOfflineActivities={pendingOfflineActivities}
+                  onOpenStartCrop={(plotId) => openStartCropModal(plotId)}
+                  onOpenRecordActivity={(plotId, cropCycleId) =>
+                    openRecordActivityModal(plotId, cropCycleId)
+                  }
+                  onOpenTimeline={(cropCycleId, plotId) =>
+                    openActivityTimelineModal(cropCycleId, plotId)
+                  }
+                  onCompleteCropCycle={(cropCycleId) =>
+                    void handleCompleteCropCycle(cropCycleId)
+                  }
+                  onSyncOfflineActivities={() =>
+                    void handleSyncOfflineActivities()
+                  }
+                />
+
                 {/* My Farms Section */}
                 <section className="space-y-4">
                   <div className="flex items-center justify-between">
@@ -1945,35 +2187,62 @@ export function App(props: KrishiSetuAppProps) {
                         const parentParcel = parcels.find(
                           (p) => p.parcelId === plot.parcelId
                         );
+                        const plotCropCycles = cropCycles.filter(
+                          (c) => c.plotId === plot.plotId
+                        );
+                        const plotActivities = activities.filter(
+                          (a) => a.plotId === plot.plotId
+                        );
                         return (
                           <div
                             key={plot.plotId}
-                            className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4"
+                            className="rounded-2xl border border-slate-200 bg-white p-4"
                           >
-                            <div>
-                              <h3 className="font-display text-base font-bold text-slate-900">
-                                {plot.plotName}
-                              </h3>
-                              <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                                {plot.computedAreaHectares.toFixed(2)}{' '}
-                                {t.unitHectares} ·{' '}
-                                {plot.farmerFriendlyStatusLabel}
-                                {parentParcel
-                                  ? ` · ${parentParcel.parcelName}`
-                                  : ''}
-                              </p>
-                              <p className="mt-1 text-xs text-slate-500">
-                                {formatSoilLabel(plot.soilType)} ·{' '}
-                                {formatIrrigationLabel(plot.irrigationSource)}
-                              </p>
+                            <div className="flex items-center justify-between gap-4">
+                              <div>
+                                <h3 className="font-display text-base font-bold text-slate-900">
+                                  {plot.plotName}
+                                </h3>
+                                <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                                  {plot.computedAreaHectares.toFixed(2)}{' '}
+                                  {t.unitHectares} ·{' '}
+                                  {plot.farmerFriendlyStatusLabel}
+                                  {parentParcel
+                                    ? ` · ${parentParcel.parcelName}`
+                                    : ''}
+                                </p>
+                                <p className="mt-1 text-xs text-slate-500">
+                                  {formatSoilLabel(plot.soilType)} ·{' '}
+                                  {formatIrrigationLabel(plot.irrigationSource)}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => openEditPlotModal(plot)}
+                                className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                              >
+                                {t.editDetails}
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => openEditPlotModal(plot)}
-                              className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-                            >
-                              {t.editDetails}
-                            </button>
+
+                            <PlotCropAndActivitiesCard
+                              t={t}
+                              plot={plot}
+                              plotCropCycles={plotCropCycles}
+                              plotActivities={plotActivities}
+                              onStartCropForPlot={(pId) =>
+                                openStartCropModal(pId)
+                              }
+                              onRecordActivityForPlot={(pId, cId) =>
+                                openRecordActivityModal(pId, cId)
+                              }
+                              onViewTimelineForPlot={(pId, cId) =>
+                                openActivityTimelineModal(cId, pId)
+                              }
+                              onCompleteCropCycle={(cId) =>
+                                void handleCompleteCropCycle(cId)
+                              }
+                            />
                           </div>
                         );
                       })}
@@ -2197,35 +2466,65 @@ export function App(props: KrishiSetuAppProps) {
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      {plotsForSelectedParcel.map((plot) => (
-                        <div
-                          key={plot.plotId}
-                          className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5"
-                        >
-                          <div>
-                            <h3 className="font-display text-lg font-bold text-slate-900">
-                              {plot.plotName}
-                            </h3>
-                            <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                              {plot.computedAreaHectares.toFixed(2)}{' '}
-                              {t.unitHectares} (
-                              {hectaresToAcres(plot.computedAreaHectares)}{' '}
-                              {t.unitAcres}) · {plot.farmerFriendlyStatusLabel}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {formatSoilLabel(plot.soilType)} ·{' '}
-                              {formatIrrigationLabel(plot.irrigationSource)}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => openEditPlotModal(plot)}
-                            className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                      {plotsForSelectedParcel.map((plot) => {
+                        const plotCropCycles = cropCycles.filter(
+                          (c) => c.plotId === plot.plotId
+                        );
+                        const plotActivities = activities.filter(
+                          (a) => a.plotId === plot.plotId
+                        );
+                        return (
+                          <div
+                            key={plot.plotId}
+                            className="rounded-2xl border border-slate-200 bg-white p-5"
                           >
-                            {t.editDetails}
-                          </button>
-                        </div>
-                      ))}
+                            <div className="flex items-center justify-between gap-4">
+                              <div>
+                                <h3 className="font-display text-lg font-bold text-slate-900">
+                                  {plot.plotName}
+                                </h3>
+                                <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                                  {plot.computedAreaHectares.toFixed(2)}{' '}
+                                  {t.unitHectares} (
+                                  {hectaresToAcres(plot.computedAreaHectares)}{' '}
+                                  {t.unitAcres}) ·{' '}
+                                  {plot.farmerFriendlyStatusLabel}
+                                </p>
+                                <p className="mt-1 text-xs text-slate-500">
+                                  {formatSoilLabel(plot.soilType)} ·{' '}
+                                  {formatIrrigationLabel(plot.irrigationSource)}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => openEditPlotModal(plot)}
+                                className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                              >
+                                {t.editDetails}
+                              </button>
+                            </div>
+
+                            <PlotCropAndActivitiesCard
+                              t={t}
+                              plot={plot}
+                              plotCropCycles={plotCropCycles}
+                              plotActivities={plotActivities}
+                              onStartCropForPlot={(pId) =>
+                                openStartCropModal(pId)
+                              }
+                              onRecordActivityForPlot={(pId, cId) =>
+                                openRecordActivityModal(pId, cId)
+                              }
+                              onViewTimelineForPlot={(pId, cId) =>
+                                openActivityTimelineModal(cId, pId)
+                              }
+                              onCompleteCropCycle={(cId) =>
+                                void handleCompleteCropCycle(cId)
+                              }
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </section>
@@ -2403,35 +2702,62 @@ export function App(props: KrishiSetuAppProps) {
                       const parentParcel = parcels.find(
                         (p) => p.parcelId === plot.parcelId
                       );
+                      const plotCropCycles = cropCycles.filter(
+                        (c) => c.plotId === plot.plotId
+                      );
+                      const plotActivities = activities.filter(
+                        (a) => a.plotId === plot.plotId
+                      );
                       return (
                         <div
                           key={plot.plotId}
-                          className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5"
+                          className="rounded-2xl border border-slate-200 bg-white p-5"
                         >
-                          <div>
-                            <h2 className="font-display text-lg font-bold text-slate-900">
-                              {plot.plotName}
-                            </h2>
-                            <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                              {plot.computedAreaHectares.toFixed(2)}{' '}
-                              {t.unitHectares} ·{' '}
-                              {plot.farmerFriendlyStatusLabel}
-                              {parentParcel
-                                ? ` · ${parentParcel.parcelName} (${t.surveyLabelShort} ${parentParcel.surveyOrGatNumber})`
-                                : ''}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {formatSoilLabel(plot.soilType)} ·{' '}
-                              {formatIrrigationLabel(plot.irrigationSource)}
-                            </p>
+                          <div className="flex items-center justify-between gap-4">
+                            <div>
+                              <h2 className="font-display text-lg font-bold text-slate-900">
+                                {plot.plotName}
+                              </h2>
+                              <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                                {plot.computedAreaHectares.toFixed(2)}{' '}
+                                {t.unitHectares} ·{' '}
+                                {plot.farmerFriendlyStatusLabel}
+                                {parentParcel
+                                  ? ` · ${parentParcel.parcelName} (${t.surveyLabelShort} ${parentParcel.surveyOrGatNumber})`
+                                  : ''}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {formatSoilLabel(plot.soilType)} ·{' '}
+                                {formatIrrigationLabel(plot.irrigationSource)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openEditPlotModal(plot)}
+                              className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                            >
+                              {t.editDetails}
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => openEditPlotModal(plot)}
-                            className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-                          >
-                            {t.editDetails}
-                          </button>
+
+                          <PlotCropAndActivitiesCard
+                            t={t}
+                            plot={plot}
+                            plotCropCycles={plotCropCycles}
+                            plotActivities={plotActivities}
+                            onStartCropForPlot={(pId) =>
+                              openStartCropModal(pId)
+                            }
+                            onRecordActivityForPlot={(pId, cId) =>
+                              openRecordActivityModal(pId, cId)
+                            }
+                            onViewTimelineForPlot={(pId, cId) =>
+                              openActivityTimelineModal(cId, pId)
+                            }
+                            onCompleteCropCycle={(cId) =>
+                              void handleCompleteCropCycle(cId)
+                            }
+                          />
                         </div>
                       );
                     })}
@@ -2614,6 +2940,47 @@ export function App(props: KrishiSetuAppProps) {
             setActiveModal(null);
             setEditingPlotId(null);
           }}
+        />
+      )}
+
+      {/* WU-P0-33: Crop Cycle & Farm Activity Modals */}
+      {activeModal === 'START_CROP' && (
+        <StartCropModal
+          t={t}
+          isSubmitting={isSubmitting}
+          farms={farms}
+          plots={plots}
+          initialPlotId={selectedPlotIdForCrop}
+          onSubmit={handleStartCropSubmit}
+          onCancel={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === 'RECORD_ACTIVITY' && (
+        <RecordActivityModal
+          t={t}
+          isSubmitting={isSubmitting}
+          plots={plots}
+          cropCycles={cropCycles}
+          initialPlotId={selectedPlotIdForCrop}
+          initialCropCycleId={selectedCropCycleIdForActivity}
+          onSubmit={handleRecordActivitySubmit}
+          onCancel={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === 'ACTIVITY_TIMELINE' && (
+        <CropActivityTimelineModal
+          t={t}
+          plots={plots}
+          cropCycles={cropCycles}
+          activities={activities}
+          initialCropCycleId={selectedCropCycleIdForActivity}
+          initialPlotId={selectedPlotIdForCrop}
+          onRecordNewActivity={(plotId, cropCycleId) =>
+            openRecordActivityModal(plotId, cropCycleId)
+          }
+          onClose={() => setActiveModal(null)}
         />
       )}
     </div>

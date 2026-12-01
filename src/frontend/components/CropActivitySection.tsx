@@ -1,0 +1,1956 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Calendar,
+  Camera,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  Droplets,
+  Filter,
+  Leaf,
+  Plus,
+  Scissors,
+  Search,
+  ShieldAlert,
+  Shovel,
+  Sprout,
+  Users,
+  Wheat,
+  X,
+} from 'lucide-react';
+import {
+  FarmResponseDto,
+  PlotResponseDto,
+} from '../../backend/core-domain/dto/core-domain.dto';
+import {
+  ActivityPhotoAttachmentInputDto,
+  CreateCropCycleRequestDto,
+  CreateFarmActivityRequestDto,
+  CropCategoryType,
+  CropCycleResponseDto,
+  CropSeasonType,
+  FarmActivityResponseDto,
+  FarmActivityType,
+  IrrigationMethodType,
+} from '../../backend/core-domain/dto/crop-activity.dto';
+import { PendingOfflineActivityItem } from '../api/krishisetu-api.client';
+import { FarmerTranslations } from '../i18n/farmer-translations';
+
+// Small 1x1 valid PNG base64 for quick field photo attachment when camera file picker isn't used
+const SAMPLE_FIELD_PHOTO_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+export const ALL_FARM_ACTIVITY_TYPES: readonly FarmActivityType[] = [
+  'SOWING_PLANTING',
+  'IRRIGATION',
+  'FERTILIZER_APPLICATION',
+  'ORGANIC_MANURE_APPLICATION',
+  'PEST_CONTROL',
+  'DISEASE_MANAGEMENT',
+  'WEED_CONTROL',
+  'SOIL_PREPARATION',
+  'PRUNING',
+  'LABOUR_ACTIVITY',
+  'CROP_INSPECTION',
+  'HARVEST',
+  'OTHER',
+];
+
+export function getActivityTypeTranslation(
+  type: FarmActivityType,
+  t: FarmerTranslations
+): string {
+  switch (type) {
+    case 'SOWING_PLANTING':
+      return t.actSowingPlanting;
+    case 'IRRIGATION':
+      return t.actIrrigation;
+    case 'FERTILIZER_APPLICATION':
+      return t.actFertilizer;
+    case 'ORGANIC_MANURE_APPLICATION':
+      return t.actOrganicManure;
+    case 'PEST_CONTROL':
+      return t.actPestControl;
+    case 'DISEASE_MANAGEMENT':
+      return t.actDiseaseManagement;
+    case 'WEED_CONTROL':
+      return t.actWeedControl;
+    case 'SOIL_PREPARATION':
+      return t.actSoilPreparation;
+    case 'PRUNING':
+      return t.actPruning;
+    case 'LABOUR_ACTIVITY':
+      return t.actLabourActivity;
+    case 'CROP_INSPECTION':
+      return t.actCropInspection;
+    case 'HARVEST':
+      return t.actHarvest;
+    case 'OTHER':
+    default:
+      return t.actOther;
+  }
+}
+
+export function getSeasonTranslation(
+  season: CropSeasonType,
+  t: FarmerTranslations
+): string {
+  switch (season) {
+    case 'KHARIF':
+      return t.seasonKharif;
+    case 'RABI':
+      return t.seasonRabi;
+    case 'ZAID':
+      return t.seasonZaid;
+    case 'ANNUAL':
+      return t.seasonAnnual;
+    case 'PERENNIAL':
+      return t.seasonPerennial;
+    case 'OTHER':
+    default:
+      return t.seasonOther;
+  }
+}
+
+export function renderActivityTypeIcon(type: FarmActivityType) {
+  switch (type) {
+    case 'IRRIGATION':
+      return <Droplets className="h-4 w-4 text-sky-700 shrink-0" />;
+    case 'FERTILIZER_APPLICATION':
+    case 'ORGANIC_MANURE_APPLICATION':
+      return <Leaf className="h-4 w-4 text-emerald-700 shrink-0" />;
+    case 'PEST_CONTROL':
+    case 'DISEASE_MANAGEMENT':
+      return <ShieldAlert className="h-4 w-4 text-amber-700 shrink-0" />;
+    case 'LABOUR_ACTIVITY':
+      return <Users className="h-4 w-4 text-indigo-700 shrink-0" />;
+    case 'PRUNING':
+    case 'WEED_CONTROL':
+      return <Scissors className="h-4 w-4 text-teal-700 shrink-0" />;
+    case 'SOIL_PREPARATION':
+      return <Shovel className="h-4 w-4 text-stone-700 shrink-0" />;
+    case 'HARVEST':
+      return <Wheat className="h-4 w-4 text-amber-800 shrink-0" />;
+    case 'CROP_INSPECTION':
+      return <Search className="h-4 w-4 text-slate-700 shrink-0" />;
+    case 'SOWING_PLANTING':
+    default:
+      return <Sprout className="h-4 w-4 text-emerald-800 shrink-0" />;
+  }
+}
+
+// ============================================================================
+// 1. HOME SCREEN: MY CROPS & RECENT ACTIVITIES SECTION
+// ============================================================================
+export interface HomeMyCropsSectionProps {
+  readonly t: FarmerTranslations;
+  readonly farms: readonly FarmResponseDto[];
+  readonly plots: readonly PlotResponseDto[];
+  readonly cropCycles: readonly CropCycleResponseDto[];
+  readonly activities: readonly FarmActivityResponseDto[];
+  readonly pendingOfflineActivities: readonly PendingOfflineActivityItem[];
+  readonly onOpenStartCrop: (plotId?: string) => void;
+  readonly onOpenRecordActivity: (
+    plotId: string,
+    cropCycleId: string
+  ) => void;
+  readonly onOpenTimeline: (cropCycleId?: string, plotId?: string) => void;
+  readonly onCompleteCropCycle: (cropCycleId: string) => void;
+  readonly onSyncOfflineActivities?: () => void;
+}
+
+export function HomeMyCropsSection(props: HomeMyCropsSectionProps) {
+  const {
+    t,
+    farms,
+    plots,
+    cropCycles,
+    activities,
+    pendingOfflineActivities,
+    onOpenStartCrop,
+    onOpenRecordActivity,
+    onOpenTimeline,
+    onCompleteCropCycle,
+    onSyncOfflineActivities,
+  } = props;
+
+  const activeCrops = useMemo(
+    () =>
+      cropCycles.filter(
+        (c) => c.lifecycleStatus === 'ACTIVE' || c.lifecycleStatus === 'PLANNED'
+      ),
+    [cropCycles]
+  );
+
+  const nearingHarvestCount = useMemo(
+    () => cropCycles.filter((c) => c.isNearingHarvest).length,
+    [cropCycles]
+  );
+
+  const recentActivities = useMemo(
+    () => activities.slice(0, 4),
+    [activities]
+  );
+
+  return (
+    <section
+      data-testid="home-my-crops-section"
+      className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl font-bold text-slate-900">
+            {t.myCropsHeading}
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">{t.myCropsSubheading}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {pendingOfflineActivities.length > 0 && onSyncOfflineActivities && (
+            <button
+              type="button"
+              onClick={onSyncOfflineActivities}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0"
+            >
+              <Clock className="h-4 w-4 text-amber-800" />
+              <span>
+                {t.syncPendingButton} ({pendingOfflineActivities.length})
+              </span>
+            </button>
+          )}
+
+          {cropCycles.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenTimeline()}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              <ClipboardList className="h-4 w-4 text-emerald-800" />
+              <span>{t.viewActivityHistoryButton}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={plots.length === 0}
+            onClick={() => onOpenStartCrop(plots[0]?.plotId)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <span>{t.startCropButton}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Summary Metrics Strip */}
+      <div className="grid grid-cols-3 gap-4 rounded-2xl border border-slate-100 bg-slate-50/80 p-4 tabular-nums">
+        <div>
+          <p className="text-xs font-medium text-slate-500">
+            {t.activeCropsCountLabel}
+          </p>
+          <p
+            data-testid="home-active-crops-count"
+            className="mt-1 font-display text-2xl font-bold text-emerald-950"
+          >
+            {activeCrops.length}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-medium text-slate-500">
+            {t.nearingHarvestCountLabel}
+          </p>
+          <p
+            data-testid="home-nearing-harvest-count"
+            className="mt-1 font-display text-2xl font-bold text-amber-900"
+          >
+            {nearingHarvestCount}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-medium text-slate-500">
+            {t.recentActivitiesCountLabel}
+          </p>
+          <p
+            data-testid="home-activities-count"
+            className="mt-1 font-display text-2xl font-bold text-slate-900"
+          >
+            {activities.length}
+          </p>
+        </div>
+      </div>
+
+      {/* Active Crop Cycles Grid */}
+      {activeCrops.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center">
+          <Sprout className="mx-auto h-9 w-9 text-emerald-800" />
+          <h3 className="mt-2 font-display text-base font-bold text-slate-900">
+            {t.emptyCropsTitle}
+          </h3>
+          <p className="mx-auto mt-1 max-w-md text-xs text-slate-600">
+            {t.emptyCropsDescription}
+          </p>
+          {plots.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenStartCrop(plots[0]?.plotId)}
+              className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-800 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+            >
+              <span>{t.startCropButton}</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {activeCrops.map((crop) => {
+            const plot = plots.find((pl) => pl.plotId === crop.plotId);
+            const farm = farms.find((f) => f.farmId === crop.farmId);
+            const latestAct = activities.find(
+              (a) => a.cropCycleId === crop.cropCycleId
+            );
+
+            return (
+              <div
+                key={crop.cropCycleId}
+                data-testid={`crop-card-${crop.cropCycleId}`}
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-emerald-900">
+                        {plot?.plotName ?? 'Plot'}
+                        {farm ? ` · ${farm.farmName}` : ''}
+                      </p>
+                      <h3 className="mt-0.5 font-display text-lg font-bold text-slate-900">
+                        {crop.cropName}
+                        {crop.varietyOrSeedName
+                          ? ` (${crop.varietyOrSeedName})`
+                          : ''}
+                      </h3>
+                    </div>
+                    <span className="text-xs font-semibold text-emerald-900">
+                      {crop.farmerFriendlyStatusLabel}
+                    </span>
+                  </div>
+
+                  {/* Clean typographic metadata row */}
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600 tabular-nums">
+                    <span>{getSeasonTranslation(crop.season, t)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {t.sowingDateLabel}: {crop.sowingDate}
+                    </span>
+                    {crop.expectedHarvestDate && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {t.expectedHarvestDateLabel}:{' '}
+                          {crop.expectedHarvestDate}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {latestAct && (
+                    <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                      {renderActivityTypeIcon(latestAct.activityType)}
+                      <span className="font-semibold text-slate-900">
+                        {getActivityTypeTranslation(latestAct.activityType, t)}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        {latestAct.activityDate}
+                      </span>
+                      {latestAct.quantity !== null && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">
+                            {latestAct.quantity} {latestAct.unit ?? ''}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenRecordActivity(crop.plotId, crop.cropCycleId)
+                    }
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                  >
+                    <span>{t.recordActivityButton}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenTimeline(crop.cropCycleId, crop.plotId)
+                    }
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  >
+                    <span>{t.viewActivityHistoryButton}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onCompleteCropCycle(crop.cropCycleId)}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-800" />
+                    <span>{t.completeCropButton}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Recent Activities Preview Strip */}
+      {recentActivities.length > 0 && (
+        <div className="border-t border-slate-100 pt-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              {t.timelineHeading}
+            </h3>
+            <button
+              type="button"
+              onClick={() => onOpenTimeline()}
+              className="text-xs font-semibold text-emerald-900 hover:underline"
+            >
+              {t.viewActivityHistoryButton} ({activities.length})
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {recentActivities.map((act) => {
+              const crop = cropCycles.find(
+                (c) => c.cropCycleId === act.cropCycleId
+              );
+              const plot = plots.find((p) => p.plotId === act.plotId);
+              return (
+                <div
+                  key={act.activityId}
+                  className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <div className="mt-0.5">
+                      {renderActivityTypeIcon(act.activityType)}
+                    </div>
+                    <div>
+                      <p className="font-semibold text-slate-900">
+                        {getActivityTypeTranslation(act.activityType, t)}
+                        {crop ? ` · ${crop.cropName}` : ''}
+                      </p>
+                      <p className="mt-0.5 text-slate-600">
+                        {plot?.plotName ?? ''}
+                        {act.productOrMaterialName
+                          ? ` · ${act.productOrMaterialName}`
+                          : ''}
+                        {act.quantity !== null
+                          ? ` · ${act.quantity} ${act.unit ?? ''}`
+                          : ''}
+                        {act.labourCount !== null
+                          ? ` · ${act.labourCount} workers`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-medium text-slate-500 tabular-nums shrink-0">
+                    {act.activityDate}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ============================================================================
+// 2. PLOT CARD EMBEDDED SECTION: CROP & ACTIVITIES FOR A SPECIFIC PLOT
+// ============================================================================
+export interface PlotCropAndActivitiesCardProps {
+  readonly t: FarmerTranslations;
+  readonly plot: PlotResponseDto;
+  readonly plotCropCycles: readonly CropCycleResponseDto[];
+  readonly plotActivities: readonly FarmActivityResponseDto[];
+  readonly onStartCropForPlot: (plotId: string) => void;
+  readonly onRecordActivityForPlot: (
+    plotId: string,
+    cropCycleId: string
+  ) => void;
+  readonly onViewTimelineForPlot: (
+    plotId: string,
+    cropCycleId?: string
+  ) => void;
+  readonly onCompleteCropCycle: (cropCycleId: string) => void;
+}
+
+export function PlotCropAndActivitiesCard(
+  props: PlotCropAndActivitiesCardProps
+) {
+  const {
+    t,
+    plot,
+    plotCropCycles,
+    plotActivities,
+    onStartCropForPlot,
+    onRecordActivityForPlot,
+    onViewTimelineForPlot,
+    onCompleteCropCycle,
+  } = props;
+
+  const currentCrop = useMemo(
+    () =>
+      plotCropCycles.find((c) => c.lifecycleStatus === 'ACTIVE') ??
+      plotCropCycles.find((c) => c.lifecycleStatus === 'PLANNED') ??
+      null,
+    [plotCropCycles]
+  );
+
+  const latestActivity = plotActivities[0] ?? null;
+
+  return (
+    <div
+      data-testid={`plot-crop-section-${plot.plotId}`}
+      className="mt-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3.5"
+    >
+      {currentCrop ? (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-emerald-900">
+                {currentCrop.farmerFriendlyStatusLabel} ·{' '}
+                {getSeasonTranslation(currentCrop.season, t)}
+              </p>
+              <p className="mt-0.5 text-sm font-bold text-slate-900">
+                {currentCrop.cropName}
+                {currentCrop.varietyOrSeedName
+                  ? ` (${currentCrop.varietyOrSeedName})`
+                  : ''}
+              </p>
+            </div>
+            <span className="text-xs text-slate-600 tabular-nums">
+              {t.sowingDateLabel}: {currentCrop.sowingDate}
+              {currentCrop.expectedHarvestDate
+                ? ` → ${currentCrop.expectedHarvestDate}`
+                : ''}
+            </span>
+          </div>
+
+          {latestActivity && (
+            <p className="flex items-center gap-1.5 text-xs text-slate-600">
+              {renderActivityTypeIcon(latestActivity.activityType)}
+              <span className="font-medium text-slate-800">
+                {getActivityTypeTranslation(latestActivity.activityType, t)}
+              </span>
+              <span>· {latestActivity.activityDate}</span>
+              {latestActivity.descriptionNotes && (
+                <span className="truncate">
+                  · {latestActivity.descriptionNotes}
+                </span>
+              )}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() =>
+                onRecordActivityForPlot(plot.plotId, currentCrop.cropCycleId)
+              }
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+            >
+              <span>{t.recordActivityButton}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onViewTimelineForPlot(plot.plotId, currentCrop.cropCycleId)
+              }
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              <span>
+                {t.viewActivityHistoryButton} ({plotActivities.length})
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onCompleteCropCycle(currentCrop.cropCycleId)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-800" />
+              <span>{t.completeCropButton}</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-slate-700">
+              {t.emptyCropsTitle}
+            </p>
+            {plotCropCycles.length > 0 && (
+              <p className="text-[11px] text-slate-500">
+                {plotCropCycles.length} past crop cycle(s) recorded
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onStartCropForPlot(plot.plotId)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+            >
+              <span>{t.startCropButton}</span>
+            </button>
+            {plotActivities.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onViewTimelineForPlot(plot.plotId)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+              >
+                <span>
+                  {t.viewActivityHistoryButton} ({plotActivities.length})
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 3. GUIDED START CROP WORKFLOW MODAL
+// ============================================================================
+export interface StartCropModalProps {
+  readonly t: FarmerTranslations;
+  readonly isSubmitting: boolean;
+  readonly farms: readonly FarmResponseDto[];
+  readonly plots: readonly PlotResponseDto[];
+  readonly initialPlotId?: string | null;
+  readonly onSubmit: (dto: CreateCropCycleRequestDto) => Promise<void>;
+  readonly onCancel: () => void;
+}
+
+export function StartCropModal(props: StartCropModalProps) {
+  const {
+    t,
+    isSubmitting,
+    farms,
+    plots,
+    initialPlotId,
+    onSubmit,
+    onCancel,
+  } = props;
+
+  const initialPlot =
+    plots.find((pl) => pl.plotId === initialPlotId) ?? plots[0] ?? null;
+
+  const [selectedFarmId, setSelectedFarmId] = useState<string>(
+    initialPlot?.farmId ?? farms[0]?.farmId ?? ''
+  );
+  const [selectedPlotId, setSelectedPlotId] = useState<string>(
+    initialPlot?.plotId ?? ''
+  );
+  const [cropName, setCropName] = useState<string>('');
+  const [cropCategory, setCropCategory] = useState<CropCategoryType>(
+    'VEGETABLES_HORTICULTURE'
+  );
+  const [varietyOrSeedName, setVarietyOrSeedName] = useState<string>('');
+  const [season, setSeason] = useState<CropSeasonType>('KHARIF');
+  const [sowingDate, setSowingDate] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [expectedHarvestDate, setExpectedHarvestDate] = useState<string>('');
+  const [initialStatus, setInitialStatus] = useState<'ACTIVE' | 'PLANNED'>(
+    'ACTIVE'
+  );
+  const [notes, setNotes] = useState<string>('');
+
+  const plotsForSelectedFarm = useMemo(
+    () =>
+      selectedFarmId
+        ? plots.filter((pl) => pl.farmId === selectedFarmId)
+        : plots,
+    [plots, selectedFarmId]
+  );
+
+  const handleFarmSelect = (newFarmId: string) => {
+    setSelectedFarmId(newFarmId);
+    const firstPlot = plots.find((pl) => pl.farmId === newFarmId);
+    setSelectedPlotId(firstPlot?.plotId ?? '');
+  };
+
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onSubmit({
+      farmId: selectedFarmId,
+      plotId: selectedPlotId,
+      cropName: cropName.trim(),
+      cropCategory,
+      varietyOrSeedName: varietyOrSeedName.trim() || undefined,
+      season,
+      sowingDate,
+      expectedHarvestDate: expectedHarvestDate.trim() || undefined,
+      initialStatus,
+      notes: notes.trim() || undefined,
+    });
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="start-crop-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+    >
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <h2
+            id="start-crop-modal-title"
+            className="font-display text-xl font-bold text-slate-900"
+          >
+            {t.startCropModalTitle}
+          </h2>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[44px] min-w-[44px] rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleFormSubmit} className="mt-5 space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="crop-farm-select"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.selectFarmLabel} *
+              </label>
+              <select
+                id="crop-farm-select"
+                value={selectedFarmId}
+                onChange={(e) => handleFarmSelect(e.target.value)}
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                {farms.map((f) => (
+                  <option key={f.farmId} value={f.farmId}>
+                    {f.farmName} ({f.location.villageName})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="crop-plot-select"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.selectPlotLabel} *
+              </label>
+              <select
+                id="crop-plot-select"
+                required
+                value={selectedPlotId}
+                onChange={(e) => setSelectedPlotId(e.target.value)}
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                {plotsForSelectedFarm.map((pl) => (
+                  <option key={pl.plotId} value={pl.plotId}>
+                    {pl.plotName} ({pl.computedAreaHectares.toFixed(2)} ha)
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="crop-name-input"
+              className="block text-sm font-semibold text-slate-800"
+            >
+              {t.cropNameLabel} *
+            </label>
+            <input
+              id="crop-name-input"
+              type="text"
+              required
+              value={cropName}
+              onChange={(e) => setCropName(e.target.value)}
+              placeholder={t.cropNamePlaceholder}
+              className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="crop-category-select"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.cropCategoryLabel}
+              </label>
+              <select
+                id="crop-category-select"
+                value={cropCategory}
+                onChange={(e) =>
+                  setCropCategory(e.target.value as CropCategoryType)
+                }
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                <option value="VEGETABLES_HORTICULTURE">
+                  {t.categoryVegetables}
+                </option>
+                <option value="FRUITS_ORCHARD">
+                  {t.categoryFruitsOrchard}
+                </option>
+                <option value="CEREALS_MILLETS">
+                  {t.categoryCerealsMillets}
+                </option>
+                <option value="PULSES_OILSEEDS">
+                  {t.categoryPulsesOilseeds}
+                </option>
+                <option value="CASH_CROPS_SPICES">
+                  {t.categoryCashCropsSpices}
+                </option>
+                <option value="FODDER_OTHER">{t.categoryFodderOther}</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="crop-variety-input"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.varietyOrSeedLabel} ({t.optionalTag})
+              </label>
+              <input
+                id="crop-variety-input"
+                type="text"
+                value={varietyOrSeedName}
+                onChange={(e) => setVarietyOrSeedName(e.target.value)}
+                placeholder={t.varietyOrSeedPlaceholder}
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="crop-season-select"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.seasonLabel} *
+              </label>
+              <select
+                id="crop-season-select"
+                value={season}
+                onChange={(e) => setSeason(e.target.value as CropSeasonType)}
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                <option value="KHARIF">{t.seasonKharif}</option>
+                <option value="RABI">{t.seasonRabi}</option>
+                <option value="ZAID">{t.seasonZaid}</option>
+                <option value="ANNUAL">{t.seasonAnnual}</option>
+                <option value="PERENNIAL">{t.seasonPerennial}</option>
+                <option value="OTHER">{t.seasonOther}</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="crop-stage-select"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.cropStatusInitialLabel}
+              </label>
+              <select
+                id="crop-stage-select"
+                value={initialStatus}
+                onChange={(e) =>
+                  setInitialStatus(e.target.value as 'ACTIVE' | 'PLANNED')
+                }
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                <option value="ACTIVE">{t.cropStatusActiveOption}</option>
+                <option value="PLANNED">{t.cropStatusPlannedOption}</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="crop-sowing-date"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.sowingDateLabel} *
+              </label>
+              <input
+                id="crop-sowing-date"
+                type="date"
+                required
+                value={sowingDate}
+                onChange={(e) => setSowingDate(e.target.value)}
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="crop-expected-harvest"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.expectedHarvestDateLabel} ({t.optionalTag})
+              </label>
+              <input
+                id="crop-expected-harvest"
+                type="date"
+                value={expectedHarvestDate}
+                onChange={(e) => setExpectedHarvestDate(e.target.value)}
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="crop-notes-input"
+              className="block text-sm font-semibold text-slate-800"
+            >
+              {t.cropNotesLabel} ({t.optionalTag})
+            </label>
+            <input
+              id="crop-notes-input"
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="min-h-[46px] rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {t.cancelButton}
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting || !selectedPlotId}
+              className="min-h-[46px] rounded-xl bg-emerald-800 px-6 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-60"
+            >
+              {isSubmitting ? t.savingLabel : t.saveCropCycleButton}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 4. GUIDED DYNAMIC RECORD ACTIVITY MODAL
+// ============================================================================
+export interface RecordActivityModalProps {
+  readonly t: FarmerTranslations;
+  readonly isSubmitting: boolean;
+  readonly plots: readonly PlotResponseDto[];
+  readonly cropCycles: readonly CropCycleResponseDto[];
+  readonly initialPlotId?: string | null;
+  readonly initialCropCycleId?: string | null;
+  readonly onSubmit: (dto: CreateFarmActivityRequestDto) => Promise<void>;
+  readonly onCancel: () => void;
+}
+
+export function RecordActivityModal(props: RecordActivityModalProps) {
+  const {
+    t,
+    isSubmitting,
+    plots,
+    cropCycles,
+    initialPlotId,
+    initialCropCycleId,
+    onSubmit,
+    onCancel,
+  } = props;
+
+  const eligibleCycles = useMemo(
+    () => cropCycles.filter((c) => c.lifecycleStatus !== 'CANCELLED'),
+    [cropCycles]
+  );
+
+  const defaultCycle =
+    eligibleCycles.find((c) => c.cropCycleId === initialCropCycleId) ??
+    eligibleCycles.find((c) => c.plotId === initialPlotId) ??
+    eligibleCycles[0] ??
+    null;
+
+  const [selectedCropCycleId, setSelectedCropCycleId] = useState<string>(
+    defaultCycle?.cropCycleId ?? ''
+  );
+  const [activityType, setActivityType] =
+    useState<FarmActivityType>('IRRIGATION');
+  const [activityDate, setActivityDate] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+
+  // Dynamic Type-Specific Fields
+  const [irrigationMethod, setIrrigationMethod] =
+    useState<IrrigationMethodType>('DRIP');
+  const [durationHoursInput, setDurationHoursInput] = useState<string>('');
+  const [productOrMaterialName, setProductOrMaterialName] =
+    useState<string>('');
+  const [materialSubtype, setMaterialSubtype] = useState<string>('');
+  const [pestOrDiseaseName, setPestOrDiseaseName] = useState<string>('');
+  const [quantityInput, setQuantityInput] = useState<string>('');
+  const [unitInput, setUnitInput] = useState<string>('kg');
+  const [applicationMethod, setApplicationMethod] = useState<string>('');
+  const [labourCountInput, setLabourCountInput] = useState<string>('');
+  const [costInrInput, setCostInrInput] = useState<string>('');
+  const [descriptionNotes, setDescriptionNotes] = useState<string>('');
+  const [attachedPhoto, setAttachedPhoto] =
+    useState<ActivityPhotoAttachmentInputDto | null>(null);
+
+  const selectedCycle = useMemo(
+    () =>
+      eligibleCycles.find((c) => c.cropCycleId === selectedCropCycleId) ??
+      defaultCycle,
+    [eligibleCycles, selectedCropCycleId, defaultCycle]
+  );
+
+  const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const mimeType: 'image/jpeg' | 'image/png' | 'image/webp' =
+        file.type === 'image/png'
+          ? 'image/png'
+          : file.type === 'image/webp'
+            ? 'image/webp'
+            : 'image/jpeg';
+      setAttachedPhoto({
+        fileName: file.name,
+        mimeType,
+        base64Content: result,
+        caption: `${getActivityTypeTranslation(activityType, t)} photo`,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCycle) return;
+
+    const quantity =
+      quantityInput.trim() !== '' ? Number.parseFloat(quantityInput) : undefined;
+    const durationHours =
+      durationHoursInput.trim() !== ''
+        ? Number.parseFloat(durationHoursInput)
+        : undefined;
+    const labourCount =
+      labourCountInput.trim() !== ''
+        ? Number.parseInt(labourCountInput, 10)
+        : undefined;
+    const costInr =
+      costInrInput.trim() !== '' ? Number.parseFloat(costInrInput) : undefined;
+
+    await onSubmit({
+      plotId: selectedCycle.plotId,
+      cropCycleId: selectedCycle.cropCycleId,
+      activityType,
+      activityDate,
+      irrigationMethod:
+        activityType === 'IRRIGATION' ? irrigationMethod : undefined,
+      durationHours,
+      productOrMaterialName: productOrMaterialName.trim() || undefined,
+      materialSubtype: materialSubtype.trim() || undefined,
+      pestOrDiseaseName: pestOrDiseaseName.trim() || undefined,
+      quantity,
+      unit: quantity !== undefined ? unitInput.trim() || undefined : undefined,
+      applicationMethod: applicationMethod.trim() || undefined,
+      labourCount,
+      costInr,
+      descriptionNotes: descriptionNotes.trim() || undefined,
+      photos: attachedPhoto ? [attachedPhoto] : undefined,
+    });
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="record-activity-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+    >
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <h2
+            id="record-activity-modal-title"
+            className="font-display text-xl font-bold text-slate-900"
+          >
+            {t.recordActivityModalTitle}
+          </h2>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[44px] min-w-[44px] rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleFormSubmit} className="mt-5 space-y-5">
+          {/* Select Crop Cycle & Date */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="activity-crop-cycle-select"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.selectCropCycleLabel} *
+              </label>
+              <select
+                id="activity-crop-cycle-select"
+                required
+                value={selectedCropCycleId}
+                onChange={(e) => setSelectedCropCycleId(e.target.value)}
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                {eligibleCycles.map((c) => {
+                  const pl = plots.find((item) => item.plotId === c.plotId);
+                  return (
+                    <option key={c.cropCycleId} value={c.cropCycleId}>
+                      {c.cropName} — {pl?.plotName ?? 'Plot'} ({c.sowingDate})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="activity-date-input"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.activityDateLabel} *
+              </label>
+              <input
+                id="activity-date-input"
+                type="date"
+                required
+                value={activityDate}
+                onChange={(e) => setActivityDate(e.target.value)}
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums"
+              />
+            </div>
+          </div>
+
+          {/* 13 Farming Activity Selector Grid */}
+          <div>
+            <label
+              htmlFor="activity-type-select"
+              className="block text-sm font-semibold text-slate-800"
+            >
+              {t.activityTypeLabel} *
+            </label>
+            <select
+              id="activity-type-select"
+              value={activityType}
+              onChange={(e) =>
+                setActivityType(e.target.value as FarmActivityType)
+              }
+              className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+            >
+              {ALL_FARM_ACTIVITY_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {getActivityTypeTranslation(type, t)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* DYNAMIC FIELDS: 1. IRRIGATION */}
+          {activityType === 'IRRIGATION' && (
+            <div
+              data-testid="dynamic-fields-IRRIGATION"
+              className="grid grid-cols-1 gap-4 rounded-2xl border border-sky-100 bg-sky-50/50 p-4 sm:grid-cols-3"
+            >
+              <div>
+                <label
+                  htmlFor="act-irrigation-method"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.irrigationMethodLabel} *
+                </label>
+                <select
+                  id="act-irrigation-method"
+                  value={irrigationMethod}
+                  onChange={(e) =>
+                    setIrrigationMethod(e.target.value as IrrigationMethodType)
+                  }
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                >
+                  <option value="DRIP">{t.irrMethodDrip}</option>
+                  <option value="SPRINKLER">{t.irrMethodSprinkler}</option>
+                  <option value="FLOOD">{t.irrMethodFlood}</option>
+                  <option value="RAINFED">{t.irrMethodRainfed}</option>
+                  <option value="OTHER">{t.irrMethodOther}</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="act-duration-hours"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.durationHoursLabel}
+                </label>
+                <input
+                  id="act-duration-hours"
+                  type="number"
+                  step="0.5"
+                  min="0.1"
+                  value={durationHoursInput}
+                  onChange={(e) => setDurationHoursInput(e.target.value)}
+                  placeholder="e.g. 3.5"
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="act-water-qty"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.waterQuantityLabel} ({t.optionalTag})
+                </label>
+                <input
+                  id="act-water-qty"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={quantityInput}
+                  onChange={(e) => {
+                    setQuantityInput(e.target.value);
+                    setUnitInput('litres');
+                  }}
+                  placeholder="Litres"
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* DYNAMIC FIELDS: 2. FERTILIZER & ORGANIC MANURE */}
+          {(activityType === 'FERTILIZER_APPLICATION' ||
+            activityType === 'ORGANIC_MANURE_APPLICATION') && (
+            <div
+              data-testid={`dynamic-fields-${activityType}`}
+              className="grid grid-cols-1 gap-4 rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4 sm:grid-cols-2"
+            >
+              <div>
+                <label
+                  htmlFor="act-product-name"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.productOrMaterialNameLabel} *
+                </label>
+                <input
+                  id="act-product-name"
+                  type="text"
+                  required
+                  value={productOrMaterialName}
+                  onChange={(e) => setProductOrMaterialName(e.target.value)}
+                  placeholder={t.productOrMaterialPlaceholder}
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="act-material-subtype"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.materialSubtypeLabel} ({t.optionalTag})
+                </label>
+                <input
+                  id="act-material-subtype"
+                  type="text"
+                  value={materialSubtype}
+                  onChange={(e) => setMaterialSubtype(e.target.value)}
+                  placeholder="e.g. Water Soluble / Compost"
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="act-fert-qty"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.quantityLabel}
+                </label>
+                <div className="mt-1 flex gap-2">
+                  <input
+                    id="act-fert-qty"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={quantityInput}
+                    onChange={(e) => setQuantityInput(e.target.value)}
+                    placeholder="25"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
+                  />
+                  <input
+                    aria-label={t.unitLabel}
+                    type="text"
+                    value={unitInput}
+                    onChange={(e) => setUnitInput(e.target.value)}
+                    placeholder="kg"
+                    className="w-24 min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="act-app-method"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.applicationMethodLabel} ({t.optionalTag})
+                </label>
+                <input
+                  id="act-app-method"
+                  type="text"
+                  value={applicationMethod}
+                  onChange={(e) => setApplicationMethod(e.target.value)}
+                  placeholder="Drip Fertigation / Soil Basal"
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* DYNAMIC FIELDS: 3. PEST CONTROL & DISEASE MANAGEMENT */}
+          {(activityType === 'PEST_CONTROL' ||
+            activityType === 'DISEASE_MANAGEMENT') && (
+            <div
+              data-testid={`dynamic-fields-${activityType}`}
+              className="grid grid-cols-1 gap-4 rounded-2xl border border-amber-100 bg-amber-50/50 p-4 sm:grid-cols-2"
+            >
+              <div>
+                <label
+                  htmlFor="act-pest-name"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.pestOrDiseaseNameLabel} *
+                </label>
+                <input
+                  id="act-pest-name"
+                  type="text"
+                  required
+                  value={pestOrDiseaseName}
+                  onChange={(e) => setPestOrDiseaseName(e.target.value)}
+                  placeholder={t.pestOrDiseasePlaceholder}
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="act-pest-product"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.productOrMaterialNameLabel} ({t.optionalTag})
+                </label>
+                <input
+                  id="act-pest-product"
+                  type="text"
+                  value={productOrMaterialName}
+                  onChange={(e) => setProductOrMaterialName(e.target.value)}
+                  placeholder="e.g. Neem Oil 10000 ppm / Trichoderma"
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="act-pest-qty"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.quantityLabel} ({t.optionalTag})
+                </label>
+                <div className="mt-1 flex gap-2">
+                  <input
+                    id="act-pest-qty"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={quantityInput}
+                    onChange={(e) => setQuantityInput(e.target.value)}
+                    placeholder="1.5"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
+                  />
+                  <input
+                    aria-label={t.unitLabel}
+                    type="text"
+                    value={unitInput}
+                    onChange={(e) => setUnitInput(e.target.value)}
+                    placeholder="litres"
+                    className="w-24 min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="act-pest-method"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.applicationMethodLabel} ({t.optionalTag})
+                </label>
+                <input
+                  id="act-pest-method"
+                  type="text"
+                  value={applicationMethod}
+                  onChange={(e) => setApplicationMethod(e.target.value)}
+                  placeholder="Foliar Spray / Sticky Traps"
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* DYNAMIC FIELDS: 4. LABOUR ACTIVITY */}
+          {activityType === 'LABOUR_ACTIVITY' && (
+            <div
+              data-testid="dynamic-fields-LABOUR_ACTIVITY"
+              className="grid grid-cols-1 gap-4 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 sm:grid-cols-3"
+            >
+              <div>
+                <label
+                  htmlFor="act-labour-count"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.labourCountLabel} *
+                </label>
+                <input
+                  id="act-labour-count"
+                  type="number"
+                  min="1"
+                  max="1000"
+                  required
+                  value={labourCountInput}
+                  onChange={(e) => setLabourCountInput(e.target.value)}
+                  placeholder="e.g. 6"
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="act-labour-hours"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.durationHoursLabel} ({t.optionalTag})
+                </label>
+                <input
+                  id="act-labour-hours"
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  value={durationHoursInput}
+                  onChange={(e) => setDurationHoursInput(e.target.value)}
+                  placeholder="8"
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="act-labour-cost"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.costInrLabel} ({t.optionalTag})
+                </label>
+                <input
+                  id="act-labour-cost"
+                  type="number"
+                  step="10"
+                  min="0"
+                  value={costInrInput}
+                  onChange={(e) => setCostInrInput(e.target.value)}
+                  placeholder="2400"
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* DYNAMIC FIELDS: 5. HARVEST / SOWING / OTHER GENERAL QUANTITY */}
+          {(activityType === 'HARVEST' ||
+            activityType === 'SOWING_PLANTING') && (
+            <div
+              data-testid={`dynamic-fields-${activityType}`}
+              className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2"
+            >
+              <div>
+                <label
+                  htmlFor="act-harvest-qty"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.quantityLabel} ({t.optionalTag})
+                </label>
+                <input
+                  id="act-harvest-qty"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={quantityInput}
+                  onChange={(e) => setQuantityInput(e.target.value)}
+                  placeholder={
+                    activityType === 'HARVEST' ? 'e.g. 45' : 'e.g. 12'
+                  }
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="act-harvest-unit"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  {t.unitLabel}
+                </label>
+                <input
+                  id="act-harvest-unit"
+                  type="text"
+                  value={unitInput}
+                  onChange={(e) => setUnitInput(e.target.value)}
+                  placeholder={
+                    activityType === 'HARVEST' ? 'quintals' : 'kg'
+                  }
+                  className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Common Field Observation / Notes */}
+          <div>
+            <label
+              htmlFor="act-notes-input"
+              className="block text-sm font-semibold text-slate-800"
+            >
+              {t.activityNotesLabel} ({t.optionalTag})
+            </label>
+            <input
+              id="act-notes-input"
+              type="text"
+              value={descriptionNotes}
+              onChange={(e) => setDescriptionNotes(e.target.value)}
+              placeholder="e.g. Morning watering completed across all rows"
+              className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900"
+            />
+          </div>
+
+          {/* Optional Field Photo Evidence via FILE_OBJECT_STORAGE */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-slate-800">
+                  {t.attachPhotoLabel} ({t.optionalTag})
+                </p>
+                <p className="text-xs text-slate-600">{t.attachPhotoHelp}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="act-photo-file"
+                  className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                >
+                  <Camera className="h-4 w-4 text-emerald-800" />
+                  <span>Choose Photo</span>
+                  <input
+                    id="act-photo-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handlePhotoFileChange}
+                    className="sr-only"
+                  />
+                </label>
+                <button
+                  type="button"
+                  data-testid="attach-sample-field-photo-btn"
+                  onClick={() =>
+                    setAttachedPhoto({
+                      fileName: 'field_activity_snapshot.png',
+                      mimeType: 'image/png',
+                      base64Content: SAMPLE_FIELD_PHOTO_PNG_BASE64,
+                      caption: `${getActivityTypeTranslation(activityType, t)} snapshot`,
+                    })
+                  }
+                  className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Quick Field Snapshot</span>
+                </button>
+              </div>
+            </div>
+
+            {attachedPhoto && (
+              <div
+                data-testid="attached-photo-preview"
+                className="mt-3 flex items-center justify-between rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-xs text-emerald-950"
+              >
+                <span className="font-semibold">
+                  {attachedPhoto.fileName} ({attachedPhoto.mimeType})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAttachedPhoto(null)}
+                  className="text-xs font-semibold text-red-700 hover:underline"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="min-h-[46px] rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {t.cancelButton}
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting || !selectedCycle}
+              className="min-h-[46px] rounded-xl bg-emerald-800 px-6 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-60"
+            >
+              {isSubmitting ? t.savingLabel : t.saveActivityButton}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 5. CROP ACTIVITY TIMELINE & FILTER MODAL
+// ============================================================================
+export interface CropActivityTimelineModalProps {
+  readonly t: FarmerTranslations;
+  readonly plots: readonly PlotResponseDto[];
+  readonly cropCycles: readonly CropCycleResponseDto[];
+  readonly activities: readonly FarmActivityResponseDto[];
+  readonly initialCropCycleId?: string | null;
+  readonly initialPlotId?: string | null;
+  readonly onRecordNewActivity: (
+    plotId: string,
+    cropCycleId: string
+  ) => void;
+  readonly onClose: () => void;
+}
+
+export function CropActivityTimelineModal(
+  props: CropActivityTimelineModalProps
+) {
+  const {
+    t,
+    plots,
+    cropCycles,
+    activities,
+    initialCropCycleId,
+    initialPlotId,
+    onRecordNewActivity,
+    onClose,
+  } = props;
+
+  const [filterCropCycleId, setFilterCropCycleId] = useState<string>(
+    initialCropCycleId ?? ''
+  );
+  const [filterPlotId, setFilterPlotId] = useState<string>(
+    initialPlotId ?? ''
+  );
+  const [filterActivityType, setFilterActivityType] = useState<string>('');
+  const [filterFromDate, setFilterFromDate] = useState<string>('');
+  const [filterToDate, setFilterToDate] = useState<string>('');
+
+  const filteredActivities = useMemo(() => {
+    return activities.filter((act) => {
+      if (filterCropCycleId && act.cropCycleId !== filterCropCycleId) {
+        return false;
+      }
+      if (filterPlotId && act.plotId !== filterPlotId) {
+        return false;
+      }
+      if (filterActivityType && act.activityType !== filterActivityType) {
+        return false;
+      }
+      if (filterFromDate && act.activityDate < filterFromDate) {
+        return false;
+      }
+      if (filterToDate && act.activityDate > filterToDate) {
+        return false;
+      }
+      return true;
+    });
+  }, [
+    activities,
+    filterCropCycleId,
+    filterPlotId,
+    filterActivityType,
+    filterFromDate,
+    filterToDate,
+  ]);
+
+  const activeCycleForAdd = useMemo(
+    () =>
+      cropCycles.find((c) => c.cropCycleId === filterCropCycleId) ??
+      cropCycles.find((c) => c.plotId === filterPlotId) ??
+      cropCycles[0] ??
+      null,
+    [cropCycles, filterCropCycleId, filterPlotId]
+  );
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="activity-timeline-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+    >
+      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h2
+              id="activity-timeline-modal-title"
+              className="font-display text-xl font-bold text-slate-900"
+            >
+              {t.timelineHeading} ({filteredActivities.length})
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {activeCycleForAdd && (
+              <button
+                type="button"
+                onClick={() =>
+                  onRecordNewActivity(
+                    activeCycleForAdd.plotId,
+                    activeCycleForAdd.cropCycleId
+                  )
+                }
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900"
+              >
+                <span>{t.recordActivityButton}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] min-w-[44px] rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Filter Bar: Activity Type + Date Range */}
+        <div className="mt-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
+          <div>
+            <label
+              htmlFor="timeline-filter-type"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              <Filter className="mr-1 inline h-3.5 w-3.5" />
+              {t.filterByActivityTypeLabel}
+            </label>
+            <select
+              id="timeline-filter-type"
+              value={filterActivityType}
+              onChange={(e) => setFilterActivityType(e.target.value)}
+              className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+            >
+              <option value="">{t.filterAllActivitiesOption}</option>
+              {ALL_FARM_ACTIVITY_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {getActivityTypeTranslation(type, t)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="timeline-filter-from"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              {t.filterFromDateLabel}
+            </label>
+            <input
+              id="timeline-filter-from"
+              type="date"
+              value={filterFromDate}
+              onChange={(e) => setFilterFromDate(e.target.value)}
+              className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 tabular-nums"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="timeline-filter-to"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              {t.filterToDateLabel}
+            </label>
+            <input
+              id="timeline-filter-to"
+              type="date"
+              value={filterToDate}
+              onChange={(e) => setFilterToDate(e.target.value)}
+              className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 tabular-nums"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="button"
+              onClick={() => {
+                setFilterCropCycleId('');
+                setFilterPlotId('');
+                setFilterActivityType('');
+                setFilterFromDate('');
+                setFilterToDate('');
+              }}
+              className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              {t.clearFiltersButton}
+            </button>
+          </div>
+        </div>
+
+        {/* Chronological Timeline Entries */}
+        <div className="mt-5 space-y-3">
+          {filteredActivities.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center">
+              <Calendar className="mx-auto h-9 w-9 text-slate-400" />
+              <p className="mt-2 font-display text-base font-bold text-slate-900">
+                {t.emptyActivitiesTitle}
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                {t.emptyActivitiesDescription}
+              </p>
+            </div>
+          ) : (
+            filteredActivities.map((act) => {
+              const crop = cropCycles.find(
+                (c) => c.cropCycleId === act.cropCycleId
+              );
+              const plot = plots.find((pl) => pl.plotId === act.plotId);
+
+              return (
+                <div
+                  key={act.activityId}
+                  data-testid={`timeline-activity-${act.activityId}`}
+                  className="rounded-2xl border border-slate-200 bg-white p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-start gap-3">
+                      <div className="mt-0.5 rounded-xl bg-slate-100 p-2">
+                        {renderActivityTypeIcon(act.activityType)}
+                      </div>
+                      <div>
+                        <h3 className="font-display text-base font-bold text-slate-900">
+                          {getActivityTypeTranslation(act.activityType, t)}
+                        </h3>
+                        <p className="text-xs font-medium text-emerald-900">
+                          {crop ? crop.cropName : ''}
+                          {plot ? ` · ${plot.plotName}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right text-xs text-slate-600 tabular-nums">
+                      <p className="font-semibold text-slate-900">
+                        {act.activityDate}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {new Date(act.activityAtIso).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Clean typographic metadata details */}
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-700 tabular-nums">
+                    {act.irrigationMethod && (
+                      <span>
+                        {t.irrigationMethodLabel}: {act.irrigationMethod}
+                      </span>
+                    )}
+                    {act.productOrMaterialName && (
+                      <span>
+                        {act.productOrMaterialName}
+                        {act.materialSubtype ? ` (${act.materialSubtype})` : ''}
+                      </span>
+                    )}
+                    {act.pestOrDiseaseName && (
+                      <span>
+                        {t.pestOrDiseaseNameLabel}: {act.pestOrDiseaseName}
+                      </span>
+                    )}
+                    {act.quantity !== null && (
+                      <span className="font-semibold text-slate-900">
+                        {act.quantity} {act.unit ?? ''}
+                      </span>
+                    )}
+                    {act.durationHours !== null && (
+                      <span>
+                        {act.durationHours} hrs
+                      </span>
+                    )}
+                    {act.labourCount !== null && (
+                      <span>
+                        {act.labourCount} workers
+                      </span>
+                    )}
+                    {act.costInr !== null && (
+                      <span>₹{act.costInr}</span>
+                    )}
+                    {act.photos.length > 0 && (
+                      <span
+                        data-testid={`timeline-photo-badge-${act.activityId}`}
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-900"
+                      >
+                        <Camera className="h-3.5 w-3.5" />
+                        <span>
+                          {t.photoAttachedBadge} ({act.photos.length})
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  {act.descriptionNotes && (
+                    <p className="mt-2 text-xs text-slate-600">
+                      {act.descriptionNotes}
+                    </p>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -115,6 +115,66 @@ export const FARMER_FEEDBACK_CATALOG: Readonly<
       mr: 'आता आपण या प्लॉटवर हंगामी पिकाची नोंद करू शकता.',
     },
   },
+  CROP_CYCLE_CREATED_SUCCESS: {
+    message: {
+      en: 'Crop cycle started on your plot.',
+      hi: 'आपके प्लॉट पर नई फसल शुरू हो गई है।',
+      mr: 'तुमच्या प्लॉटवर नवीन पीक हंगाम सुरू झाला आहे.',
+    },
+    nextStepHint: {
+      en: 'You can now record daily farming activities such as irrigation, fertilizer, or labour.',
+      hi: 'अब आप सिंचाई, खाद या मज़दूरी जैसे दैनिक खेती के काम दर्ज कर सकते हैं।',
+      mr: 'आता आपण पाणी देणे, खत किंवा मजुरी यासारखी दैनंदिन शेती कामे नोंदवू शकता.',
+    },
+  },
+  CROP_CYCLE_UPDATED_SUCCESS: {
+    message: {
+      en: 'Crop cycle details updated.',
+      hi: 'फसल की जानकारी अपडेट कर दी गई है।',
+      mr: 'पिकाची माहिती अद्ययावत केली आहे.',
+    },
+    nextStepHint: {
+      en: 'Your updated crop schedule is saved.',
+      hi: 'आपका बदला हुआ फसल विवरण सुरक्षित है।',
+      mr: 'आपले सुधारित पीक वेळापत्रक जतन केले आहे.',
+    },
+  },
+  CROP_CYCLE_COMPLETED_SUCCESS: {
+    message: {
+      en: 'Crop cycle marked as harvested and completed.',
+      hi: 'फसल की कटाई पूर्ण के रूप में दर्ज की गई है।',
+      mr: 'पीक काढणी पूर्ण झाल्याची नोंद केली आहे.',
+    },
+    nextStepHint: {
+      en: 'Your plot is now free to start the next seasonal crop cycle.',
+      hi: 'आपका प्लॉट अब अगली फसल शुरू करने के लिए तैयार है।',
+      mr: 'तुमचा प्लॉट आता पुढील हंगामातील पीक सुरू करण्यासाठी मोकळा आहे.',
+    },
+  },
+  CROP_CYCLE_CANCELLED_SUCCESS: {
+    message: {
+      en: 'Crop cycle cancelled.',
+      hi: 'फसल चक्र रद्द कर दिया गया है।',
+      mr: 'पीक हंगाम रद्द करण्यात आला आहे.',
+    },
+    nextStepHint: {
+      en: 'Historical records remain saved in your plot history.',
+      hi: 'पुरानी जानकारी आपके प्लॉट इतिहास में सुरक्षित रहेगी।',
+      mr: 'मागील नोंदी तुमच्या प्लॉट इतिहासात सुरक्षित राहतील.',
+    },
+  },
+  FARM_ACTIVITY_RECORDED_SUCCESS: {
+    message: {
+      en: 'Farming activity recorded in your crop diary.',
+      hi: 'खेती का काम आपकी फसल डायरी में दर्ज हो गया है।',
+      mr: 'शेतीचे काम तुमच्या पीक डायरीत नोंदवले गेले आहे.',
+    },
+    nextStepHint: {
+      en: 'View this entry anytime in your plot activity timeline.',
+      hi: 'आप इसे कभी भी अपनी फसल गतिविधि समयरेखा में देख सकते हैं।',
+      mr: 'आपण ही नोंद कधीही प्लॉटच्या कामकाज वेळपत्रकात पाहू शकता.',
+    },
+  },
 };
 
 export function buildFarmerFeedback(

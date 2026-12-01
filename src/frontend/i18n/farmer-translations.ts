@@ -290,6 +290,107 @@ export interface FarmerTranslations {
   readonly fieldMapHeading: string;
   readonly mandatoryFieldsNote: string;
   readonly optionalTag: string;
+
+  // WU-P0-33: Crop Cycle & Farm Activity Management
+  readonly navCrops: string;
+  readonly myCropsHeading: string;
+  readonly myCropsSubheading: string;
+  readonly activeCropsCountLabel: string;
+  readonly nearingHarvestCountLabel: string;
+  readonly recentActivitiesCountLabel: string;
+  readonly startCropButton: string;
+  readonly recordActivityButton: string;
+  readonly viewActivityHistoryButton: string;
+  readonly completeCropButton: string;
+  readonly cancelCropButton: string;
+  readonly emptyCropsTitle: string;
+  readonly emptyCropsDescription: string;
+  readonly emptyActivitiesTitle: string;
+  readonly emptyActivitiesDescription: string;
+
+  // Start Crop Workflow
+  readonly startCropModalTitle: string;
+  readonly selectFarmLabel: string;
+  readonly selectPlotLabel: string;
+  readonly cropNameLabel: string;
+  readonly cropNamePlaceholder: string;
+  readonly cropCategoryLabel: string;
+  readonly categoryCerealsMillets: string;
+  readonly categoryPulsesOilseeds: string;
+  readonly categoryFruitsOrchard: string;
+  readonly categoryVegetables: string;
+  readonly categoryCashCropsSpices: string;
+  readonly categoryFodderOther: string;
+  readonly varietyOrSeedLabel: string;
+  readonly varietyOrSeedPlaceholder: string;
+  readonly seasonLabel: string;
+  readonly seasonKharif: string;
+  readonly seasonRabi: string;
+  readonly seasonZaid: string;
+  readonly seasonAnnual: string;
+  readonly seasonPerennial: string;
+  readonly seasonOther: string;
+  readonly sowingDateLabel: string;
+  readonly expectedHarvestDateLabel: string;
+  readonly cropStatusInitialLabel: string;
+  readonly cropStatusActiveOption: string;
+  readonly cropStatusPlannedOption: string;
+  readonly cropNotesLabel: string;
+  readonly saveCropCycleButton: string;
+
+  // Record Activity Workflow & 13 Activity Types
+  readonly recordActivityModalTitle: string;
+  readonly selectCropCycleLabel: string;
+  readonly activityTypeLabel: string;
+  readonly activityDateLabel: string;
+  readonly actSowingPlanting: string;
+  readonly actIrrigation: string;
+  readonly actFertilizer: string;
+  readonly actOrganicManure: string;
+  readonly actPestControl: string;
+  readonly actDiseaseManagement: string;
+  readonly actWeedControl: string;
+  readonly actSoilPreparation: string;
+  readonly actPruning: string;
+  readonly actLabourActivity: string;
+  readonly actCropInspection: string;
+  readonly actHarvest: string;
+  readonly actOther: string;
+
+  // Dynamic Activity Fields
+  readonly irrigationMethodLabel: string;
+  readonly irrMethodDrip: string;
+  readonly irrMethodSprinkler: string;
+  readonly irrMethodFlood: string;
+  readonly irrMethodRainfed: string;
+  readonly irrMethodOther: string;
+  readonly durationHoursLabel: string;
+  readonly waterQuantityLabel: string;
+  readonly productOrMaterialNameLabel: string;
+  readonly productOrMaterialPlaceholder: string;
+  readonly materialSubtypeLabel: string;
+  readonly quantityLabel: string;
+  readonly unitLabel: string;
+  readonly applicationMethodLabel: string;
+  readonly pestOrDiseaseNameLabel: string;
+  readonly pestOrDiseasePlaceholder: string;
+  readonly labourCountLabel: string;
+  readonly costInrLabel: string;
+  readonly activityNotesLabel: string;
+  readonly attachPhotoLabel: string;
+  readonly attachPhotoHelp: string;
+  readonly saveActivityButton: string;
+
+  // Timeline & Filters
+  readonly timelineHeading: string;
+  readonly filterByActivityTypeLabel: string;
+  readonly filterAllActivitiesOption: string;
+  readonly filterFromDateLabel: string;
+  readonly filterToDateLabel: string;
+  readonly clearFiltersButton: string;
+  readonly photoAttachedBadge: string;
+  readonly offlineQueuedBadge: string;
+  readonly syncPendingButton: string;
 }
 
 export const FARMER_TRANSLATIONS: Record<
@@ -443,6 +544,106 @@ export const FARMER_TRANSLATIONS: Record<
     fieldMapHeading: 'Farm & Plot Boundary Map',
     mandatoryFieldsNote: 'Fields marked with * are required',
     optionalTag: 'Optional',
+
+    // WU-P0-33: Crop Cycle & Farm Activity Management
+    navCrops: 'Crops & Diary',
+    myCropsHeading: 'My Crops & Field Diary',
+    myCropsSubheading:
+      'Track what is growing in each plot, record irrigation, fertilizer, labour, and view your crop timeline.',
+    activeCropsCountLabel: 'Active Crops',
+    nearingHarvestCountLabel: 'Nearing Harvest',
+    recentActivitiesCountLabel: 'Recorded Activities',
+    startCropButton: '+ Start Crop',
+    recordActivityButton: '+ Record Activity',
+    viewActivityHistoryButton: 'View History',
+    completeCropButton: 'Mark Harvest Complete',
+    cancelCropButton: 'Cancel Crop',
+    emptyCropsTitle: 'No crops started on your plots yet',
+    emptyCropsDescription:
+      'Select any cultivation plot and tap "Start Crop" to record sowing date, seed variety, and daily farming activities.',
+    emptyActivitiesTitle: 'No farming activities recorded yet',
+    emptyActivitiesDescription:
+      'Tap "Record Activity" to log irrigation, fertilizer, weeding, pest care, labour, or harvest work.',
+
+    startCropModalTitle: 'Start a New Crop on Plot',
+    selectFarmLabel: 'Select Farm',
+    selectPlotLabel: 'Select Cultivation Plot',
+    cropNameLabel: 'Crop Name',
+    cropNamePlaceholder: 'e.g. Thompson Seedless Grape, Red Onion, Soybean',
+    cropCategoryLabel: 'Crop Category',
+    categoryCerealsMillets: 'Cereals & Millets (Wheat, Jowar, Bajra, Paddy)',
+    categoryPulsesOilseeds: 'Pulses & Oilseeds (Soybean, Tur, Chana, Groundnut)',
+    categoryFruitsOrchard: 'Fruits & Orchard (Grapes, Pomegranate, Banana, Mango)',
+    categoryVegetables: 'Vegetables (Onion, Tomato, Chilli, Brinjal)',
+    categoryCashCropsSpices: 'Cash Crops & Spices (Sugarcane, Cotton, Turmeric)',
+    categoryFodderOther: 'Fodder & Other Crops',
+    varietyOrSeedLabel: 'Seed / Variety Name',
+    varietyOrSeedPlaceholder: 'e.g. Nashik Red N-53, Thompson Clone 2A',
+    seasonLabel: 'Growing Season',
+    seasonKharif: 'Kharif (Monsoon Season)',
+    seasonRabi: 'Rabi (Winter Season)',
+    seasonZaid: 'Zaid (Summer Season)',
+    seasonAnnual: 'Annual Crop (Full Year)',
+    seasonPerennial: 'Perennial Orchard (Multi-Year)',
+    seasonOther: 'Other Season',
+    sowingDateLabel: 'Sowing / Planting Date',
+    expectedHarvestDateLabel: 'Expected Harvest Date',
+    cropStatusInitialLabel: 'Crop Stage',
+    cropStatusActiveOption: 'Growing in Field Now (Active)',
+    cropStatusPlannedOption: 'Planned for Upcoming Sowing',
+    cropNotesLabel: 'Sowing Notes or Spacing',
+    saveCropCycleButton: 'Start & Save Crop Cycle',
+
+    recordActivityModalTitle: 'Record Farming Activity',
+    selectCropCycleLabel: 'Crop Cycle on This Plot',
+    activityTypeLabel: 'What work was done in the field?',
+    activityDateLabel: 'Date of Activity',
+    actSowingPlanting: 'Sowing / Planting',
+    actIrrigation: 'Irrigation (Watering)',
+    actFertilizer: 'Fertilizer Application',
+    actOrganicManure: 'Organic Manure / Compost',
+    actPestControl: 'Pest Control',
+    actDiseaseManagement: 'Crop Disease Care',
+    actWeedControl: 'Weeding / Inter-cultivation',
+    actSoilPreparation: 'Soil Preparation / Ploughing',
+    actPruning: 'Pruning / Canopy Care',
+    actLabourActivity: 'Farm Labour Work',
+    actCropInspection: 'Crop Inspection / Scouting',
+    actHarvest: 'Harvesting',
+    actOther: 'Other Farm Work',
+
+    irrigationMethodLabel: 'Irrigation Method',
+    irrMethodDrip: 'Drip Irrigation',
+    irrMethodSprinkler: 'Sprinkler',
+    irrMethodFlood: 'Flood / Furrow Irrigation',
+    irrMethodRainfed: 'Rain-fed',
+    irrMethodOther: 'Other Watering Method',
+    durationHoursLabel: 'Duration (Hours)',
+    waterQuantityLabel: 'Water / Output Quantity',
+    productOrMaterialNameLabel: 'Fertilizer / Manure / Product Name',
+    productOrMaterialPlaceholder: 'e.g. NPK 19:19:19, Vermicompost, Neem Oil',
+    materialSubtypeLabel: 'Type / Grade',
+    quantityLabel: 'Quantity Used / Harvested',
+    unitLabel: 'Unit (kg, litres, bags, quintals)',
+    applicationMethodLabel: 'Application Method (Drip, Foliar Spray, Soil Basal)',
+    pestOrDiseaseNameLabel: 'Pest or Disease Observed',
+    pestOrDiseasePlaceholder: 'e.g. Thrips, Powdery Mildew, Stem Borer',
+    labourCountLabel: 'Number of Workers',
+    costInrLabel: 'Expense / Cost (₹)',
+    activityNotesLabel: 'Field Observation or Notes',
+    attachPhotoLabel: 'Attach Field Photo',
+    attachPhotoHelp: 'Optional photo of crop condition, input label, or harvest.',
+    saveActivityButton: 'Save Farming Activity',
+
+    timelineHeading: 'Crop Activity History Timeline',
+    filterByActivityTypeLabel: 'Filter by Activity',
+    filterAllActivitiesOption: 'All Farming Activities',
+    filterFromDateLabel: 'From Date',
+    filterToDateLabel: 'To Date',
+    clearFiltersButton: 'Reset Filters',
+    photoAttachedBadge: 'Field Photo Saved',
+    offlineQueuedBadge: 'Saved Offline (Pending Sync)',
+    syncPendingButton: 'Sync Pending Activities',
   },
 
   hi: {
@@ -591,6 +792,106 @@ export const FARMER_TRANSLATIONS: Record<
     fieldMapHeading: 'खेत और प्लॉट का नक्शा',
     mandatoryFieldsNote: '* चिह्नित जानकारी भरना आवश्यक है',
     optionalTag: 'वैकल्पिक',
+
+    // WU-P0-33: Crop Cycle & Farm Activity Management
+    navCrops: 'फसल और डायरी',
+    myCropsHeading: 'मेरी फसलें और खेत डायरी',
+    myCropsSubheading:
+      'हर प्लॉट में लगी फसल, सिंचाई, खाद, मज़दूरी और खेती के कार्यों का पूरा हिसाब रखें।',
+    activeCropsCountLabel: 'खड़ी फसलें',
+    nearingHarvestCountLabel: 'कटाई के करीब',
+    recentActivitiesCountLabel: 'दर्ज कृषि कार्य',
+    startCropButton: '+ नई फसल शुरू करें',
+    recordActivityButton: '+ कृषि कार्य लिखें',
+    viewActivityHistoryButton: 'इतिहास देखें',
+    completeCropButton: 'फसल कटाई पूर्ण करें',
+    cancelCropButton: 'फसल रद्द करें',
+    emptyCropsTitle: 'अभी किसी प्लॉट में फसल शुरू नहीं की गई है',
+    emptyCropsDescription:
+      'किसी भी प्लॉट को चुनें और बुवाई की तारीख, बीज की किस्म और दैनिक कार्य लिखने के लिए "नई फसल शुरू करें" दबाएँ।',
+    emptyActivitiesTitle: 'अभी कोई कृषि कार्य दर्ज नहीं किया गया है',
+    emptyActivitiesDescription:
+      'सिंचाई, खाद, निराई-गुड़ाई, कीट नियंत्रण, मज़दूरी या कटाई दर्ज करने के लिए "कृषि कार्य लिखें" दबाएँ।',
+
+    startCropModalTitle: 'प्लॉट में नई फसल शुरू करें',
+    selectFarmLabel: 'खेत चुनें',
+    selectPlotLabel: 'फसल प्लॉट चुनें',
+    cropNameLabel: 'फसल का नाम',
+    cropNamePlaceholder: 'उदा. थॉम्पसन अंगूर, लाल प्याज, सोयाबीन',
+    cropCategoryLabel: 'फसल श्रेणी',
+    categoryCerealsMillets: 'अनाज एवं मोटे अनाज (गेहूँ, ज्वार, बाजरा, धान)',
+    categoryPulsesOilseeds: 'दालें एवं तिलहन (सोयाबीन, तुअर, चना, मूँगफली)',
+    categoryFruitsOrchard: 'फल एवं बागवानी (अंगूर, अनार, केला, आम)',
+    categoryVegetables: 'सब्जियाँ (प्याज, टमाटर, मिर्च, बैंगन)',
+    categoryCashCropsSpices: 'नकदी फसलें एवं मसाले (गन्ना, कपास, हल्दी)',
+    categoryFodderOther: 'चारा एवं अन्य फसलें',
+    varietyOrSeedLabel: 'बीज / किस्म का नाम',
+    varietyOrSeedPlaceholder: 'उदा. नाशिक रेड N-53, थॉम्पसन क्लोन 2A',
+    seasonLabel: 'फसल मौसम (सीजन)',
+    seasonKharif: 'खरीफ (मानसून सीजन)',
+    seasonRabi: 'रबी (सर्दी सीजन)',
+    seasonZaid: 'ज़ायद (गर्मी सीजन)',
+    seasonAnnual: 'वार्षिक फसल (पूरे साल)',
+    seasonPerennial: 'बहुवर्षीय बागवानी',
+    seasonOther: 'अन्य सीजन',
+    sowingDateLabel: 'बुवाई / रोपाई की तारीख',
+    expectedHarvestDateLabel: 'संभावित कटाई की तारीख',
+    cropStatusInitialLabel: 'फसल की अवस्था',
+    cropStatusActiveOption: 'खेत में खड़ी फसल (सक्रिय)',
+    cropStatusPlannedOption: 'आगामी बुवाई हेतु नियोजित',
+    cropNotesLabel: 'बुवाई टिप्पणी',
+    saveCropCycleButton: 'फसल चक्र सुरक्षित करें',
+
+    recordActivityModalTitle: 'कृषि कार्य दर्ज करें',
+    selectCropCycleLabel: 'इस प्लॉट की फसल चुनें',
+    activityTypeLabel: 'खेत में कौन-सा कार्य किया गया?',
+    activityDateLabel: 'कार्य की तारीख',
+    actSowingPlanting: 'बुवाई / रोपाई',
+    actIrrigation: 'सिंचाई (पानी देना)',
+    actFertilizer: 'खाद / उर्वरक डालना',
+    actOrganicManure: 'जैविक खाद / गोबर खाद',
+    actPestControl: 'कीट नियंत्रण',
+    actDiseaseManagement: 'रोग नियंत्रण',
+    actWeedControl: 'निराई-गुड़ाई (खरपतवार)',
+    actSoilPreparation: 'खेत की तैयारी / जुताई',
+    actPruning: 'छंटाई / कटिंग',
+    actLabourActivity: 'मज़दूरी कार्य',
+    actCropInspection: 'फसल निरीक्षण',
+    actHarvest: 'फसल कटाई / तुड़ाई',
+    actOther: 'अन्य कृषि कार्य',
+
+    irrigationMethodLabel: 'सिंचाई की विधि',
+    irrMethodDrip: 'ड्रिप सिंचाई (टपक)',
+    irrMethodSprinkler: 'स्प्रिंकलर (फव्वारा)',
+    irrMethodFlood: 'खुला पानी / क्यारी सिंचाई',
+    irrMethodRainfed: 'वर्षा आधारित',
+    irrMethodOther: 'अन्य सिंचाई विधि',
+    durationHoursLabel: 'समय अवधि (घंटे)',
+    waterQuantityLabel: 'पानी / उत्पादन मात्रा',
+    productOrMaterialNameLabel: 'खाद / दवा / सामग्री का नाम',
+    productOrMaterialPlaceholder: 'उदा. NPK 19:19:19, वर्मीकम्पोस्ट, नीम तेल',
+    materialSubtypeLabel: 'प्रकार / ग्रेड',
+    quantityLabel: 'उपयोग / कटाई की मात्रा',
+    unitLabel: 'इकाई (किलो, लीटर, बोरी, क्विंटल)',
+    applicationMethodLabel: 'देने की विधि (ड्रिप, छिड़काव, मिट्टी में)',
+    pestOrDiseaseNameLabel: 'देखा गया कीट या रोग',
+    pestOrDiseasePlaceholder: 'उदा. थ्रिप्स, भभूतिया रोग, तना छेदक',
+    labourCountLabel: 'मज़दूरों की संख्या',
+    costInrLabel: 'खर्च / लागत (₹)',
+    activityNotesLabel: 'खेत निरीक्षण या टिप्पणी',
+    attachPhotoLabel: 'खेत का फोटो जोड़ें',
+    attachPhotoHelp: 'फसल की स्थिति या कार्य का वैकल्पिक फोटो जोड़ें।',
+    saveActivityButton: 'कृषि कार्य सुरक्षित करें',
+
+    timelineHeading: 'फसल कार्य इतिहास (टाइमलाइन)',
+    filterByActivityTypeLabel: 'कार्य के अनुसार छांटें',
+    filterAllActivitiesOption: 'सभी कृषि कार्य',
+    filterFromDateLabel: 'शुरुआती तारीख',
+    filterToDateLabel: 'अंतिम तारीख',
+    clearFiltersButton: 'फ़िल्टर हटाएँ',
+    photoAttachedBadge: 'फोटो सुरक्षित',
+    offlineQueuedBadge: 'ऑफ़लाइन सुरक्षित (सिंक बाकी)',
+    syncPendingButton: 'बाकी कार्य सिंक करें',
   },
 
   mr: {
@@ -739,5 +1040,106 @@ export const FARMER_TRANSLATIONS: Record<
     fieldMapHeading: 'शेत आणि प्लॉट हद्द नकाशा',
     mandatoryFieldsNote: '* चिन्हांकित माहिती भरणे आवश्यक आहे',
     optionalTag: 'ऐच्छिक',
+
+    // WU-P0-33: Crop Cycle & Farm Activity Management
+    navCrops: 'पिके व डायरी',
+    myCropsHeading: 'माझी पिके आणि शेत डायरी',
+    myCropsSubheading:
+      'प्रत्येक प्लॉटमधील उभे पीक, पाणी, खत, मजुरी आणि शेती कामांची संपूर्ण नोंद ठेवा.',
+    activeCropsCountLabel: 'उभी पिके',
+    nearingHarvestCountLabel: 'काढणीला आलेली पिके',
+    recentActivitiesCountLabel: 'नोंदवलेली शेती कामे',
+    startCropButton: '+ नवीन पीक सुरू करा',
+    recordActivityButton: '+ शेती काम नोंदवा',
+    viewActivityHistoryButton: 'इतिहास पहा',
+    completeCropButton: 'पीक काढणी पूर्ण करा',
+    cancelCropButton: 'पीक रद्द करा',
+    emptyCropsTitle: 'अजून कोणत्याही प्लॉटवर पीक सुरू केलेले नाही',
+    emptyCropsDescription:
+      'कोणताही प्लॉट निवडा आणि पेरणीची तारीख, बियाणे वाण व शेती कामे नोंदवण्यासाठी "नवीन पीक सुरू करा" दाबा.',
+    emptyActivitiesTitle: 'अजून कोणतेही शेती काम नोंदवलेले नाही',
+    emptyActivitiesDescription:
+      'पाणी देणे, खत, खुरपणी, फवारणी, मजुरी किंवा काढणीची नोंद करण्यासाठी "शेती काम नोंदवा" दाबा.',
+
+    startCropModalTitle: 'प्लॉटवर नवीन पीक सुरू करा',
+    selectFarmLabel: 'शेत निवडा',
+    selectPlotLabel: 'लागवड प्लॉट निवडा',
+    cropNameLabel: 'पिकाचे नाव',
+    cropNamePlaceholder: 'उदा. थॉम्पसन द्राक्ष, लाल कांदा, सोयाबीन',
+    cropCategoryLabel: 'पीक प्रकार',
+    categoryCerealsMillets: 'तृणधान्ये (गहू, ज्वारी, बाजरी, भात)',
+    categoryPulsesOilseeds: 'कडधान्ये व गळीत धान्ये (सोयाबीन, तूर, हरभरा, भुईमूग)',
+    categoryFruitsOrchard: 'फळबाग (द्राक्ष, डाळिंब, केळी, आंबा)',
+    categoryVegetables: 'भाजीपाला (कांदा, टोमॅटो, मिरची, वांगी)',
+    categoryCashCropsSpices: 'नगदी पिके व मसाले (ऊस, कापूस, हळद)',
+    categoryFodderOther: 'चारा व इतर पिके',
+    varietyOrSeedLabel: 'बियाणे / वाणाचे नाव',
+    varietyOrSeedPlaceholder: 'उदा. नाशिक रेड N-53, थॉम्पसन क्लोन 2A',
+    seasonLabel: 'हंगाम (सीझन)',
+    seasonKharif: 'खरीप हंगाम (पावसाळी)',
+    seasonRabi: 'रब्बी हंगाम (हिवाळी)',
+    seasonZaid: 'उन्हाळी हंगाम',
+    seasonAnnual: 'वार्षिक पीक (पूर्ण वर्ष)',
+    seasonPerennial: 'बहुवार्षिक फळबाग',
+    seasonOther: 'इतर हंगाम',
+    sowingDateLabel: 'पेरणी / लागवडीची तारीख',
+    expectedHarvestDateLabel: 'अपेक्षित काढणीची तारीख',
+    cropStatusInitialLabel: 'पिकाची स्थिती',
+    cropStatusActiveOption: 'शेतात उभे पीक (सक्रिय)',
+    cropStatusPlannedOption: 'पुढील पेरणीसाठी नियोजित',
+    cropNotesLabel: 'लागवड टीप किंवा अंतर',
+    saveCropCycleButton: 'पीक नोंद जतन करा',
+
+    recordActivityModalTitle: 'शेती काम नोंदवा',
+    selectCropCycleLabel: 'या प्लॉटवरील पीक निवडा',
+    activityTypeLabel: 'शेतात कोणते काम केले?',
+    activityDateLabel: 'कामाची तारीख',
+    actSowingPlanting: 'पेरणी / लागवड',
+    actIrrigation: 'पाणी देणे (सिंचन)',
+    actFertilizer: 'खत मात्रा देणे',
+    actOrganicManure: 'शेणखत / सेंद्रिय खत',
+    actPestControl: 'कीड नियंत्रण (फवारणी)',
+    actDiseaseManagement: 'रोग नियंत्रण',
+    actWeedControl: 'खुरपणी / तण नियंत्रण',
+    actSoilPreparation: 'मशागत / नांगरणी',
+    actPruning: 'छाटणी / बागायत काम',
+    actLabourActivity: 'मजुरी काम',
+    actCropInspection: 'पीक पाहणी',
+    actHarvest: 'काढणी / तोडणी',
+    actOther: 'इतर शेती काम',
+
+    irrigationMethodLabel: 'सिंचन पद्धत',
+    irrMethodDrip: 'ठिबक सिंचन (Drip)',
+    irrMethodSprinkler: 'तुषार सिंचन (Sprinkler)',
+    irrMethodFlood: 'पाटाने पाणी (Flood)',
+    irrMethodRainfed: 'पावसावर आधारित',
+    irrMethodOther: 'इतर पद्धत',
+    durationHoursLabel: 'वेळ (तास)',
+    waterQuantityLabel: 'पाणी / उत्पादन प्रमाण',
+    productOrMaterialNameLabel: 'खत / औषध / साहित्याचे नाव',
+    productOrMaterialPlaceholder: 'उदा. NPK 19:19:19, गांडूळ खत, निंबोळी अर्क',
+    materialSubtypeLabel: 'प्रकार / ग्रेड',
+    quantityLabel: 'वापरलेले / काढणी प्रमाण',
+    unitLabel: 'परिमाण (किलो, लिटर, गोणी, क्विंटल)',
+    applicationMethodLabel: 'देण्याची पद्धत (ठिबक, फवारणी, मातीत)',
+    pestOrDiseaseNameLabel: 'आढळलेली कीड किंवा रोग',
+    pestOrDiseasePlaceholder: 'उदा. थ्रिप्स, भुरी रोग, खोडकिडा',
+    labourCountLabel: 'मजुरांची संख्या',
+    costInrLabel: 'खर्च (₹)',
+    activityNotesLabel: 'पीक निरीक्षण किंवा टीप',
+    attachPhotoLabel: 'शेताचा फोटो जोडा',
+    attachPhotoHelp: 'पिकाची स्थिती किंवा कामाचा ऐच्छिक फोटो जोडा.',
+    saveActivityButton: 'शेती काम जतन करा',
+
+    timelineHeading: 'पीक काम इतिहास (टाईमलाईन)',
+    filterByActivityTypeLabel: 'कामानुसार निवडा',
+    filterAllActivitiesOption: 'सर्व शेती कामे',
+    filterFromDateLabel: 'पासून तारीख',
+    filterToDateLabel: 'पर्यंत तारीख',
+    clearFiltersButton: 'फिल्टर काढा',
+    photoAttachedBadge: 'फोटो जोडला आहे',
+    offlineQueuedBadge: 'ऑफलाइन जतन (सिंक बाकी)',
+    syncPendingButton: 'बाकी कामे सिंक करा',
   },
 };
+

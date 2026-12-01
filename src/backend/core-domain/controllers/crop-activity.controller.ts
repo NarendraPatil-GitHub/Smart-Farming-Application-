@@ -1,0 +1,371 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  SupportedFarmerLocale,
+  throwFarmerDomainError,
+} from '../common/farmer-ux-feedback';
+import {
+  PaginatedListResponse,
+  RequestActorContext,
+} from '../dto/core-domain.dto';
+import {
+  CreateCropCycleRequestDto,
+  CreateFarmActivityRequestDto,
+  CropCycleLifecycleStatus,
+  CropCycleResponseDto,
+  FarmActivityResponseDto,
+  FarmActivityType,
+  UpdateCropCycleRequestDto,
+  UpdateFarmActivityRequestDto,
+} from '../dto/crop-activity.dto';
+import { CropActivityService } from '../services/crop-activity.service';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * WU-P0-33 Crop Cycle & Farm Activity Management REST API Controller (`/api/v1`)
+ * Provides farmer-friendly APIs for:
+ * - Crop Cycle lifecycle (`PLANNED`, `ACTIVE`, `COMPLETED`, `CANCELLED`)
+ * - 13 Farm Activity types with dynamic attributes, idempotent `clientActivityId`,
+ *   and `FILE_OBJECT_STORAGE` photo evidence with 15-minute presigned URLs.
+ */
+@Controller('api/v1')
+export class CropActivityController {
+  constructor(
+    @Inject(CropActivityService)
+    private readonly cropActivityService: CropActivityService
+  ) {}
+
+  private extractActorContext(
+    tenantIdHeader?: string,
+    userIdHeader?: string,
+    localeHeader?: string
+  ): RequestActorContext {
+    if (!tenantIdHeader || !UUID_REGEX.test(tenantIdHeader.trim())) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_AUTH_CONTEXT_MISSING',
+        title: 'Sign-In Required',
+        farmerFriendlyDetail:
+          'Please sign in to your KrishiSetu account to continue.',
+      });
+    }
+    if (!userIdHeader || !UUID_REGEX.test(userIdHeader.trim())) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_AUTH_CONTEXT_MISSING',
+        title: 'Sign-In Required',
+        farmerFriendlyDetail:
+          'Please sign in to your KrishiSetu account to continue.',
+      });
+    }
+
+    const rawLocale = (localeHeader ?? 'en').trim().toLowerCase();
+    const locale: SupportedFarmerLocale =
+      rawLocale === 'hi' || rawLocale === 'mr' ? rawLocale : 'en';
+
+    return {
+      tenantId: tenantIdHeader.trim(),
+      userId: userIdHeader.trim(),
+      locale,
+    };
+  }
+
+  // ==========================================================================
+  // 1. CROP CYCLE ENDPOINTS
+  // ==========================================================================
+  @Post('crop-cycles')
+  @HttpCode(HttpStatus.CREATED)
+  public async createCropCycle(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Body() dto?: CreateCropCycleRequestDto
+  ): Promise<CropCycleResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.createCropCycle(
+      actor,
+      dto ?? ({} as CreateCropCycleRequestDto)
+    );
+  }
+
+  @Get('crop-cycles')
+  public async listCropCycles(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Query('farmId') farmId?: string,
+    @Query('plotId') plotId?: string,
+    @Query('status') status?: CropCycleLifecycleStatus,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string
+  ): Promise<PaginatedListResponse<CropCycleResponseDto>> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.listCropCycles(actor, {
+      farmId,
+      plotId,
+      status,
+      page: page ? Number.parseInt(page, 10) : 1,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50,
+    });
+  }
+
+  @Get('crop-cycles/:cropCycleId')
+  public async getCropCycle(
+    @Param('cropCycleId') cropCycleId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string
+  ): Promise<CropCycleResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.getCropCycleById(actor, cropCycleId);
+  }
+
+  @Patch('crop-cycles/:cropCycleId')
+  public async updateCropCycle(
+    @Param('cropCycleId') cropCycleId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Body() dto?: UpdateCropCycleRequestDto
+  ): Promise<CropCycleResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.updateCropCycle(
+      actor,
+      cropCycleId,
+      dto ?? {}
+    );
+  }
+
+  @Post('crop-cycles/:cropCycleId/complete')
+  @HttpCode(HttpStatus.OK)
+  public async completeCropCycle(
+    @Param('cropCycleId') cropCycleId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Body() body?: { actualHarvestDate?: string; notes?: string }
+  ): Promise<CropCycleResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.updateCropCycle(actor, cropCycleId, {
+      targetStatus: 'COMPLETED',
+      actualHarvestDate: body?.actualHarvestDate,
+      notes: body?.notes,
+    });
+  }
+
+  @Post('crop-cycles/:cropCycleId/cancel')
+  @HttpCode(HttpStatus.OK)
+  public async cancelCropCycle(
+    @Param('cropCycleId') cropCycleId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Body() body?: { notes?: string }
+  ): Promise<CropCycleResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.updateCropCycle(actor, cropCycleId, {
+      targetStatus: 'CANCELLED',
+      notes: body?.notes,
+    });
+  }
+
+  @Get('plots/:plotId/crop-cycles')
+  public async listPlotCropCycles(
+    @Param('plotId') plotId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Query('status') status?: CropCycleLifecycleStatus,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string
+  ): Promise<PaginatedListResponse<CropCycleResponseDto>> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.listCropCycles(actor, {
+      plotId,
+      status,
+      page: page ? Number.parseInt(page, 10) : 1,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50,
+    });
+  }
+
+  @Post('plots/:plotId/crop-cycles')
+  @HttpCode(HttpStatus.CREATED)
+  public async createPlotCropCycle(
+    @Param('plotId') plotId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Body() dto?: Omit<CreateCropCycleRequestDto, 'plotId'>
+  ): Promise<CropCycleResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.createCropCycle(actor, {
+      ...(dto ?? ({} as CreateCropCycleRequestDto)),
+      plotId,
+    });
+  }
+
+  // ==========================================================================
+  // 2. FARM ACTIVITY ENDPOINTS
+  // ==========================================================================
+  @Post('activities')
+  @HttpCode(HttpStatus.CREATED)
+  public async recordFarmActivity(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Body() dto?: CreateFarmActivityRequestDto
+  ): Promise<FarmActivityResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.recordFarmActivity(
+      actor,
+      dto ?? ({} as CreateFarmActivityRequestDto)
+    );
+  }
+
+  @Get('activities')
+  public async listFarmActivities(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Query('farmId') farmId?: string,
+    @Query('plotId') plotId?: string,
+    @Query('cropCycleId') cropCycleId?: string,
+    @Query('activityType') activityType?: FarmActivityType,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string
+  ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.listFarmActivities(actor, {
+      farmId,
+      plotId,
+      cropCycleId,
+      activityType,
+      fromDate,
+      toDate,
+      page: page ? Number.parseInt(page, 10) : 1,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50,
+    });
+  }
+
+  @Get('activities/:activityId')
+  public async getFarmActivity(
+    @Param('activityId') activityId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string
+  ): Promise<FarmActivityResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.getFarmActivityById(actor, activityId);
+  }
+
+  @Patch('activities/:activityId')
+  public async updateFarmActivity(
+    @Param('activityId') activityId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Body() dto?: UpdateFarmActivityRequestDto
+  ): Promise<FarmActivityResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.updateFarmActivity(
+      actor,
+      activityId,
+      dto ?? {}
+    );
+  }
+
+  @Get('crop-cycles/:cropCycleId/activities')
+  public async listCropCycleActivities(
+    @Param('cropCycleId') cropCycleId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Query('activityType') activityType?: FarmActivityType,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string
+  ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.listFarmActivities(actor, {
+      cropCycleId,
+      activityType,
+      fromDate,
+      toDate,
+      page: page ? Number.parseInt(page, 10) : 1,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50,
+    });
+  }
+
+  @Post('crop-cycles/:cropCycleId/activities')
+  @HttpCode(HttpStatus.CREATED)
+  public async recordCropCycleActivity(
+    @Param('cropCycleId') cropCycleId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Body() dto?: Omit<CreateFarmActivityRequestDto, 'cropCycleId'>
+  ): Promise<FarmActivityResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.recordFarmActivity(actor, {
+      ...(dto ?? ({} as CreateFarmActivityRequestDto)),
+      cropCycleId,
+    });
+  }
+
+  @Get('plots/:plotId/activities')
+  public async listPlotActivities(
+    @Param('plotId') plotId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Query('cropCycleId') cropCycleId?: string,
+    @Query('activityType') activityType?: FarmActivityType,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string
+  ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.listFarmActivities(actor, {
+      plotId,
+      cropCycleId,
+      activityType,
+      fromDate,
+      toDate,
+      page: page ? Number.parseInt(page, 10) : 1,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50,
+    });
+  }
+
+  @Post('plots/:plotId/activities')
+  @HttpCode(HttpStatus.CREATED)
+  public async recordPlotActivity(
+    @Param('plotId') plotId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Body() dto?: Omit<CreateFarmActivityRequestDto, 'plotId'>
+  ): Promise<FarmActivityResponseDto> {
+    const actor = this.extractActorContext(tenantId, userId, locale);
+    return this.cropActivityService.recordFarmActivity(actor, {
+      ...(dto ?? ({} as CreateFarmActivityRequestDto)),
+      plotId,
+    });
+  }
+}
