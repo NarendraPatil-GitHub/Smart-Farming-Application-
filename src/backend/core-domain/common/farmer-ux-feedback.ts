@@ -165,7 +165,7 @@ export const FARMER_FEEDBACK_CATALOG: Readonly<
   },
   FARM_ACTIVITY_RECORDED_SUCCESS: {
     message: {
-      en: 'Farming activity recorded in your crop diary.',
+      en: 'Activity saved successfully.',
       hi: 'खेती का काम आपकी फसल डायरी में दर्ज हो गया है।',
       mr: 'शेतीचे काम तुमच्या पीक डायरीत नोंदवले गेले आहे.',
     },
@@ -293,6 +293,54 @@ export const FARMER_FEEDBACK_CATALOG: Readonly<
       en: 'Please review or edit the text below before confirming.',
       hi: 'कृपया पुष्टि करने से पहले नीचे दिए गए टेक्स्ट की जांच या सुधार करें।',
       mr: 'कृपया निश्चित करण्यापूर्वी खालील मजकूर तपासा किंवा दुरुस्त करा.',
+    },
+  },
+  FARM_STAFF_ASSIGNED_SUCCESS: {
+    message: {
+      en: 'Farm member or worker added successfully.',
+      hi: 'खेत सदस्य या कामगार सफलतापूर्वक जोड़ दिया गया है।',
+      mr: 'शेत सदस्य किंवा कामगार यशस्वीरित्या जोडला गेला आहे.',
+    },
+    nextStepHint: {
+      en: 'They can now sign in with their own mobile number and OTP to access this farm.',
+      hi: 'वे अब अपने मोबाइल नंबर और ओटीपी (OTP) से लॉगिन करके इस खेत पर काम कर सकते हैं।',
+      mr: 'ते आता त्यांच्या स्वतःच्या मोबाईल नंबर आणि ओटीपीने लॉगिन करून या शेताचे काम पाहू शकतात.',
+    },
+  },
+  FARM_STAFF_UPDATED_SUCCESS: {
+    message: {
+      en: 'Farm member permissions updated.',
+      hi: 'खेत सदस्य की अनुमतियां अपडेट कर दी गई हैं।',
+      mr: 'शेत सदस्याचे अधिकार अद्ययावत केले आहेत.',
+    },
+    nextStepHint: {
+      en: 'Updated farm access rules take effect immediately.',
+      hi: 'बदले हुए अधिकार तुरंत लागू हो गए हैं।',
+      mr: 'बदललेले शेत अधिकार तात्काळ लागू झाले आहेत.',
+    },
+  },
+  FARM_STAFF_REVOKED_SUCCESS: {
+    message: {
+      en: 'Farm access revoked for this member.',
+      hi: 'इस सदस्य की खेत पहुंच (Access) समाप्त कर दी गई है।',
+      mr: 'या सदस्याचा शेत प्रवेश बंद करण्यात आला आहे.',
+    },
+    nextStepHint: {
+      en: 'They can no longer view or record activities on this farm.',
+      hi: 'अब वे इस खेत की जानकारी नहीं देख सकते और न ही काम दर्ज कर सकते हैं।',
+      mr: 'आता ते या शेताची माहिती पाहू शकत नाहीत किंवा काम नोंदवू शकत नाहीत.',
+    },
+  },
+  ACTIVITY_PHOTO_UPLOADED_SUCCESS: {
+    message: {
+      en: 'Photo uploaded successfully.',
+      hi: 'फ़ोटो सफलतापूर्वक अपलोड हो गई है।',
+      mr: 'फोटो यशस्वीरित्या अपलोड झाला आहे.',
+    },
+    nextStepHint: {
+      en: 'Your field photo is safely stored with this activity record.',
+      hi: 'आपकी खेत की फ़ोटो इस गतिविधि रिकॉर्ड के साथ सुरक्षित है।',
+      mr: 'तुमचा शेतातील फोटो या कामाच्या नोंदीसोबत सुरक्षित जतन केला आहे.',
     },
   },
 };

@@ -450,10 +450,42 @@ export function HomeMyCropsSection(props: HomeMyCropsSectionProps) {
                         {act.quantity !== null
                           ? ` · ${act.quantity} ${act.unit ?? ''}`
                           : ''}
+                        {act.durationHours !== null
+                          ? ` · ${act.durationHours} hrs`
+                          : ''}
                         {act.labourCount !== null
                           ? ` · ${act.labourCount} workers`
                           : ''}
                       </p>
+                      {act.photos && act.photos.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          {act.photos.map((photo) => {
+                            const imgSrc =
+                              photo.previewDataUrl ||
+                              photo.contentUrl ||
+                              photo.presignedDownloadUrl;
+                            return (
+                              <div
+                                key={photo.photoId}
+                                data-testid={`recent-activity-photo-${photo.photoId}`}
+                                className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-white p-1.5"
+                              >
+                                {imgSrc && (
+                                  <img
+                                    data-testid={`activity-photo-img-${photo.photoId}`}
+                                    src={imgSrc}
+                                    alt={photo.caption || photo.fileName}
+                                    className="h-10 w-10 rounded-md border border-slate-200 object-cover"
+                                  />
+                                )}
+                                <span className="text-[11px] font-medium text-emerald-900">
+                                  {photo.fileName}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <span className="font-medium text-slate-500 tabular-nums shrink-0">
@@ -1039,6 +1071,7 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
   const [descriptionNotes, setDescriptionNotes] = useState<string>('');
   const [attachedPhoto, setAttachedPhoto] =
     useState<ActivityPhotoAttachmentInputDto | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const selectedCycle = useMemo(
     () =>
@@ -1050,6 +1083,13 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
   const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setValidationError(
+        'Photo size must not exceed 10 MB. Please choose a smaller image.'
+      );
+      return;
+    }
+    setValidationError(null);
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : '';
@@ -1072,6 +1112,7 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCycle) return;
+    setValidationError(null);
 
     const quantity =
       quantityInput.trim() !== '' ? Number.parseFloat(quantityInput) : undefined;
@@ -1085,6 +1126,34 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
         : undefined;
     const costInr =
       costInrInput.trim() !== '' ? Number.parseFloat(costInrInput) : undefined;
+
+    if (durationHours !== undefined) {
+      if (
+        !Number.isFinite(durationHours) ||
+        durationHours < 0.1 ||
+        durationHours > 720
+      ) {
+        setValidationError(
+          'Please enter a valid duration in hours between 0.1 and 720 (for example: 0.5, 1.25, 2.5, or 4 hours).'
+        );
+        return;
+      }
+      const scaled = Math.round(durationHours * 100);
+      if (Math.abs(scaled - durationHours * 100) > 1e-6) {
+        setValidationError(
+          'Duration in hours can have at most 2 decimal places (for example: 0.5, 1.25, 2.5, or 4).'
+        );
+        return;
+      }
+    }
+
+    if (
+      quantity !== undefined &&
+      (!Number.isFinite(quantity) || quantity <= 0)
+    ) {
+      setValidationError('Please enter a valid positive quantity.');
+      return;
+    }
 
     await onSubmit({
       plotId: selectedCycle.plotId,
@@ -1132,6 +1201,15 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
         </div>
 
         <form onSubmit={handleFormSubmit} className="mt-5 space-y-5">
+          {validationError && (
+            <div
+              role="alert"
+              data-testid="activity-form-validation-error"
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900"
+            >
+              {validationError}
+            </div>
+          )}
           {/* Select Crop Cycle & Date */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -1238,12 +1316,17 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                 </label>
                 <input
                   id="act-duration-hours"
+                  data-testid="act-duration-hours-input"
                   type="number"
-                  step="0.5"
+                  step="0.01"
                   min="0.1"
+                  max="720"
                   value={durationHoursInput}
-                  onChange={(e) => setDurationHoursInput(e.target.value)}
-                  placeholder="e.g. 3.5"
+                  onChange={(e) => {
+                    setDurationHoursInput(e.target.value);
+                    setValidationError(null);
+                  }}
+                  placeholder="e.g. 0.5, 1.25, 2.5, 4"
                   className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
                 />
               </div>
@@ -1480,10 +1563,14 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                 <input
                   id="act-labour-hours"
                   type="number"
-                  step="0.5"
-                  min="0.5"
+                  step="0.01"
+                  min="0.1"
+                  max="720"
                   value={durationHoursInput}
-                  onChange={(e) => setDurationHoursInput(e.target.value)}
+                  onChange={(e) => {
+                    setDurationHoursInput(e.target.value);
+                    setValidationError(null);
+                  }}
                   placeholder="8"
                   className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
                 />
@@ -1629,11 +1716,26 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
             {attachedPhoto && (
               <div
                 data-testid="attached-photo-preview"
-                className="mt-3 flex items-center justify-between rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-xs text-emerald-950"
+                className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs text-emerald-950"
               >
-                <span className="font-semibold">
-                  {attachedPhoto.fileName} ({attachedPhoto.mimeType})
-                </span>
+                <div className="flex items-center gap-3">
+                  <img
+                    data-testid="attached-photo-thumbnail"
+                    src={
+                      attachedPhoto.base64Content.startsWith('data:')
+                        ? attachedPhoto.base64Content
+                        : `data:${attachedPhoto.mimeType};base64,${attachedPhoto.base64Content}`
+                    }
+                    alt={attachedPhoto.caption || attachedPhoto.fileName}
+                    className="h-12 w-12 rounded-lg border border-emerald-200 object-cover"
+                  />
+                  <div>
+                    <p className="font-semibold">{attachedPhoto.fileName}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {attachedPhoto.mimeType} · Ready to upload &amp; persist
+                    </p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => setAttachedPhoto(null)}
@@ -1969,6 +2071,53 @@ export function CropActivityTimelineModal(
                     <p className="mt-2 text-xs text-slate-600">
                       {act.descriptionNotes}
                     </p>
+                  )}
+
+                  {act.photos.length > 0 && (
+                    <div
+                      data-testid={`timeline-photo-gallery-${act.activityId}`}
+                      className="mt-3 flex flex-wrap gap-3 border-t border-slate-100 pt-3"
+                    >
+                      {act.photos.map((photo) => {
+                        const imgSrc =
+                          photo.previewDataUrl ||
+                          photo.contentUrl ||
+                          photo.presignedDownloadUrl;
+                        return (
+                          <div
+                            key={photo.photoId}
+                            data-testid={`timeline-photo-card-${photo.photoId}`}
+                            className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-2"
+                          >
+                            {imgSrc && (
+                              <img
+                                data-testid={`activity-photo-img-${photo.photoId}`}
+                                src={imgSrc}
+                                alt={photo.caption || photo.fileName}
+                                className="h-14 w-14 rounded-lg border border-slate-200 object-cover"
+                              />
+                            )}
+                            <div className="text-xs">
+                              <p className="font-semibold text-slate-900">
+                                {photo.fileName}
+                              </p>
+                              {photo.caption && (
+                                <p className="text-[11px] text-slate-600">
+                                  {photo.caption}
+                                </p>
+                              )}
+                              <p className="text-[10px] text-emerald-800 tabular-nums">
+                                {Math.max(
+                                  1,
+                                  Math.round(photo.fileSizeBytes / 1024)
+                                )}{' '}
+                                KB · Verified
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               );

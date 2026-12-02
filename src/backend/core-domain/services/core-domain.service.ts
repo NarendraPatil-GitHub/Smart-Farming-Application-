@@ -16,6 +16,7 @@ import {
   generateUuidV7,
 } from '../common/uuidv7.util';
 import {
+  AddFarmStaffMemberRequestDto,
   AddLandRelationshipRequestDto,
   AssignFarmManagementRequestDto,
   AuthenticatedFarmerSessionResponseDto,
@@ -31,6 +32,9 @@ import {
   FarmLifecycleStatus,
   FarmManagementAssignmentResponseDto,
   FarmResponseDto,
+  FarmStaffAssignmentRole,
+  FarmStaffMemberResponseDto,
+  FarmUserPermissionsDto,
   LandParcelResponseDto,
   LandRelationshipResponseDto,
   PaginatedListResponse,
@@ -43,6 +47,7 @@ import {
   RequestLoginOtpResponseDto,
   SwitchWorkspaceRequestDto,
   UpdateFarmRequestDto,
+  UpdateFarmStaffAssignmentRequestDto,
   UpdateLandParcelRequestDto,
   UpdatePlotRequestDto,
   VerifyLoginOtpDto,
@@ -72,6 +77,50 @@ const PARCEL_LIFECYCLE_TRANSITIONS: Readonly<
   DISPUTED: new Set(['DISPUTED', 'PROVISIONAL', 'VERIFIED', 'ARCHIVED']),
   ARCHIVED: new Set(['ARCHIVED']),
 };
+
+export function formatFarmRoleLabel(
+  role: string,
+  locale: SupportedFarmerLocale = 'en'
+): string {
+  const labels: Record<string, Record<SupportedFarmerLocale, string>> = {
+    FARM_OWNER: {
+      en: 'Farm Owner',
+      hi: 'खेत मालिक (Farm Owner)',
+      mr: 'शेत मालक (Farm Owner)',
+    },
+    FARM_OPERATOR: {
+      en: 'Farm Owner / Operator',
+      hi: 'खेत संचालक / मालिक',
+      mr: 'शेत चालक / मालक',
+    },
+    FAMILY_MEMBER: {
+      en: 'Family Member',
+      hi: 'परिवार सदस्य',
+      mr: 'कुटुंब सदस्य',
+    },
+    FARM_MANAGER: {
+      en: 'Farm Manager',
+      hi: 'खेत प्रबंधक (मुकादम / मैनेजर)',
+      mr: 'शेत व्यवस्थापक (मुकादम / मॅनेजर)',
+    },
+    WORKER: {
+      en: 'Farm Worker / Servant',
+      hi: 'खेत कामगार / सेवक',
+      mr: 'शेत कामगार / गडी',
+    },
+    LAND_OWNER: {
+      en: 'Landowner (Record Holder)',
+      hi: 'ज़मीन मालिक (रिकॉर्ड धारक)',
+      mr: 'जमीन मालक (७/१२ धारक)',
+    },
+    VIEWER: {
+      en: 'View Only',
+      hi: 'केवल देखने की अनुमति',
+      mr: 'फक्त पाहण्याची परवानगी',
+    },
+  };
+  return labels[role]?.[locale] ?? labels[role]?.en ?? role;
+}
 
 function formatParcelFarmerBadge(
   status: ParcelLifecycleStatus,
@@ -1013,11 +1062,16 @@ export class CoreDomainService {
    * - Having an active `farm_management_assignments` record granting the required capability, OR
    * - Holding a `land_relationships` record on the farm with `grants_operational_access = true` (or `grants_financial_access = true`).
    */
-  private async assertFarmAccessPermission(
+  public async assertFarmAccessPermission(
     tx: TenantTransactionClient,
     actor: RequestActorContext,
     farmId: string,
-    requiredScope: 'VIEW_OPERATIONAL' | 'MODIFY_OPERATIONAL' | 'VIEW_FINANCIAL'
+    requiredScope:
+      | 'VIEW_OPERATIONAL'
+      | 'RECORD_OPERATIONAL_ACTIVITY'
+      | 'MODIFY_OPERATIONAL'
+      | 'VIEW_FINANCIAL'
+      | 'MANAGE_FARM_STAFF'
   ): Promise<void> {
     await this.verifyActiveTenantMembership(tx, actor);
 
@@ -1043,7 +1097,7 @@ export class CoreDomainService {
       });
     }
 
-    // 1. Primary farm operator always has operational & financial authority over the farm
+    // 1. Primary farm operator (Farm Owner) always has full operational, staff & financial authority
     if (farm.primary_operator_user_id === actor.userId) {
       return;
     }
@@ -1054,34 +1108,64 @@ export class CoreDomainService {
       can_access_operational_data: boolean;
       can_access_financial_data: boolean;
       can_modify_parcels_and_plots: boolean;
+      can_record_activities: boolean | null;
+      status: string;
+      revoked_at: Date | string | null;
     }>(
-      `SELECT assignment_role, can_access_operational_data, can_access_financial_data, can_modify_parcels_and_plots
+      `SELECT assignment_role,
+              can_access_operational_data,
+              can_access_financial_data,
+              can_modify_parcels_and_plots,
+              can_record_activities,
+              status,
+              revoked_at
        FROM public.farm_management_assignments
        WHERE tenant_id = $1::UUID
          AND farm_id = $2::UUID
          AND assigned_user_id = $3::UUID
-         AND status = 'ACTIVE'
-         AND revoked_at IS NULL`,
+       ORDER BY (CASE WHEN status = 'ACTIVE' AND revoked_at IS NULL THEN 0 ELSE 1 END) ASC,
+                created_at DESC`,
       [actor.tenantId, farmId, actor.userId]
     );
 
-    const assignment = assignRes.rows[0];
-    if (assignment) {
+    const activeAssignment = assignRes.rows.find(
+      (r) => r.status === 'ACTIVE' && !r.revoked_at
+    );
+    if (activeAssignment) {
+      const canRecord =
+        activeAssignment.can_record_activities !== undefined &&
+        activeAssignment.can_record_activities !== null
+          ? Boolean(activeAssignment.can_record_activities)
+          : Boolean(activeAssignment.can_access_operational_data);
+
+      if (
+        requiredScope === 'MANAGE_FARM_STAFF' &&
+        activeAssignment.assignment_role === 'FARM_OPERATOR'
+      ) {
+        return;
+      }
       if (
         requiredScope === 'VIEW_OPERATIONAL' &&
-        assignment.can_access_operational_data
+        activeAssignment.can_access_operational_data
+      ) {
+        return;
+      }
+      if (
+        requiredScope === 'RECORD_OPERATIONAL_ACTIVITY' &&
+        activeAssignment.can_access_operational_data &&
+        canRecord
       ) {
         return;
       }
       if (
         requiredScope === 'MODIFY_OPERATIONAL' &&
-        assignment.can_modify_parcels_and_plots
+        activeAssignment.can_modify_parcels_and_plots
       ) {
         return;
       }
       if (
         requiredScope === 'VIEW_FINANCIAL' &&
-        assignment.can_access_financial_data
+        activeAssignment.can_access_financial_data
       ) {
         return;
       }
@@ -1105,6 +1189,7 @@ export class CoreDomainService {
     for (const rel of landRelRes.rows) {
       if (
         (requiredScope === 'VIEW_OPERATIONAL' ||
+          requiredScope === 'RECORD_OPERATIONAL_ACTIVITY' ||
           requiredScope === 'MODIFY_OPERATIONAL') &&
         rel.grants_operational_access
       ) {
@@ -1115,16 +1200,165 @@ export class CoreDomainService {
       }
     }
 
-    // If user is only a passive landowner without explicit operational/financial authorization, reject
     throwFarmerDomainError({
       status: HttpStatus.FORBIDDEN,
       errorCode: 'ERR_FARM_OPERATIONAL_ACCESS_DENIED',
-      title: 'Operational Access Not Granted',
+      title: 'You Do Not Have Permission',
       farmerFriendlyDetail:
         requiredScope === 'VIEW_FINANCIAL'
-          ? 'Land ownership alone does not grant access to farm financial records unless explicitly authorized by the farm operator.'
-          : 'You do not have operational management permission on this farm. Landowners must be explicitly granted operational access to view or edit daily farm operations.',
+          ? 'You do not have permission to perform this action. Land ownership alone does not grant access to farm financial records unless explicitly authorized by the farm operator.'
+          : 'You do not have permission to perform this action.',
     });
+  }
+
+  private async resolveUserFarmAccessMap(
+    tx: TenantTransactionClient,
+    actor: RequestActorContext
+  ): Promise<
+    Map<
+      string,
+      {
+        readonly myFarmRole: string;
+        readonly myFarmRoleLabel: string;
+        readonly myPermissions: FarmUserPermissionsDto;
+      }
+    >
+  > {
+    const farmsRes = await tx.query<{
+      id: string;
+      primary_owner_user_id: string | null;
+      primary_operator_user_id: string;
+    }>(
+      `SELECT id, primary_owner_user_id, primary_operator_user_id
+       FROM public.farms
+       WHERE tenant_id = $1::UUID`,
+      [actor.tenantId]
+    );
+
+    const assignRes = await tx.query<{
+      farm_id: string;
+      assignment_role: string;
+      can_access_operational_data: boolean;
+      can_access_financial_data: boolean;
+      can_modify_parcels_and_plots: boolean;
+      can_record_activities: boolean | null;
+    }>(
+      `SELECT farm_id,
+              assignment_role,
+              can_access_operational_data,
+              can_access_financial_data,
+              can_modify_parcels_and_plots,
+              can_record_activities
+       FROM public.farm_management_assignments
+       WHERE tenant_id = $1::UUID
+         AND assigned_user_id = $2::UUID
+         AND status = 'ACTIVE'
+         AND revoked_at IS NULL`,
+      [actor.tenantId, actor.userId]
+    );
+
+    const landRelRes = await tx.query<{
+      farm_id: string;
+      grants_operational_access: boolean;
+      grants_financial_access: boolean;
+    }>(
+      `SELECT lp.farm_id, lr.grants_operational_access, lr.grants_financial_access
+       FROM public.land_relationships lr
+       INNER JOIN public.land_parcels lp
+         ON lp.tenant_id = lr.tenant_id AND lp.id = lr.land_parcel_id
+       WHERE lr.tenant_id = $1::UUID
+         AND lr.holder_user_id = $2::UUID`,
+      [actor.tenantId, actor.userId]
+    );
+
+    const assignmentsByFarm = new Map<
+      string,
+      (typeof assignRes.rows)[number]
+    >();
+    for (const a of assignRes.rows) {
+      if (!assignmentsByFarm.has(a.farm_id)) {
+        assignmentsByFarm.set(a.farm_id, a);
+      }
+    }
+
+    const landRelsByFarm = new Map<
+      string,
+      { op: boolean; fin: boolean }
+    >();
+    for (const lr of landRelRes.rows) {
+      const prev = landRelsByFarm.get(lr.farm_id) ?? { op: false, fin: false };
+      landRelsByFarm.set(lr.farm_id, {
+        op: prev.op || Boolean(lr.grants_operational_access),
+        fin: prev.fin || Boolean(lr.grants_financial_access),
+      });
+    }
+
+    const accessMap = new Map<
+      string,
+      {
+        readonly myFarmRole: string;
+        readonly myFarmRoleLabel: string;
+        readonly myPermissions: FarmUserPermissionsDto;
+      }
+    >();
+
+    for (const f of farmsRes.rows) {
+      if (f.primary_operator_user_id === actor.userId) {
+        accessMap.set(f.id, {
+          myFarmRole: 'FARM_OWNER',
+          myFarmRoleLabel: formatFarmRoleLabel('FARM_OWNER', actor.locale),
+          myPermissions: {
+            canAccessOperationalData: true,
+            canManageStaff: true,
+            canModifyParcelsAndPlots: true,
+            canRecordActivities: true,
+            canViewFinancials: true,
+          },
+        });
+        continue;
+      }
+
+      const activeAssign = assignmentsByFarm.get(f.id);
+      if (activeAssign && activeAssign.can_access_operational_data) {
+        const role = activeAssign.assignment_role;
+        const canRecord =
+          activeAssign.can_record_activities !== undefined &&
+          activeAssign.can_record_activities !== null
+            ? Boolean(activeAssign.can_record_activities)
+            : Boolean(activeAssign.can_access_operational_data);
+        accessMap.set(f.id, {
+          myFarmRole: role,
+          myFarmRoleLabel: formatFarmRoleLabel(role, actor.locale),
+          myPermissions: {
+            canAccessOperationalData: true,
+            canManageStaff: role === 'FARM_OPERATOR',
+            canModifyParcelsAndPlots: Boolean(
+              activeAssign.can_modify_parcels_and_plots
+            ),
+            canRecordActivities: canRecord,
+            canViewFinancials: Boolean(activeAssign.can_access_financial_data),
+          },
+        });
+        continue;
+      }
+
+      const lr = landRelsByFarm.get(f.id);
+      if (lr && (lr.op || lr.fin)) {
+        accessMap.set(f.id, {
+          myFarmRole: 'LAND_OWNER',
+          myFarmRoleLabel: formatFarmRoleLabel('LAND_OWNER', actor.locale),
+          myPermissions: {
+            canAccessOperationalData: lr.op,
+            canManageStaff: false,
+            canModifyParcelsAndPlots: lr.op,
+            canRecordActivities: lr.op,
+            canViewFinancials: lr.fin,
+          },
+        });
+      }
+    }
+
+    return accessMap;
   }
 
   // ============================================================================
@@ -1507,6 +1741,7 @@ export class CoreDomainService {
       });
 
       const row = insertRes.rows[0];
+      const isOwner = primaryOperatorUserId === actor.userId;
       return {
         farmId,
         publicDisplayId,
@@ -1514,6 +1749,17 @@ export class CoreDomainService {
         farmName,
         primaryOwnerUserId,
         primaryOperatorUserId,
+        myFarmRole: isOwner ? 'FARM_OWNER' : 'FARM_OPERATOR',
+        myFarmRoleLabel: formatFarmRoleLabel(
+          isOwner ? 'FARM_OWNER' : 'FARM_OPERATOR',
+          actor.locale
+        ),
+        myPermissions: {
+          canManageStaff: true,
+          canModifyParcelsAndPlots: true,
+          canRecordActivities: true,
+          canViewFinancials: true,
+        },
         location: {
           stateCode,
           districtName,
@@ -1549,6 +1795,8 @@ export class CoreDomainService {
         cleanFarmId,
         requireFinancialAccess ? 'VIEW_FINANCIAL' : 'VIEW_OPERATIONAL'
       );
+
+      const accessMap = await this.resolveUserFarmAccessMap(tx, actor);
 
       const res = await tx.query<{
         id: string;
@@ -1586,7 +1834,16 @@ export class CoreDomainService {
         });
       }
 
-      return this.mapFarmRowToDto(row);
+      const mapped = this.mapFarmRowToDto(row);
+      const userAccess = accessMap.get(row.id);
+      return userAccess
+        ? {
+            ...mapped,
+            myFarmRole: userAccess.myFarmRole,
+            myFarmRoleLabel: userAccess.myFarmRoleLabel,
+            myPermissions: userAccess.myPermissions,
+          }
+        : mapped;
     });
   }
 
@@ -1602,11 +1859,16 @@ export class CoreDomainService {
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       await this.verifyActiveTenantMembership(tx, actor);
 
-      const countRes = await tx.query<{ total: string }>(
-        `SELECT COUNT(*)::TEXT AS total FROM public.farms WHERE tenant_id = $1::UUID`,
-        [actor.tenantId]
-      );
-      const totalCount = Number.parseInt(countRes.rows[0]?.total ?? '0', 10);
+      const accessMap = await this.resolveUserFarmAccessMap(tx, actor);
+      const authorizedFarmIds = Array.from(accessMap.keys());
+      if (authorizedFarmIds.length === 0) {
+        return {
+          items: [],
+          totalCount: 0,
+          page: safePage,
+          pageSize: safePageSize,
+        };
+      }
 
       const rowsRes = await tx.query<{
         id: string;
@@ -1631,13 +1893,27 @@ export class CoreDomainService {
       }>(
         `SELECT * FROM public.farms
          WHERE tenant_id = $1::UUID
-         ORDER BY created_at DESC
-         LIMIT $2 OFFSET $3`,
-        [actor.tenantId, safePageSize, offset]
+         ORDER BY created_at DESC`,
+        [actor.tenantId]
       );
 
+      const authorizedRows = rowsRes.rows.filter((r) => accessMap.has(r.id));
+      const totalCount = authorizedRows.length;
+      const pagedRows = authorizedRows.slice(offset, offset + safePageSize);
+
       return {
-        items: rowsRes.rows.map((r) => this.mapFarmRowToDto(r)),
+        items: pagedRows.map((r) => {
+          const base = this.mapFarmRowToDto(r);
+          const userAccess = accessMap.get(r.id);
+          return userAccess
+            ? {
+                ...base,
+                myFarmRole: userAccess.myFarmRole,
+                myFarmRoleLabel: userAccess.myFarmRoleLabel,
+                myPermissions: userAccess.myPermissions,
+              }
+            : base;
+        }),
         totalCount,
         page: safePage,
         pageSize: safePageSize,
@@ -1805,9 +2081,18 @@ export class CoreDomainService {
         payload: { nextName, nextStatus, nextArea },
       });
 
+      const accessMap = await this.resolveUserFarmAccessMap(tx, actor);
+      const userAccess = accessMap.get(cleanFarmId);
       const mapped = this.mapFarmRowToDto(updateRes.rows[0]);
       return {
         ...mapped,
+        ...(userAccess
+          ? {
+              myFarmRole: userAccess.myFarmRole,
+              myFarmRoleLabel: userAccess.myFarmRoleLabel,
+              myPermissions: userAccess.myPermissions,
+            }
+          : {}),
         feedback: buildFarmerFeedback('FARM_UPDATED_SUCCESS', actor.locale),
       };
     });
@@ -1832,18 +2117,30 @@ export class CoreDomainService {
       const assignmentId = generateUuidV7();
       const canAccessOperational = dto.canAccessOperationalData ?? true;
       const canAccessFinancial =
-        dto.canAccessFinancialData ?? dto.assignmentRole === 'FARM_OPERATOR';
+        dto.canAccessFinancialData ??
+        (dto.assignmentRole === 'FARM_OPERATOR' ||
+          dto.assignmentRole === 'FAMILY_MEMBER');
       const canModify =
         dto.canModifyParcelsAndPlots ??
         (dto.assignmentRole === 'FARM_OPERATOR' ||
+          dto.assignmentRole === 'FAMILY_MEMBER' ||
           dto.assignmentRole === 'FARM_MANAGER');
+      const canRecord =
+        dto.canRecordActivities ??
+        (dto.assignmentRole !== 'VIEWER' && canAccessOperational);
 
       await tx.query(
         `INSERT INTO public.farm_management_assignments (
           id, tenant_id, farm_id, assigned_user_id, assignment_role,
           can_access_operational_data, can_access_financial_data, can_modify_parcels_and_plots,
+          can_record_activities, relationship_label, assigned_by_user_id,
           valid_from, valid_to, status
-        ) VALUES ($1::UUID, $2::UUID, $3::UUID, $4::UUID, $5, $6, $7, $8, COALESCE($9::DATE, CURRENT_DATE), $10::DATE, 'ACTIVE')`,
+        ) VALUES (
+          $1::UUID, $2::UUID, $3::UUID, $4::UUID, $5,
+          $6, $7, $8,
+          $9, $10, $11::UUID,
+          COALESCE($12::DATE, CURRENT_DATE), $13::DATE, 'ACTIVE'
+        )`,
         [
           assignmentId,
           actor.tenantId,
@@ -1853,6 +2150,9 @@ export class CoreDomainService {
           canAccessOperational,
           canAccessFinancial,
           canModify,
+          canRecord,
+          dto.relationshipLabel?.trim() || null,
+          actor.userId,
           dto.validFrom ?? null,
           dto.validTo ?? null,
         ]
@@ -1871,6 +2171,8 @@ export class CoreDomainService {
           role: dto.assignmentRole,
           canAccessOperational,
           canAccessFinancial,
+          canModify,
+          canRecord,
         },
       });
 
@@ -1882,7 +2184,627 @@ export class CoreDomainService {
         canAccessOperationalData: canAccessOperational,
         canAccessFinancialData: canAccessFinancial,
         canModifyParcelsAndPlots: canModify,
+        canRecordActivities: canRecord,
         status: 'ACTIVE',
+      };
+    });
+  }
+
+  // ============================================================================
+  // 2B. GC-02 FARM STAFFING: OWNER, FAMILY MEMBER, MANAGER & SERVANT/WORKER
+  // ============================================================================
+  public async listFarmStaffMembers(
+    actor: RequestActorContext,
+    farmId: string
+  ): Promise<readonly FarmStaffMemberResponseDto[]> {
+    const cleanFarmId = this.assertUuid(farmId, 'farm');
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      await this.assertFarmAccessPermission(
+        tx,
+        actor,
+        cleanFarmId,
+        'VIEW_OPERATIONAL'
+      );
+
+      const farmRes = await tx.query<{
+        id: string;
+        primary_owner_user_id: string | null;
+        primary_operator_user_id: string;
+      }>(
+        `SELECT id, primary_owner_user_id, primary_operator_user_id
+         FROM public.farms
+         WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        [actor.tenantId, cleanFarmId]
+      );
+      const farm = farmRes.rows[0];
+      if (!farm) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_FARM_NOT_FOUND',
+          title: 'Farm Not Found',
+          farmerFriendlyDetail: 'The requested farm was not found.',
+        });
+      }
+
+      const res = await tx.query<{
+        id: string;
+        farm_id: string;
+        assigned_user_id: string;
+        assignment_role: FarmStaffAssignmentRole;
+        relationship_label: string | null;
+        can_access_operational_data: boolean;
+        can_access_financial_data: boolean;
+        can_modify_parcels_and_plots: boolean;
+        can_record_activities: boolean | null;
+        status: 'ACTIVE' | 'REVOKED' | 'EXPIRED';
+        created_at: Date | string;
+        revoked_at: Date | string | null;
+        public_display_id: string;
+        display_name: string;
+        phone_e164: string | null;
+      }>(
+        `SELECT fma.id,
+                fma.farm_id,
+                fma.assigned_user_id,
+                fma.assignment_role,
+                fma.relationship_label,
+                fma.can_access_operational_data,
+                fma.can_access_financial_data,
+                fma.can_modify_parcels_and_plots,
+                fma.can_record_activities,
+                fma.status,
+                fma.created_at,
+                fma.revoked_at,
+                ua.public_display_id,
+                ua.display_name,
+                ua.phone_e164
+         FROM public.farm_management_assignments fma
+         INNER JOIN public.user_accounts ua
+           ON ua.tenant_id = fma.tenant_id AND ua.id = fma.assigned_user_id
+         WHERE fma.tenant_id = $1::UUID
+           AND fma.farm_id = $2::UUID
+         ORDER BY
+           (CASE WHEN fma.assigned_user_id = $3::UUID THEN 0 ELSE 1 END) ASC,
+           (CASE WHEN fma.status = 'ACTIVE' AND fma.revoked_at IS NULL THEN 0 ELSE 1 END) ASC,
+           fma.created_at ASC`,
+        [actor.tenantId, cleanFarmId, farm.primary_operator_user_id]
+      );
+
+      return res.rows.map((r) => {
+        const isPrimary = r.assigned_user_id === farm.primary_operator_user_id;
+        const canRecord =
+          r.can_record_activities !== undefined && r.can_record_activities !== null
+            ? Boolean(r.can_record_activities)
+            : Boolean(r.can_access_operational_data);
+        const formattedRoleLabel = formatFarmRoleLabel(
+          isPrimary ? 'FARM_OWNER' : r.assignment_role,
+          actor.locale
+        );
+        const effectiveStatus = r.revoked_at ? 'REVOKED' : r.status;
+        return {
+          assignmentId: r.id,
+          farmId: r.farm_id,
+          assignedUserId: r.assigned_user_id,
+          publicDisplayId: r.public_display_id,
+          displayName: r.display_name,
+          phoneE164: r.phone_e164 ?? '',
+          assignmentRole: r.assignment_role,
+          assignedRole: r.assignment_role,
+          roleLabel: formattedRoleLabel,
+          assignedRoleLabel: formattedRoleLabel,
+          relationshipLabel: r.relationship_label ?? null,
+          isPrimaryOwnerOrOperator: isPrimary,
+          canAccessOperationalData: Boolean(r.can_access_operational_data),
+          canAccessFinancialData: Boolean(r.can_access_financial_data),
+          canModifyParcelsAndPlots: Boolean(r.can_modify_parcels_and_plots),
+          canRecordActivities: canRecord,
+          status: effectiveStatus,
+          isActive: effectiveStatus === 'ACTIVE',
+          createdAtIso: new Date(r.created_at).toISOString(),
+          revokedAtIso: r.revoked_at
+            ? new Date(r.revoked_at).toISOString()
+            : null,
+        };
+      });
+    });
+  }
+
+  public async addFarmStaffMember(
+    actor: RequestActorContext,
+    farmId: string,
+    dto: AddFarmStaffMemberRequestDto
+  ): Promise<FarmStaffMemberResponseDto> {
+    const cleanFarmId = this.assertUuid(farmId, 'farm');
+    const displayName = this.assertNonEmptyText(
+      dto.displayName,
+      'member or worker name'
+    );
+    const phoneE164 = this.normalizePhoneE164(dto.phoneE164);
+    const resolvedRole = dto.assignmentRole ?? dto.assignedRole;
+    const validRoles: readonly FarmStaffAssignmentRole[] = [
+      'FARM_OPERATOR',
+      'FAMILY_MEMBER',
+      'FARM_MANAGER',
+      'WORKER',
+      'VIEWER',
+    ];
+    if (!resolvedRole || !validRoles.includes(resolvedRole)) {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: 'ERR_INVALID_STAFF_ROLE',
+        title: 'Invalid Farm Role',
+        farmerFriendlyDetail:
+          'Please select a valid farm role (Family Member, Farm Manager, Farm Worker / Servant, or View Only).',
+      });
+    }
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      await this.assertFarmAccessPermission(
+        tx,
+        actor,
+        cleanFarmId,
+        'MANAGE_FARM_STAFF'
+      );
+
+      const farmRes = await tx.query<{
+        id: string;
+        display_alias: string;
+        primary_operator_user_id: string;
+      }>(
+        `SELECT id, display_alias, primary_operator_user_id
+         FROM public.farms
+         WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        [actor.tenantId, cleanFarmId]
+      );
+      const farm = farmRes.rows[0];
+      if (!farm) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_FARM_NOT_FOUND',
+          title: 'Farm Not Found',
+          farmerFriendlyDetail: 'The requested farm was not found.',
+        });
+      }
+
+      const tenantRes = await tx.query<{ tenant_code: string }>(
+        'SELECT tenant_code FROM public.tenants WHERE id = $1::UUID',
+        [actor.tenantId]
+      );
+      const tenantCode = tenantRes.rows[0]?.tenant_code ?? 'KRS';
+
+      // 1. Find or create user account by phoneE164 in this workspace
+      const existingUserRes = await tx.query<{
+        id: string;
+        public_display_id: string;
+        display_name: string;
+      }>(
+        `SELECT id, public_display_id, display_name
+         FROM public.user_accounts
+         WHERE tenant_id = $1::UUID AND phone_e164 = $2
+         ORDER BY created_at ASC
+         LIMIT 1`,
+        [actor.tenantId, phoneE164]
+      );
+
+      let targetUserId: string;
+      let targetPublicDisplayId: string;
+      let targetDisplayName = displayName;
+
+      if (existingUserRes.rows[0]) {
+        targetUserId = existingUserRes.rows[0].id;
+        targetPublicDisplayId = existingUserRes.rows[0].public_display_id;
+        await tx.query(
+          `UPDATE public.user_accounts
+           SET display_name = $3,
+               account_lifecycle_status = 'ACTIVE',
+               updated_at = clock_timestamp()
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, targetUserId, displayName]
+        );
+      } else {
+        targetUserId = generateUuidV7();
+        targetPublicDisplayId = buildPublicDisplayId(
+          tenantCode,
+          'IN',
+          'USR',
+          targetUserId
+        );
+        await tx.query(
+          `INSERT INTO public.user_accounts (
+            id, tenant_id, public_display_id, account_lifecycle_status,
+            phone_e164, display_name, preferred_locale, primary_role
+          ) VALUES ($1::UUID, $2::UUID, $3, 'ACTIVE', $4, $5, $6, $7)`,
+          [
+            targetUserId,
+            actor.tenantId,
+            targetPublicDisplayId,
+            phoneE164,
+            displayName,
+            actor.locale,
+            resolvedRole,
+          ]
+        );
+      }
+
+      // 2. Ensure active tenant_membership exists so worker/family member can authenticate into this workspace
+      const canManageWorkspaceFarms = resolvedRole === 'FARM_OPERATOR';
+      const canManageParcelsAndPlots =
+        dto.canModifyParcelsAndPlots ??
+        (resolvedRole === 'FARM_OPERATOR' ||
+          resolvedRole === 'FAMILY_MEMBER' ||
+          resolvedRole === 'FARM_MANAGER');
+      const canViewFinancials =
+        dto.canAccessFinancialData ??
+        (resolvedRole === 'FARM_OPERATOR' ||
+          resolvedRole === 'FAMILY_MEMBER');
+
+      await tx.query(
+        `INSERT INTO public.tenant_memberships (
+          id, tenant_id, user_id, membership_role,
+          can_manage_farms, can_manage_parcels, can_manage_plots, can_view_financials, status
+        ) VALUES ($1::UUID, $2::UUID, $3::UUID, $4, $5, $6, $7, $8, 'ACTIVE')
+        ON CONFLICT (tenant_id, user_id) DO UPDATE
+          SET status = 'ACTIVE',
+              updated_at = clock_timestamp()`,
+        [
+          generateUuidV7(),
+          actor.tenantId,
+          targetUserId,
+          resolvedRole,
+          canManageWorkspaceFarms,
+          canManageParcelsAndPlots,
+          canManageParcelsAndPlots,
+          canViewFinancials,
+        ]
+      );
+
+      // 3. Create or reactivate farm_management_assignments row for this specific farm
+      const canAccessOperational = dto.canAccessOperationalData ?? true;
+      const canRecordActivities =
+        dto.canRecordActivities ??
+        (resolvedRole !== 'VIEWER' && canAccessOperational);
+      const relationshipLabel = dto.relationshipLabel?.trim() || null;
+
+      const existingAssignRes = await tx.query<{
+        id: string;
+        created_at: Date | string;
+      }>(
+        `SELECT id, created_at
+         FROM public.farm_management_assignments
+         WHERE tenant_id = $1::UUID
+           AND farm_id = $2::UUID
+           AND assigned_user_id = $3::UUID
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [actor.tenantId, cleanFarmId, targetUserId]
+      );
+
+      let assignmentId: string;
+      let createdAtIso: string;
+
+      if (existingAssignRes.rows[0]) {
+        assignmentId = existingAssignRes.rows[0].id;
+        createdAtIso = new Date(
+          existingAssignRes.rows[0].created_at
+        ).toISOString();
+        await tx.query(
+          `UPDATE public.farm_management_assignments
+           SET assignment_role = $4,
+               relationship_label = $5,
+               can_access_operational_data = $6,
+               can_access_financial_data = $7,
+               can_modify_parcels_and_plots = $8,
+               can_record_activities = $9,
+               assigned_by_user_id = $10::UUID,
+               status = 'ACTIVE',
+               revoked_at = NULL,
+               updated_at = clock_timestamp()
+           WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND id = $3::UUID`,
+          [
+            actor.tenantId,
+            cleanFarmId,
+            assignmentId,
+            resolvedRole,
+            relationshipLabel,
+            canAccessOperational,
+            canViewFinancials,
+            canManageParcelsAndPlots,
+            canRecordActivities,
+            actor.userId,
+          ]
+        );
+      } else {
+        assignmentId = generateUuidV7();
+        const insRes = await tx.query<{ created_at: Date | string }>(
+          `INSERT INTO public.farm_management_assignments (
+            id, tenant_id, farm_id, assigned_user_id, assignment_role,
+            relationship_label, can_access_operational_data, can_access_financial_data,
+            can_modify_parcels_and_plots, can_record_activities, assigned_by_user_id, status
+          ) VALUES (
+            $1::UUID, $2::UUID, $3::UUID, $4::UUID, $5,
+            $6, $7, $8,
+            $9, $10, $11::UUID, 'ACTIVE'
+          ) RETURNING created_at`,
+          [
+            assignmentId,
+            actor.tenantId,
+            cleanFarmId,
+            targetUserId,
+            resolvedRole,
+            relationshipLabel,
+            canAccessOperational,
+            canViewFinancials,
+            canManageParcelsAndPlots,
+            canRecordActivities,
+            actor.userId,
+          ]
+        );
+        createdAtIso = new Date(insRes.rows[0].created_at).toISOString();
+      }
+
+      await this.appendDomainAuditEvent(tx, {
+        tenantId: actor.tenantId,
+        actorUserId: actor.userId,
+        entityType: 'RELATIONSHIP',
+        entityId: assignmentId,
+        actionType: 'FARM_STAFF_ASSIGNED',
+        summaryText: `Added ${targetDisplayName} (${phoneE164}) as ${resolvedRole} on farm "${farm.display_alias}"`,
+        payload: {
+          farmId: cleanFarmId,
+          assignedUserId: targetUserId,
+          phoneE164,
+          assignmentRole: resolvedRole,
+          relationshipLabel,
+          canAccessOperational,
+          canViewFinancials,
+          canManageParcelsAndPlots,
+          canRecordActivities,
+        },
+      });
+
+      const isPrimary = targetUserId === farm.primary_operator_user_id;
+      const formattedLabel = formatFarmRoleLabel(
+        isPrimary ? 'FARM_OWNER' : resolvedRole,
+        actor.locale
+      );
+      return {
+        assignmentId,
+        farmId: cleanFarmId,
+        assignedUserId: targetUserId,
+        publicDisplayId: targetPublicDisplayId,
+        displayName: targetDisplayName,
+        phoneE164,
+        assignmentRole: resolvedRole,
+        assignedRole: resolvedRole,
+        roleLabel: formattedLabel,
+        assignedRoleLabel: formattedLabel,
+        relationshipLabel,
+        isPrimaryOwnerOrOperator: isPrimary,
+        canAccessOperationalData: canAccessOperational,
+        canAccessFinancialData: canViewFinancials,
+        canModifyParcelsAndPlots: canManageParcelsAndPlots,
+        canRecordActivities,
+        status: 'ACTIVE',
+        isActive: true,
+        createdAtIso,
+        revokedAtIso: null,
+        feedback: buildFarmerFeedback(
+          'FARM_STAFF_ASSIGNED_SUCCESS',
+          actor.locale
+        ),
+      };
+    });
+  }
+
+  public async updateFarmStaffAssignment(
+    actor: RequestActorContext,
+    farmId: string,
+    assignmentId: string,
+    dto: UpdateFarmStaffAssignmentRequestDto
+  ): Promise<FarmStaffMemberResponseDto> {
+    const cleanFarmId = this.assertUuid(farmId, 'farm');
+    const cleanAssignmentId = this.assertUuid(assignmentId, 'staff assignment');
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      await this.assertFarmAccessPermission(
+        tx,
+        actor,
+        cleanFarmId,
+        'MANAGE_FARM_STAFF'
+      );
+
+      const farmRes = await tx.query<{
+        id: string;
+        display_alias: string;
+        primary_operator_user_id: string;
+      }>(
+        `SELECT id, display_alias, primary_operator_user_id
+         FROM public.farms
+         WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        [actor.tenantId, cleanFarmId]
+      );
+      const farm = farmRes.rows[0];
+      if (!farm) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_FARM_NOT_FOUND',
+          title: 'Farm Not Found',
+          farmerFriendlyDetail: 'The requested farm was not found.',
+        });
+      }
+
+      const currRes = await tx.query<{
+        id: string;
+        farm_id: string;
+        assigned_user_id: string;
+        assignment_role: FarmStaffAssignmentRole;
+        relationship_label: string | null;
+        can_access_operational_data: boolean;
+        can_access_financial_data: boolean;
+        can_modify_parcels_and_plots: boolean;
+        can_record_activities: boolean | null;
+        status: 'ACTIVE' | 'REVOKED' | 'EXPIRED';
+        created_at: Date | string;
+        revoked_at: Date | string | null;
+        public_display_id: string;
+        display_name: string;
+        phone_e164: string | null;
+      }>(
+        `SELECT fma.*,
+                ua.public_display_id,
+                ua.display_name,
+                ua.phone_e164
+         FROM public.farm_management_assignments fma
+         INNER JOIN public.user_accounts ua
+           ON ua.tenant_id = fma.tenant_id AND ua.id = fma.assigned_user_id
+         WHERE fma.tenant_id = $1::UUID
+           AND fma.farm_id = $2::UUID
+           AND fma.id = $3::UUID`,
+        [actor.tenantId, cleanFarmId, cleanAssignmentId]
+      );
+
+      const curr = currRes.rows[0];
+      if (!curr) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_FARM_ASSIGNMENT_NOT_FOUND',
+          title: 'Farm Staff Member Not Found',
+          farmerFriendlyDetail:
+            'The requested farm team member assignment was not found.',
+        });
+      }
+
+      const requestedRevoke =
+        dto.revokeAccess === true || dto.status === 'REVOKED';
+
+      if (
+        curr.assigned_user_id === farm.primary_operator_user_id &&
+        requestedRevoke
+      ) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_CANNOT_REVOKE_PRIMARY_FARM_OWNER',
+          title: 'Cannot Revoke Farm Owner',
+          farmerFriendlyDetail:
+            'The primary farm owner cannot have their access to their own farm revoked.',
+        });
+      }
+
+      const nextRole: FarmStaffAssignmentRole =
+        dto.assignmentRole ?? dto.assignedRole ?? curr.assignment_role;
+      const nextRelLabel =
+        dto.relationshipLabel !== undefined
+          ? dto.relationshipLabel.trim() || null
+          : curr.relationship_label;
+      const nextOperational =
+        dto.canAccessOperationalData ?? curr.can_access_operational_data;
+      const nextFinancial =
+        dto.canAccessFinancialData ?? curr.can_access_financial_data;
+      const nextModify =
+        dto.canModifyParcelsAndPlots ?? curr.can_modify_parcels_and_plots;
+      const nextRecord =
+        dto.canRecordActivities ??
+        (curr.can_record_activities !== null
+          ? curr.can_record_activities
+          : curr.can_access_operational_data);
+      const nextStatus: 'ACTIVE' | 'REVOKED' =
+        dto.revokeAccess !== undefined
+          ? dto.revokeAccess
+            ? 'REVOKED'
+            : 'ACTIVE'
+          : (dto.status ?? (curr.revoked_at ? 'REVOKED' : 'ACTIVE'));
+      const nextRevokedAt =
+        nextStatus === 'REVOKED'
+          ? curr.revoked_at
+            ? new Date(curr.revoked_at).toISOString()
+            : new Date().toISOString()
+          : null;
+
+      await tx.query(
+        `UPDATE public.farm_management_assignments
+         SET assignment_role = $4,
+             relationship_label = $5,
+             can_access_operational_data = $6,
+             can_access_financial_data = $7,
+             can_modify_parcels_and_plots = $8,
+             can_record_activities = $9,
+             status = $10,
+             revoked_at = $11::TIMESTAMPTZ,
+             updated_at = clock_timestamp()
+         WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND id = $3::UUID`,
+        [
+          actor.tenantId,
+          cleanFarmId,
+          cleanAssignmentId,
+          nextRole,
+          nextRelLabel,
+          nextOperational,
+          nextFinancial,
+          nextModify,
+          nextRecord,
+          nextStatus,
+          nextRevokedAt,
+        ]
+      );
+
+      await this.appendDomainAuditEvent(tx, {
+        tenantId: actor.tenantId,
+        actorUserId: actor.userId,
+        entityType: 'RELATIONSHIP',
+        entityId: cleanAssignmentId,
+        actionType:
+          nextStatus === 'REVOKED'
+            ? 'FARM_STAFF_REVOKED'
+            : 'FARM_STAFF_UPDATED',
+        summaryText:
+          nextStatus === 'REVOKED'
+            ? `Revoked farm access for ${curr.display_name} on "${farm.display_alias}"`
+            : `Updated farm permissions for ${curr.display_name} (${nextRole}) on "${farm.display_alias}"`,
+        payload: {
+          farmId: cleanFarmId,
+          assignedUserId: curr.assigned_user_id,
+          nextRole,
+          nextStatus,
+          nextOperational,
+          nextFinancial,
+          nextModify,
+          nextRecord,
+        },
+      });
+
+      const isPrimary = curr.assigned_user_id === farm.primary_operator_user_id;
+      const feedbackKey =
+        nextStatus === 'REVOKED'
+          ? 'FARM_STAFF_REVOKED_SUCCESS'
+          : 'FARM_STAFF_UPDATED_SUCCESS';
+      const formattedLabel = formatFarmRoleLabel(
+        isPrimary ? 'FARM_OWNER' : nextRole,
+        actor.locale
+      );
+
+      return {
+        assignmentId: cleanAssignmentId,
+        farmId: cleanFarmId,
+        assignedUserId: curr.assigned_user_id,
+        publicDisplayId: curr.public_display_id,
+        displayName: curr.display_name,
+        phoneE164: curr.phone_e164 ?? '',
+        assignmentRole: nextRole,
+        assignedRole: nextRole,
+        roleLabel: formattedLabel,
+        assignedRoleLabel: formattedLabel,
+        relationshipLabel: nextRelLabel,
+        isPrimaryOwnerOrOperator: isPrimary,
+        canAccessOperationalData: Boolean(nextOperational),
+        canAccessFinancialData: Boolean(nextFinancial),
+        canModifyParcelsAndPlots: Boolean(nextModify),
+        canRecordActivities: Boolean(nextRecord),
+        status: nextStatus,
+        isActive: nextStatus === 'ACTIVE',
+        createdAtIso: new Date(curr.created_at).toISOString(),
+        revokedAtIso: nextRevokedAt,
+        feedback: buildFarmerFeedback(feedbackKey, actor.locale),
       };
     });
   }
@@ -2219,6 +3141,13 @@ export class CoreDomainService {
         });
       }
 
+      await this.assertFarmAccessPermission(
+        tx,
+        actor,
+        row.farm_id,
+        'VIEW_OPERATIONAL'
+      );
+
       const rels = await this.loadParcelRelationships(
         tx,
         actor.tenantId,
@@ -2245,8 +3174,35 @@ export class CoreDomainService {
       let filterSql = 'WHERE tenant_id = $1::UUID';
       if (farmId) {
         const cleanFarmId = this.assertUuid(farmId, 'farm');
+        await this.assertFarmAccessPermission(
+          tx,
+          actor,
+          cleanFarmId,
+          'VIEW_OPERATIONAL'
+        );
         params.push(cleanFarmId);
         filterSql += ` AND farm_id = $${params.length}::UUID`;
+      } else {
+        const accessMap = await this.resolveUserFarmAccessMap(tx, actor);
+        const authorizedFarmIds: string[] = [];
+        for (const [fId, info] of accessMap.entries()) {
+          if (info.myPermissions.canAccessOperationalData) {
+            authorizedFarmIds.push(fId);
+          }
+        }
+        if (authorizedFarmIds.length === 0) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize,
+          };
+        }
+        const placeholders = authorizedFarmIds.map((fId) => {
+          params.push(fId);
+          return `$${params.length}::UUID`;
+        });
+        filterSql += ` AND farm_id IN (${placeholders.join(', ')})`;
       }
 
       const countRes = await tx.query<{ total: string }>(
@@ -3044,6 +4000,13 @@ export class CoreDomainService {
         });
       }
 
+      await this.assertFarmAccessPermission(
+        tx,
+        actor,
+        row.farm_id,
+        'VIEW_OPERATIONAL'
+      );
+
       return this.mapPlotRowToDto(row);
     });
   }
@@ -3065,8 +4028,36 @@ export class CoreDomainService {
       let filterSql = 'WHERE tenant_id = $1::UUID';
 
       if (filters.farmId) {
-        params.push(this.assertUuid(filters.farmId, 'farm'));
+        const cleanFarmId = this.assertUuid(filters.farmId, 'farm');
+        await this.assertFarmAccessPermission(
+          tx,
+          actor,
+          cleanFarmId,
+          'VIEW_OPERATIONAL'
+        );
+        params.push(cleanFarmId);
         filterSql += ` AND farm_id = $${params.length}::UUID`;
+      } else {
+        const accessMap = await this.resolveUserFarmAccessMap(tx, actor);
+        const authorizedFarmIds: string[] = [];
+        for (const [fId, info] of accessMap.entries()) {
+          if (info.myPermissions.canAccessOperationalData) {
+            authorizedFarmIds.push(fId);
+          }
+        }
+        if (authorizedFarmIds.length === 0) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize,
+          };
+        }
+        const placeholders = authorizedFarmIds.map((fId) => {
+          params.push(fId);
+          return `$${params.length}::UUID`;
+        });
+        filterSql += ` AND farm_id IN (${placeholders.join(', ')})`;
       }
       if (filters.parcelId) {
         params.push(this.assertUuid(filters.parcelId, 'land parcel'));

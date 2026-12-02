@@ -365,13 +365,16 @@ export class CropActivityService {
 
   /**
    * Verifies active tenant membership and operational access to the specified farm.
-   * Passive LAND_OWNER accounts without explicit operational access are blocked.
+   * Passive LAND_OWNER accounts without explicit operational access and unassigned/revoked workers are blocked.
    */
   private async assertFarmOperationalAccess(
     tx: TenantTransactionClient,
     actor: RequestActorContext,
     farmId: string,
-    requiredScope: 'VIEW_OPERATIONAL' | 'MODIFY_OPERATIONAL'
+    requiredScope:
+      | 'VIEW_OPERATIONAL'
+      | 'RECORD_OPERATIONAL_ACTIVITY'
+      | 'MODIFY_OPERATIONAL'
   ): Promise<void> {
     const memberRes = await tx.query<{ status: string }>(
       `SELECT status FROM public.tenant_memberships
@@ -414,8 +417,11 @@ export class CropActivityService {
     const assignRes = await tx.query<{
       can_access_operational_data: boolean;
       can_modify_parcels_and_plots: boolean;
+      can_record_activities: boolean;
     }>(
-      `SELECT can_access_operational_data, can_modify_parcels_and_plots
+      `SELECT can_access_operational_data,
+              can_modify_parcels_and_plots,
+              COALESCE(can_record_activities, TRUE) AS can_record_activities
        FROM public.farm_management_assignments
        WHERE tenant_id = $1::UUID
          AND farm_id = $2::UUID
@@ -430,6 +436,13 @@ export class CropActivityService {
       if (
         requiredScope === 'VIEW_OPERATIONAL' &&
         assignment.can_access_operational_data
+      ) {
+        return;
+      }
+      if (
+        requiredScope === 'RECORD_OPERATIONAL_ACTIVITY' &&
+        assignment.can_access_operational_data &&
+        assignment.can_record_activities
       ) {
         return;
       }
@@ -465,8 +478,57 @@ export class CropActivityService {
       errorCode: 'ERR_FARM_OPERATIONAL_ACCESS_DENIED',
       title: 'Operational Access Not Granted',
       farmerFriendlyDetail:
-        'You do not have operational management permission on this farm. Landowners must be explicitly granted operational access to view or record crop cycles and farming activities.',
+        'You do not have permission to perform this action on this farm. Landowners and workers must be explicitly granted operational access to view or record crop cycles and farming activities.',
     });
+  }
+
+  private async resolveAuthorizedOperationalFarmIds(
+    tx: TenantTransactionClient,
+    actor: RequestActorContext
+  ): Promise<string[]> {
+    const memberRes = await tx.query<{ status: string }>(
+      `SELECT status FROM public.tenant_memberships
+       WHERE tenant_id = $1::UUID AND user_id = $2::UUID`,
+      [actor.tenantId, actor.userId]
+    );
+    if (!memberRes.rows[0] || memberRes.rows[0].status !== 'ACTIVE') {
+      throwFarmerDomainError({
+        status: HttpStatus.FORBIDDEN,
+        errorCode: 'ERR_TENANT_MEMBERSHIP_INACTIVE',
+        title: 'Access Not Enabled',
+        farmerFriendlyDetail:
+          'Your account does not have active access to this farm workspace.',
+      });
+    }
+
+    const res = await tx.query<{ id: string }>(
+      `SELECT DISTINCT f.id
+       FROM public.farms f
+       WHERE f.tenant_id = $1::UUID
+         AND (
+           f.primary_operator_user_id = $2::UUID
+           OR EXISTS (
+             SELECT 1 FROM public.farm_management_assignments fma
+             WHERE fma.tenant_id = f.tenant_id
+               AND fma.farm_id = f.id
+               AND fma.assigned_user_id = $2::UUID
+               AND fma.status = 'ACTIVE'
+               AND fma.revoked_at IS NULL
+               AND fma.can_access_operational_data = TRUE
+           )
+           OR EXISTS (
+             SELECT 1 FROM public.land_relationships lr
+             INNER JOIN public.land_parcels lp
+               ON lp.tenant_id = lr.tenant_id AND lp.id = lr.land_parcel_id
+             WHERE lr.tenant_id = f.tenant_id
+               AND lp.farm_id = f.id
+               AND lr.holder_user_id = $2::UUID
+               AND lr.grants_operational_access = TRUE
+           )
+         )`,
+      [actor.tenantId, actor.userId]
+    );
+    return res.rows.map((r) => r.id);
   }
 
   private async assertNoOverlappingActiveCropCycle(
@@ -767,6 +829,22 @@ export class CropActivityService {
         );
         params.push(cleanFarmId);
         filterSql += ` AND farm_id = $${params.length}::UUID`;
+      } else if (!filters.plotId) {
+        const authorizedFarmIds =
+          await this.resolveAuthorizedOperationalFarmIds(tx, actor);
+        if (authorizedFarmIds.length === 0) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize,
+          };
+        }
+        const placeholders = authorizedFarmIds.map((fId) => {
+          params.push(fId);
+          return `$${params.length}::UUID`;
+        });
+        filterSql += ` AND farm_id IN (${placeholders.join(', ')})`;
       }
 
       if (filters.plotId) {
@@ -1006,6 +1084,37 @@ export class CropActivityService {
   // ============================================================================
   // 2. FARM ACTIVITY RECORDING & TIMELINE
   // ============================================================================
+  private validateDurationHoursValue(durationHours: number | undefined): void {
+    if (durationHours === undefined || durationHours === null) {
+      return;
+    }
+    if (
+      typeof durationHours !== 'number' ||
+      !Number.isFinite(durationHours) ||
+      durationHours < 0.1 ||
+      durationHours > 720
+    ) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errorCode: 'ERR_INVALID_ACTIVITY_DURATION',
+        title: 'Invalid Duration',
+        farmerFriendlyDetail:
+          'Please enter a valid duration between 0.1 and 720 hours (for example 0.5, 1.25, 2.5, or 4 hours).',
+      });
+    }
+    // Enforce at most 2 decimal places
+    const scaled = durationHours * 100;
+    if (Math.abs(Math.round(scaled) - scaled) > 1e-6) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errorCode: 'ERR_INVALID_ACTIVITY_DURATION_PRECISION',
+        title: 'Duration Has Too Many Decimal Places',
+        farmerFriendlyDetail:
+          'Duration in hours can have at most 2 decimal places (for example 0.5, 1.25, 2.5, or 4 hours).',
+      });
+    }
+  }
+
   private validateTypeSpecificActivityInputs(
     dto: CreateFarmActivityRequestDto
   ): void {
@@ -1031,20 +1140,7 @@ export class CropActivityService {
       });
     }
 
-    if (
-      dto.durationHours !== undefined &&
-      (!Number.isFinite(dto.durationHours) ||
-        dto.durationHours <= 0 ||
-        dto.durationHours > 720)
-    ) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_ACTIVITY_DURATION',
-        title: 'Invalid Duration',
-        farmerFriendlyDetail:
-          'Please enter a valid duration in hours between 0.1 and 720 hours.',
-      });
-    }
+    this.validateDurationHoursValue(dto.durationHours);
 
     if (
       dto.labourCount !== undefined &&
@@ -1170,7 +1266,7 @@ export class CropActivityService {
         tx,
         actor,
         cycle.farm_id,
-        'MODIFY_OPERATIONAL'
+        'RECORD_OPERATIONAL_ACTIVITY'
       );
 
       if (cycle.lifecycle_status === 'CANCELLED') {
@@ -1192,10 +1288,21 @@ export class CropActivityService {
         [actor.tenantId, clientActivityId]
       );
       if (existingActRes.rows[0]) {
+        const existingActivityId = existingActRes.rows[0].id;
+        if (dto.photos && dto.photos.length > 0) {
+          for (const photoInput of dto.photos) {
+            await this.uploadAndPersistActivityPhoto(
+              tx,
+              actor,
+              existingActivityId,
+              photoInput
+            );
+          }
+        }
         const existingPhotos = await this.loadActivityPhotos(
           tx,
           actor.tenantId,
-          existingActRes.rows[0].id
+          existingActivityId
         );
         const mappedExisting = this.mapFarmActivityRowToDto(
           existingActRes.rows[0],
@@ -1203,12 +1310,20 @@ export class CropActivityService {
           actor.locale,
           true
         );
+        const baseFeedback = buildFarmerFeedback(
+          'FARM_ACTIVITY_RECORDED_SUCCESS',
+          actor.locale
+        );
         return {
           ...mappedExisting,
-          feedback: buildFarmerFeedback(
-            'FARM_ACTIVITY_RECORDED_SUCCESS',
-            actor.locale
-          ),
+          feedback:
+            existingPhotos.length > 0 && actor.locale === 'en'
+              ? {
+                  ...baseFeedback,
+                  message:
+                    'Activity saved successfully. Photo uploaded successfully.',
+                }
+              : baseFeedback,
         };
       }
 
@@ -1300,12 +1415,21 @@ export class CropActivityService {
         false
       );
 
+      const baseFeedback = buildFarmerFeedback(
+        'FARM_ACTIVITY_RECORDED_SUCCESS',
+        actor.locale
+      );
+
       return {
         ...mapped,
-        feedback: buildFarmerFeedback(
-          'FARM_ACTIVITY_RECORDED_SUCCESS',
-          actor.locale
-        ),
+        feedback:
+          savedPhotos.length > 0 && actor.locale === 'en'
+            ? {
+                ...baseFeedback,
+                message:
+                  'Activity saved successfully. Photo uploaded successfully.',
+              }
+            : baseFeedback,
       };
     });
   }
@@ -1330,21 +1454,74 @@ export class CropActivityService {
       });
     }
 
-    const strippedBase64 = photoInput.base64Content.replace(
-      /^data:[^;]+;base64,/,
-      ''
-    );
-    const contentBytes = new Uint8Array(Buffer.from(strippedBase64, 'base64'));
+    const strippedBase64 = photoInput.base64Content
+      .trim()
+      .replace(/^data:[^;]+;base64,/, '');
+    if (!strippedBase64) {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: 'ERR_PHOTO_CONTENT_EMPTY',
+        title: 'Photo Is Empty',
+        farmerFriendlyDetail: 'Please select a valid photo image to attach.',
+      });
+    }
+    const contentBuffer = Buffer.from(strippedBase64, 'base64');
+    if (contentBuffer.byteLength === 0) {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: 'ERR_PHOTO_CONTENT_EMPTY',
+        title: 'Photo Is Empty',
+        farmerFriendlyDetail: 'Please select a valid photo image to attach.',
+      });
+    }
+    const contentBytes = new Uint8Array(contentBuffer);
     const sha256Checksum = createHash('sha256')
       .update(contentBytes)
       .digest('hex');
 
+    const storagePort =
+      this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
+
+    // Idempotency Check: if this exact photo SHA-256 already exists on this activity, return it without creating a duplicate row
+    const existingPhotoRes = await tx.query<ActivityPhotoRow>(
+      `SELECT * FROM public.farm_activity_photos
+       WHERE tenant_id = $1::UUID
+         AND farm_activity_id = $2::UUID
+         AND sha256_checksum = $3`,
+      [actor.tenantId, activityId, sha256Checksum]
+    );
+    const existingRow = existingPhotoRes.rows[0];
+    if (existingRow) {
+      const presigned = await storagePort.createPresignedUrl({
+        tenantId: actor.tenantId,
+        bucketPurpose: 'MEDIA_EVIDENCE',
+        objectKey: existingRow.storage_object_key,
+        operation: 'GET',
+        expiresInSeconds: 900,
+      });
+      const sizeNum = Number(existingRow.size_bytes);
+      return {
+        photoId: existingRow.id,
+        activityId: existingRow.farm_activity_id,
+        fileName: existingRow.file_name,
+        mimeType: existingRow.mime_type,
+        sizeBytes: sizeNum,
+        fileSizeBytes: sizeNum,
+        bucketName: 'krishisetu-media',
+        objectKey: existingRow.storage_object_key,
+        sha256Checksum: existingRow.sha256_checksum,
+        caption: existingRow.caption,
+        presignedDownloadUrl: presigned.presignedUrl,
+        presignedExpiresInSeconds: presigned.expiresInSeconds,
+        contentUrl: `/api/v1/activities/${existingRow.farm_activity_id}/photos/${existingRow.id}/content`,
+        previewDataUrl: `data:${existingRow.mime_type};base64,${contentBuffer.toString('base64')}`,
+        createdAtIso: new Date(existingRow.created_at).toISOString(),
+      };
+    }
+
     const photoId = generateUuidV7();
     const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
     const objectKey = `activities/${activityId}/${photoId}-${safeFileName}`;
-
-    const storagePort =
-      this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
 
     try {
       const storageMeta = await storagePort.putObject({
@@ -1354,7 +1531,7 @@ export class CropActivityService {
         content: contentBytes,
         mimeType: photoInput.mimeType,
         expectedSha256: sha256Checksum,
-        idempotencyKey: `act-photo-${photoId}`,
+        idempotencyKey: `act-photo-${activityId}-${sha256Checksum}`,
         metadata: {
           activityId,
           uploadedByUserId: actor.userId,
@@ -1398,10 +1575,15 @@ export class CropActivityService {
         fileName: safeFileName,
         mimeType: photoInput.mimeType,
         sizeBytes: storageMeta.sizeBytes,
+        fileSizeBytes: storageMeta.sizeBytes,
+        bucketName: 'krishisetu-media',
+        objectKey,
         sha256Checksum,
         caption: photoInput.caption?.trim() || null,
         presignedDownloadUrl: presigned.presignedUrl,
         presignedExpiresInSeconds: presigned.expiresInSeconds,
+        contentUrl: `/api/v1/activities/${activityId}/photos/${photoId}/content`,
+        previewDataUrl: `data:${photoInput.mimeType};base64,${contentBuffer.toString('base64')}`,
         createdAtIso: new Date(
           insertPhotoRes.rows[0].created_at
         ).toISOString(),
@@ -1452,21 +1634,195 @@ export class CropActivityService {
         expiresInSeconds: 900,
       });
 
+      let previewDataUrl: string | undefined;
+      try {
+        const storedObj = await storagePort.getObject({
+          tenantId,
+          bucketPurpose: 'MEDIA_EVIDENCE',
+          objectKey: r.storage_object_key,
+        });
+        const base64Str = Buffer.from(storedObj.content).toString('base64');
+        previewDataUrl = `data:${r.mime_type};base64,${base64Str}`;
+      } catch {
+        previewDataUrl = undefined;
+      }
+
+      const sizeNum = Number(r.size_bytes);
       items.push({
         photoId: r.id,
         activityId: r.farm_activity_id,
         fileName: r.file_name,
         mimeType: r.mime_type,
-        sizeBytes: Number(r.size_bytes),
+        sizeBytes: sizeNum,
+        fileSizeBytes: sizeNum,
+        bucketName: 'krishisetu-media',
+        objectKey: r.storage_object_key,
         sha256Checksum: r.sha256_checksum,
         caption: r.caption,
         presignedDownloadUrl: presigned.presignedUrl,
         presignedExpiresInSeconds: presigned.expiresInSeconds,
+        contentUrl: `/api/v1/activities/${r.farm_activity_id}/photos/${r.id}/content`,
+        previewDataUrl,
         createdAtIso: new Date(r.created_at).toISOString(),
       });
     }
 
     return items;
+  }
+
+  /**
+   * GC-02: Upload or retry uploading a photo to an existing farm activity.
+   * Idempotent by `(tenant_id, farm_activity_id, sha256_checksum)`.
+   */
+  public async uploadPhotoToExistingActivity(
+    actor: RequestActorContext,
+    activityId: string,
+    photoInput: ActivityPhotoAttachmentInputDto
+  ): Promise<
+    ActivityPhotoResponseDto & {
+      readonly feedback?: ReturnType<typeof buildFarmerFeedback>;
+    }
+  > {
+    const cleanActivityId = this.assertUuid(activityId, 'farming activity');
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      const actRes = await tx.query<FarmActivityRow>(
+        `SELECT * FROM public.farm_activities WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        [actor.tenantId, cleanActivityId]
+      );
+      const act = actRes.rows[0];
+      if (!act) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_FARM_ACTIVITY_NOT_FOUND',
+          title: 'Farming Activity Not Found',
+          farmerFriendlyDetail:
+            'The requested farming activity could not be found in your workspace.',
+        });
+      }
+
+      await this.assertFarmOperationalAccess(
+        tx,
+        actor,
+        act.farm_id,
+        'RECORD_OPERATIONAL_ACTIVITY'
+      );
+
+      const uploaded = await this.uploadAndPersistActivityPhoto(
+        tx,
+        actor,
+        cleanActivityId,
+        photoInput
+      );
+
+      return {
+        ...uploaded,
+        feedback: buildFarmerFeedback(
+          'ACTIVITY_PHOTO_UPLOADED_SUCCESS',
+          actor.locale
+        ),
+      };
+    });
+  }
+
+  /**
+   * GC-02: Authenticated retrieval of persisted activity photo content from FILE_OBJECT_STORAGE.
+   */
+  public async getActivityPhotoContent(
+    actor: RequestActorContext,
+    activityId: string,
+    photoId: string
+  ): Promise<{
+    readonly photoId: string;
+    readonly activityId: string;
+    readonly farmActivityId: string;
+    readonly fileName: string;
+    readonly mimeType: string;
+    readonly sizeBytes: number;
+    readonly fileSizeBytes: number;
+    readonly sha256Checksum: string;
+    readonly sha256Verified: boolean;
+    readonly storageObjectKey: string;
+    readonly scopedObjectKey: string;
+    readonly caption: string | null;
+    readonly base64Content: string;
+    readonly dataUrl: string;
+    readonly createdAtIso: string;
+  }> {
+    const cleanActivityId = this.assertUuid(activityId, 'farming activity');
+    const cleanPhotoId = this.assertUuid(photoId, 'activity photo');
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      const actRes = await tx.query<{ id: string; farm_id: string }>(
+        `SELECT id, farm_id FROM public.farm_activities WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        [actor.tenantId, cleanActivityId]
+      );
+      const act = actRes.rows[0];
+      if (!act) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_FARM_ACTIVITY_NOT_FOUND',
+          title: 'Farming Activity Not Found',
+          farmerFriendlyDetail:
+            'The requested farming activity could not be found in your workspace.',
+        });
+      }
+
+      await this.assertFarmOperationalAccess(
+        tx,
+        actor,
+        act.farm_id,
+        'VIEW_OPERATIONAL'
+      );
+
+      const photoRes = await tx.query<ActivityPhotoRow>(
+        `SELECT * FROM public.farm_activity_photos
+         WHERE tenant_id = $1::UUID AND farm_activity_id = $2::UUID AND id = $3::UUID`,
+        [actor.tenantId, cleanActivityId, cleanPhotoId]
+      );
+      const photo = photoRes.rows[0];
+      if (!photo) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_ACTIVITY_PHOTO_NOT_FOUND',
+          title: 'Activity Photo Not Found',
+          farmerFriendlyDetail:
+            'The requested activity photo could not be found.',
+        });
+      }
+
+      const storagePort =
+        this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
+      const storedObj = await storagePort.getObject({
+        tenantId: actor.tenantId,
+        bucketPurpose: 'MEDIA_EVIDENCE',
+        objectKey: photo.storage_object_key,
+      });
+
+      const computedSha256 = createHash('sha256')
+        .update(storedObj.content)
+        .digest('hex');
+      const base64Content = Buffer.from(storedObj.content).toString('base64');
+      const sizeNum = Number(photo.size_bytes);
+
+      return {
+        photoId: photo.id,
+        activityId: photo.farm_activity_id,
+        farmActivityId: photo.farm_activity_id,
+        fileName: photo.file_name,
+        mimeType: photo.mime_type,
+        sizeBytes: sizeNum,
+        fileSizeBytes: sizeNum,
+        sha256Checksum: photo.sha256_checksum,
+        sha256Verified: computedSha256 === photo.sha256_checksum,
+        storageObjectKey: photo.storage_object_key,
+        scopedObjectKey: photo.scoped_object_key,
+        caption: photo.caption,
+        base64Content,
+        dataUrl: `data:${photo.mime_type};base64,${base64Content}`,
+        createdAtIso: new Date(photo.created_at).toISOString(),
+      };
+    });
   }
 
   public async getFarmActivityById(
@@ -1525,6 +1881,22 @@ export class CropActivityService {
         );
         params.push(cleanFarmId);
         filterSql += ` AND farm_id = $${params.length}::UUID`;
+      } else if (!filters.plotId && !filters.cropCycleId) {
+        const authorizedFarmIds =
+          await this.resolveAuthorizedOperationalFarmIds(tx, actor);
+        if (authorizedFarmIds.length === 0) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize,
+          };
+        }
+        const placeholders = authorizedFarmIds.map((fId) => {
+          params.push(fId);
+          return `$${params.length}::UUID`;
+        });
+        filterSql += ` AND farm_id IN (${placeholders.join(', ')})`;
       }
 
       if (filters.plotId) {
@@ -1648,6 +2020,7 @@ export class CropActivityService {
     dto: UpdateFarmActivityRequestDto
   ): Promise<FarmActivityResponseDto> {
     const cleanId = this.assertUuid(activityId, 'farming activity');
+    this.validateDurationHoursValue(dto.durationHours);
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const currRes = await tx.query<FarmActivityRow>(
@@ -1668,7 +2041,7 @@ export class CropActivityService {
         tx,
         actor,
         curr.farm_id,
-        'MODIFY_OPERATIONAL'
+        'RECORD_OPERATIONAL_ACTIVITY'
       );
 
       const nextDate = dto.activityDate

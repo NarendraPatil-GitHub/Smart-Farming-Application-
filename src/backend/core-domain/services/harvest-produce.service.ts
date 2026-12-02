@@ -562,10 +562,12 @@ export class HarvestProduceService {
     }
 
     const assignRes = await tx.query<{
+      assignment_role: string;
       can_access_operational_data: boolean;
       can_modify_parcels_and_plots: boolean;
+      can_record_activities: boolean | null;
     }>(
-      `SELECT can_access_operational_data, can_modify_parcels_and_plots
+      `SELECT assignment_role, can_access_operational_data, can_modify_parcels_and_plots, can_record_activities
        FROM public.farm_management_assignments
        WHERE tenant_id = $1::UUID
          AND farm_id = $2::UUID
@@ -583,10 +585,12 @@ export class HarvestProduceService {
       ) {
         return meta;
       }
-      if (
-        mode === 'MODIFY_OPERATIONAL' &&
-        assignment.can_modify_parcels_and_plots
-      ) {
+      const canRecord =
+        assignment.can_modify_parcels_and_plots ||
+        (assignment.can_access_operational_data &&
+          assignment.assignment_role !== 'VIEWER' &&
+          (assignment.can_record_activities ?? true));
+      if (mode === 'MODIFY_OPERATIONAL' && canRecord) {
         return meta;
       }
     }
@@ -617,6 +621,55 @@ export class HarvestProduceService {
       farmerFriendlyDetail:
         'Your landholder account has view-only record ownership and does not have operational permission to modify harvests or produce lots.',
     });
+  }
+
+  private async resolveAuthorizedOperationalFarmIds(
+    tx: TenantTransactionClient,
+    actor: RequestActorContext
+  ): Promise<string[]> {
+    const memberRes = await tx.query<{ status: string }>(
+      `SELECT status FROM public.tenant_memberships
+       WHERE tenant_id = $1::UUID AND user_id = $2::UUID`,
+      [actor.tenantId, actor.userId]
+    );
+    if (!memberRes.rows[0] || memberRes.rows[0].status !== 'ACTIVE') {
+      throwFarmerDomainError({
+        status: HttpStatus.FORBIDDEN,
+        errorCode: 'ERR_TENANT_MEMBERSHIP_INACTIVE',
+        title: 'Access Not Enabled',
+        farmerFriendlyDetail:
+          'Your account does not have active access to this farm workspace.',
+      });
+    }
+
+    const res = await tx.query<{ id: string }>(
+      `SELECT DISTINCT f.id
+       FROM public.farms f
+       WHERE f.tenant_id = $1::UUID
+         AND (
+           f.primary_operator_user_id = $2::UUID
+           OR EXISTS (
+             SELECT 1 FROM public.farm_management_assignments fma
+             WHERE fma.tenant_id = f.tenant_id
+               AND fma.farm_id = f.id
+               AND fma.assigned_user_id = $2::UUID
+               AND fma.status = 'ACTIVE'
+               AND fma.revoked_at IS NULL
+               AND fma.can_access_operational_data = TRUE
+           )
+           OR EXISTS (
+             SELECT 1 FROM public.land_relationships lr
+             INNER JOIN public.land_parcels lp
+               ON lp.tenant_id = lr.tenant_id AND lp.id = lr.land_parcel_id
+             WHERE lr.tenant_id = f.tenant_id
+               AND lp.farm_id = f.id
+               AND lr.holder_user_id = $2::UUID
+               AND lr.grants_operational_access = TRUE
+           )
+         )`,
+      [actor.tenantId, actor.userId]
+    );
+    return res.rows.map((r) => r.id);
   }
 
   private async verifyPlotAndCropCycleBelongToTenant(
@@ -1463,6 +1516,22 @@ export class HarvestProduceService {
         );
         params.push(cleanFarmId);
         filterSql += ` AND farm_id = $${params.length}::UUID`;
+      } else {
+        const authorizedFarmIds =
+          await this.resolveAuthorizedOperationalFarmIds(tx, actor);
+        if (authorizedFarmIds.length === 0) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize,
+          };
+        }
+        const placeholders = authorizedFarmIds.map((fId) => {
+          params.push(fId);
+          return `$${params.length}::UUID`;
+        });
+        filterSql += ` AND farm_id IN (${placeholders.join(', ')})`;
       }
 
       if (filters.plotId) {
@@ -2116,6 +2185,22 @@ export class HarvestProduceService {
         );
         params.push(cleanFarmId);
         filterSql += ` AND farm_id = $${params.length}::UUID`;
+      } else {
+        const authorizedFarmIds =
+          await this.resolveAuthorizedOperationalFarmIds(tx, actor);
+        if (authorizedFarmIds.length === 0) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize,
+          };
+        }
+        const placeholders = authorizedFarmIds.map((fId) => {
+          params.push(fId);
+          return `$${params.length}::UUID`;
+        });
+        filterSql += ` AND farm_id IN (${placeholders.join(', ')})`;
       }
 
       if (filters.plotId) {
@@ -2611,6 +2696,30 @@ export class HarvestProduceService {
         );
         params.push(cleanFarmId);
         filterSql += ` AND farm_id = $${params.length}::UUID`;
+      } else {
+        const authorizedFarmIds =
+          await this.resolveAuthorizedOperationalFarmIds(tx, actor);
+        if (authorizedFarmIds.length === 0) {
+          return {
+            totalHarvestCount: 0,
+            totalProduceLotCount: 0,
+            totalHarvestedWeightKg: 0,
+            totalAllocatedToLotsWeightKg: 0,
+            totalAvailableForLotsWeightKg: 0,
+            totalStoredWeightKg: 0,
+            totalRemainingActiveLotWeightKg: 0,
+            totalHarvestedContainerCount: 0,
+            totalAllocatedToLotsContainerCount: 0,
+            totalAvailableForLotsContainerCount: 0,
+            totalStoredContainerCount: 0,
+            totalRemainingActiveLotContainerCount: 0,
+          };
+        }
+        const placeholders = authorizedFarmIds.map((fId) => {
+          params.push(fId);
+          return `$${params.length}::UUID`;
+        });
+        filterSql += ` AND farm_id IN (${placeholders.join(', ')})`;
       }
       if (filters.plotId) {
         const cleanPlotId = this.assertUuid(filters.plotId, 'plot');

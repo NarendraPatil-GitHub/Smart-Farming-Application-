@@ -15,6 +15,9 @@ import { SupportedFarmerLocale } from '../../backend/core-domain/common/farmer-u
 import {
   AuthorizedWorkspaceSummaryDto,
   DomainRole,
+  FarmResponseDto,
+  FarmStaffAssignmentRole,
+  FarmStaffMemberResponseDto,
   VoiceTranscribeRequestDto,
 } from '../../backend/core-domain/dto/core-domain.dto';
 import {
@@ -349,6 +352,67 @@ export function registerKrishiSetuServiceWorker(): void {
   });
 }
 
+export type PwaInstallStatus =
+  | 'INSTALLED_STANDALONE'
+  | 'INSTALL_PROMPT_AVAILABLE'
+  | 'INSTALL_PROMPT_ACCEPTED'
+  | 'INSTALL_PROMPT_DISMISSED'
+  | 'RUNNING_IN_PREVIEW'
+  | 'BROWSER_SUPPORTS_MANUAL_INSTALL'
+  | 'INSTALL_UNSUPPORTED';
+
+export function detectInitialPwaInstallStatus(): PwaInstallStatus {
+  if (typeof window === 'undefined') {
+    return 'INSTALL_UNSUPPORTED';
+  }
+  let isIframePreview = false;
+  try {
+    isIframePreview = window.self !== window.top;
+  } catch {
+    isIframePreview = true;
+  }
+
+  if (isIframePreview) {
+    return 'RUNNING_IN_PREVIEW';
+  }
+
+  const isStandalone =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches;
+  const isIosStandalone =
+    (window.navigator as unknown as { standalone?: boolean }).standalone ===
+    true;
+  if (isStandalone || isIosStandalone) {
+    return 'INSTALLED_STANDALONE';
+  }
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    return 'BROWSER_SUPPORTS_MANUAL_INSTALL';
+  }
+
+  return 'INSTALL_UNSUPPORTED';
+}
+
+export function getPwaStatusHumanLabel(status: PwaInstallStatus): string {
+  switch (status) {
+    case 'INSTALLED_STANDALONE':
+      return 'App running in installed standalone mode';
+    case 'INSTALL_PROMPT_AVAILABLE':
+      return 'Installation prompt available';
+    case 'INSTALL_PROMPT_ACCEPTED':
+      return 'Installation prompt accepted';
+    case 'INSTALL_PROMPT_DISMISSED':
+      return 'Installation prompt dismissed — manual install available';
+    case 'RUNNING_IN_PREVIEW':
+      return 'Running in AI Studio preview';
+    case 'BROWSER_SUPPORTS_MANUAL_INSTALL':
+      return 'Browser supports installation';
+    case 'INSTALL_UNSUPPORTED':
+    default:
+      return 'Installation not supported in this environment';
+  }
+}
+
 export interface PWAInstallActionProps {
   readonly t: FarmerTranslations;
 }
@@ -356,16 +420,9 @@ export interface PWAInstallActionProps {
 export const PWAInstallAction: React.FC<PWAInstallActionProps> = ({ t }) => {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const isStandalone =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(display-mode: standalone)').matches;
-    const isIosStandalone =
-      (window.navigator as unknown as { standalone?: boolean }).standalone ===
-      true;
-    return Boolean(isStandalone || isIosStandalone);
-  });
+  const [pwaStatus, setPwaStatus] = useState<PwaInstallStatus>(() =>
+    detectInitialPwaInstallStatus()
+  );
   const [showManualModal, setShowManualModal] = useState<boolean>(false);
 
   useEffect(() => {
@@ -374,10 +431,11 @@ export const PWAInstallAction: React.FC<PWAInstallActionProps> = ({ t }) => {
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
+      setPwaStatus('INSTALL_PROMPT_AVAILABLE');
     };
 
     const handleAppInstalled = () => {
-      setIsInstalled(true);
+      setPwaStatus('INSTALLED_STANDALONE');
       setDeferredPrompt(null);
       setShowManualModal(false);
     };
@@ -398,7 +456,9 @@ export const PWAInstallAction: React.FC<PWAInstallActionProps> = ({ t }) => {
       await deferredPrompt.prompt();
       const choice = await deferredPrompt.userChoice;
       if (choice.outcome === 'accepted') {
-        setIsInstalled(true);
+        setPwaStatus('INSTALL_PROMPT_ACCEPTED');
+      } else {
+        setPwaStatus('INSTALL_PROMPT_DISMISSED');
       }
       setDeferredPrompt(null);
       return;
@@ -406,10 +466,15 @@ export const PWAInstallAction: React.FC<PWAInstallActionProps> = ({ t }) => {
     setShowManualModal(true);
   };
 
-  if (isInstalled) {
+  if (
+    pwaStatus === 'INSTALLED_STANDALONE' ||
+    pwaStatus === 'INSTALL_PROMPT_ACCEPTED'
+  ) {
     return (
       <span
         data-testid="pwa-installed-badge"
+        data-pwa-state={pwaStatus}
+        title={getPwaStatusHumanLabel(pwaStatus)}
         className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900"
       >
         <Smartphone className="h-3.5 w-3.5 text-emerald-800" />
@@ -423,11 +488,19 @@ export const PWAInstallAction: React.FC<PWAInstallActionProps> = ({ t }) => {
       <button
         type="button"
         data-testid="pwa-install-button"
+        data-pwa-state={pwaStatus}
+        title={getPwaStatusHumanLabel(pwaStatus)}
         onClick={() => void handleInstallClick()}
         className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-emerald-700/30 bg-emerald-50/80 px-2.5 py-1 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-100 whitespace-nowrap shrink-0"
       >
         <Download className="h-3.5 w-3.5 text-emerald-800" />
-        <span>{t.installAppButton}</span>
+        <span>
+          {pwaStatus === 'INSTALL_PROMPT_AVAILABLE'
+            ? t.installAppButton
+            : pwaStatus === 'RUNNING_IN_PREVIEW'
+              ? 'Preview Mode (Install Guide)'
+              : t.installAppButton}
+        </span>
       </button>
 
       {showManualModal && (
@@ -455,6 +528,21 @@ export const PWAInstallAction: React.FC<PWAInstallActionProps> = ({ t }) => {
               >
                 {t.cancelButton}
               </button>
+            </div>
+
+            <div
+              data-testid="pwa-truthful-status-banner"
+              data-pwa-state={pwaStatus}
+              className="mb-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950"
+            >
+              <p className="font-bold">
+                Current Status: {getPwaStatusHumanLabel(pwaStatus)}
+              </p>
+              {pwaStatus === 'RUNNING_IN_PREVIEW' && (
+                <p className="mt-1 text-slate-700">
+                  You are currently viewing KrishiSetu inside an embedded preview frame. To install KrishiSetu on your home screen, open the application URL directly in mobile Chrome or Safari.
+                </p>
+              )}
             </div>
 
             <div className="space-y-3 text-sm text-slate-700">
@@ -567,6 +655,10 @@ export const SwitchFarmerWorkspaceModal: React.FC<
         return t.roleFarmManager;
       case 'LAND_OWNER':
         return t.roleLandOwner;
+      case 'FAMILY_MEMBER':
+        return 'Family Member (कुटुंब सदस्य)';
+      case 'WORKER':
+        return 'Farm Worker / Servant (शेत कामगार)';
       default:
         return role;
     }
@@ -846,6 +938,384 @@ export const SwitchFarmerWorkspaceModal: React.FC<
                 </button>
               </div>
             </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// GC-02.2: FARM TEAM & STAFF MANAGEMENT MODAL (FAMILY, MANAGERS, WORKERS)
+// ============================================================================
+
+export interface FarmStaffManagementModalProps {
+  readonly t: FarmerTranslations;
+  readonly session: ActiveFarmerSession;
+  readonly farm: FarmResponseDto;
+  readonly apiClient: KrishiSetuApiClient;
+  readonly onStaffUpdated: (bannerTitle: string, bannerDetail: string) => void;
+  readonly onClose: () => void;
+}
+
+export const FarmStaffManagementModal: React.FC<
+  FarmStaffManagementModalProps
+> = ({ t, session, farm, apiClient, onStaffUpdated, onClose }) => {
+  const [staffList, setStaffList] = useState<
+    readonly FarmStaffMemberResponseDto[]
+  >([]);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [displayName, setDisplayName] = useState<string>('');
+  const [phoneE164, setPhoneE164] = useState<string>('+91');
+  const [assignedRole, setAssignedRole] =
+    useState<FarmStaffAssignmentRole>('WORKER');
+  const [relationshipLabel, setRelationshipLabel] = useState<string>('');
+  const [canRecordActivities, setCanRecordActivities] = useState<boolean>(true);
+  const [canModifyParcelsAndPlots, setCanModifyParcelsAndPlots] =
+    useState<boolean>(false);
+
+  const loadStaff = async () => {
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const items = await apiClient.listFarmStaff(session, farm.farmId);
+      setStaffList(items);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof FarmerApiClientError
+          ? err.farmerFriendlyMessage
+          : 'Could not load farm staff list right now.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadStaff();
+  }, [farm.farmId]);
+
+  const handleRolePresetChange = (nextRole: FarmStaffAssignmentRole) => {
+    setAssignedRole(nextRole);
+    if (nextRole === 'FARM_MANAGER') {
+      setCanRecordActivities(true);
+      setCanModifyParcelsAndPlots(true);
+    } else if (nextRole === 'FAMILY_MEMBER' || nextRole === 'WORKER') {
+      setCanRecordActivities(true);
+      setCanModifyParcelsAndPlots(false);
+    } else {
+      setCanRecordActivities(false);
+      setCanModifyParcelsAndPlots(false);
+    }
+  };
+
+  const handleAddStaffSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const added = await apiClient.addFarmStaff(session, farm.farmId, {
+        displayName: displayName.trim(),
+        phoneE164: phoneE164.trim(),
+        assignedRole,
+        relationshipLabel: relationshipLabel.trim() || undefined,
+        canAccessOperationalData: true,
+        canRecordActivities,
+        canModifyParcelsAndPlots,
+      });
+      setDisplayName('');
+      setPhoneE164('+91');
+      setRelationshipLabel('');
+      await loadStaff();
+      onStaffUpdated(
+        added.feedback?.message ?? 'Farm Team Member Assigned',
+        added.feedback?.nextStepHint ??
+          `${added.displayName} (${added.phoneE164}) can now log in with their mobile number and OTP to work on "${farm.farmName}".`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof FarmerApiClientError
+          ? err.farmerFriendlyMessage
+          : 'Please enter a valid +91 mobile number and full name.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleToggleRevoke = async (member: FarmStaffMemberResponseDto) => {
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const updated = await apiClient.updateFarmStaff(
+        session,
+        farm.farmId,
+        member.assignmentId,
+        {
+          revokeAccess: member.isActive,
+        }
+      );
+      await loadStaff();
+      onStaffUpdated(
+        updated.feedback?.message ?? 'Farm Access Updated',
+        updated.feedback?.nextStepHint ??
+          `Updated access for ${updated.displayName}.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof FarmerApiClientError
+          ? err.farmerFriendlyMessage
+          : 'Could not update staff access.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="farm-staff-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+    >
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div>
+            <h2
+              id="farm-staff-modal-title"
+              className="font-display text-xl font-bold text-slate-900"
+            >
+              Farm Team, Family &amp; Workers — {farm.farmName}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Add family members, farm managers, or farm workers (शेत कामगार) using their +91 mobile number. A worker can be assigned to one or multiple farms.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] min-w-[44px] rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            data-testid="farm-staff-error-banner"
+            className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900"
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Add New Staff Member Form */}
+        <form
+          onSubmit={handleAddStaffSubmit}
+          className="mt-5 space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4"
+        >
+          <p className="text-sm font-bold text-emerald-950">
+            + Assign Family Member, Manager, or Farm Worker
+          </p>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="staff-display-name"
+                className="block text-xs font-semibold text-slate-800"
+              >
+                Full Name (नाव / नाम) *
+              </label>
+              <input
+                id="staff-display-name"
+                type="text"
+                required
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="e.g. Raju Shinde / Sunita Patil"
+                className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="staff-phone-e164"
+                className="block text-xs font-semibold text-slate-800"
+              >
+                Mobile Number (+91) *
+              </label>
+              <input
+                id="staff-phone-e164"
+                type="tel"
+                required
+                value={phoneE164}
+                onChange={(e) => setPhoneE164(e.target.value)}
+                placeholder="+919823009911"
+                className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="staff-role-select"
+                className="block text-xs font-semibold text-slate-800"
+              >
+                Role on this Farm *
+              </label>
+              <select
+                id="staff-role-select"
+                value={assignedRole}
+                onChange={(e) =>
+                  handleRolePresetChange(
+                    e.target.value as FarmStaffAssignmentRole
+                  )
+                }
+                className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                <option value="WORKER">
+                  Farm Worker / Servant (शेत कामगार / सेवक)
+                </option>
+                <option value="FAMILY_MEMBER">
+                  Family Member (कुटुंब सदस्य / परिवार सदस्य)
+                </option>
+                <option value="FARM_MANAGER">
+                  Farm Manager (शेत व्यवस्थापक / फार्म मैनेजर)
+                </option>
+                <option value="VIEWER">View Only (फक्त पाहण्यासाठी)</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="staff-relationship-label"
+                className="block text-xs font-semibold text-slate-800"
+              >
+                Note / Relationship (Optional)
+              </label>
+              <input
+                id="staff-relationship-label"
+                type="text"
+                value={relationshipLabel}
+                onChange={(e) => setRelationshipLabel(e.target.value)}
+                placeholder="e.g. Irrigation & Spraying Helper / Brother"
+                className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-800">
+              <label className="inline-flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={canRecordActivities}
+                  onChange={(e) => setCanRecordActivities(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-emerald-800"
+                />
+                <span>Can record farm activities &amp; harvests</span>
+              </label>
+              <label className="inline-flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={canModifyParcelsAndPlots}
+                  onChange={(e) =>
+                    setCanModifyParcelsAndPlots(e.target.checked)
+                  }
+                  className="h-4 w-4 rounded border-slate-300 text-emerald-800"
+                />
+                <span>Can edit parcels &amp; plots</span>
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              data-testid="assign-farm-staff-submit-btn"
+              disabled={isSubmitting}
+              className="min-h-[44px] rounded-xl bg-emerald-800 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60"
+            >
+              {isSubmitting ? t.savingLabel : 'Assign to Farm'}
+            </button>
+          </div>
+        </form>
+
+        {/* Current Staff List */}
+        <div className="mt-6 space-y-3">
+          <h3 className="text-sm font-bold text-slate-900">
+            Assigned People on {farm.farmName} ({staffList.length})
+          </h3>
+
+          {isLoading ? (
+            <div className="rounded-2xl border border-slate-200 p-6 text-center text-xs text-slate-600">
+              Loading assigned farm team...
+            </div>
+          ) : staffList.length === 0 ? (
+            <div
+              data-testid="empty-farm-staff-notice"
+              className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-600"
+            >
+              No family members, managers, or farm workers have been assigned to this farm yet.
+            </div>
+          ) : (
+            staffList.map((member) => (
+              <div
+                key={member.assignmentId}
+                data-testid={`farm-staff-card-${member.phoneE164}`}
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
+                  member.isActive
+                    ? 'border-slate-200 bg-white'
+                    : 'border-slate-200 bg-slate-100 opacity-75'
+                }`}
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-display text-sm font-bold text-slate-900">
+                      {member.displayName}
+                    </span>
+                    <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-950">
+                      {member.assignedRoleLabel}
+                    </span>
+                    {!member.isActive && (
+                      <span className="rounded-md bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-900">
+                        Access Revoked
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                    {member.phoneE164} · {member.publicDisplayId}
+                    {member.relationshipLabel
+                      ? ` · ${member.relationshipLabel}`
+                      : ''}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {member.canRecordActivities
+                      ? 'Can view plots & record activities/harvests'
+                      : 'View-only access'}
+                    {member.canModifyParcelsAndPlots
+                      ? ' · Can manage parcels & plots'
+                      : ''}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid={`toggle-staff-access-btn-${member.phoneE164}`}
+                  disabled={isSubmitting}
+                  onClick={() => void handleToggleRevoke(member)}
+                  className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-semibold ${
+                    member.isActive
+                      ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
+                      : 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                  }`}
+                >
+                  {member.isActive ? 'Revoke Access' : 'Restore Access'}
+                </button>
+              </div>
+            ))
           )}
         </div>
       </div>

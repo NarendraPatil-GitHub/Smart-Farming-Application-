@@ -10,7 +10,9 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   SupportedFarmerLocale,
   throwFarmerDomainError,
@@ -20,6 +22,8 @@ import {
   RequestActorContext,
 } from '../dto/core-domain.dto';
 import {
+  ActivityPhotoAttachmentInputDto,
+  ActivityPhotoResponseDto,
   CreateCropCycleRequestDto,
   CreateFarmActivityRequestDto,
   CropCycleLifecycleStatus,
@@ -474,5 +478,61 @@ export class CropActivityController {
       ...(dto ?? ({} as CreateFarmActivityRequestDto)),
       plotId,
     });
+  }
+
+  @Post('activities/:activityId/photos')
+  @HttpCode(HttpStatus.CREATED)
+  public async uploadActivityPhoto(
+    @Param('activityId') activityId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() dto?: ActivityPhotoAttachmentInputDto
+  ): Promise<ActivityPhotoResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.cropActivityService.uploadPhotoToExistingActivity(
+      actor,
+      activityId,
+      dto ?? ({} as ActivityPhotoAttachmentInputDto)
+    );
+  }
+
+  @Get('activities/:activityId/photos/:photoId/content')
+  public async getActivityPhotoContent(
+    @Param('activityId') activityId: string,
+    @Param('photoId') photoId: string,
+    @Res() res: Response,
+    @Query('format') format?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
+  ): Promise<void> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    const content = await this.cropActivityService.getActivityPhotoContent(
+      actor,
+      activityId,
+      photoId
+    );
+    if (format === 'json') {
+      res.status(HttpStatus.OK).json(content);
+      return;
+    }
+    const binaryBuffer = Buffer.from(content.base64Content, 'base64');
+    res.setHeader('Content-Type', content.mimeType);
+    res.setHeader('Content-Length', String(binaryBuffer.byteLength));
+    res.setHeader('Cache-Control', 'private, max-age=900');
+    res.status(HttpStatus.OK).send(binaryBuffer);
   }
 }

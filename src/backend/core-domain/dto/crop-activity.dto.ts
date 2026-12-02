@@ -115,10 +115,15 @@ export interface ActivityPhotoResponseDto {
   readonly fileName: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  readonly fileSizeBytes: number;
+  readonly bucketName: string;
+  readonly objectKey: string;
   readonly sha256Checksum: string;
   readonly caption: string | null;
   readonly presignedDownloadUrl: string;
   readonly presignedExpiresInSeconds: number;
+  readonly contentUrl?: string;
+  readonly previewDataUrl?: string;
   readonly createdAtIso: string;
 }
 

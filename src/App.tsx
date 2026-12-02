@@ -74,6 +74,7 @@ import {
   StartCropModal,
 } from './frontend/components/CropActivitySection';
 import {
+  FarmStaffManagementModal,
   PWAInstallAction,
   SwitchFarmerWorkspaceModal,
 } from './frontend/components/FarmerVoiceAndPwa';
@@ -132,7 +133,8 @@ export type ActiveModal =
   | 'CREATE_PRODUCE_LOT'
   | 'EDIT_PRODUCE_LOT'
   | 'UPDATE_LOT_STORAGE'
-  | 'SWITCH_FARMER';
+  | 'SWITCH_FARMER'
+  | 'MANAGE_FARM_STAFF';
 
 export interface KrishiSetuAppProps {
   readonly apiClient?: KrishiSetuApiClient;
@@ -209,6 +211,7 @@ export function App(props: KrishiSetuAppProps) {
   );
   const [heroImgBroken, setHeroImgBroken] = useState<boolean>(false);
   const [aerialImgBroken, setAerialImgBroken] = useState<boolean>(false);
+  const [showAccountMenu, setShowAccountMenu] = useState<boolean>(false);
 
   // Sign-In & OTP Authentication Form State (GC-01.1)
   const [signInName, setSignInName] = useState<string>('Ramesh Tukaram Patil');
@@ -357,6 +360,18 @@ export function App(props: KrishiSetuAppProps) {
           apiClient.getProduceInventoryOverview(activeSession),
         ]);
         setFarms(farmsRes.items);
+        setSelectedFarmId((prevSelected) => {
+          if (
+            prevSelected &&
+            farmsRes.items.some((f) => f.farmId === prevSelected)
+          ) {
+            return prevSelected;
+          }
+          if (farmsRes.items.length === 1) {
+            return farmsRes.items[0].farmId;
+          }
+          return farmsRes.items[0]?.farmId ?? null;
+        });
         setParcels(parcelsRes.items);
         setPlots(plotsRes.items);
         setCropCycles(cropsRes.items);
@@ -374,6 +389,7 @@ export function App(props: KrishiSetuAppProps) {
         if (err instanceof FarmerApiClientError && err.status === 401) {
           saveFarmerSession(null);
           setSession(null);
+          setShowAccountMenu(false);
           setFarms([]);
           setParcels([]);
           setPlots([]);
@@ -386,6 +402,16 @@ export function App(props: KrishiSetuAppProps) {
             type: 'info',
             title: err.title,
             detail: t.sessionExpiredBanner,
+          });
+          return;
+        }
+        if (err instanceof FarmerApiClientError && err.status === 403) {
+          setBannerMessage({
+            type: 'error',
+            title: err.title || 'Permission Restricted',
+            detail:
+              err.farmerFriendlyMessage ||
+              'You do not have permission to perform this action.',
           });
           return;
         }
@@ -528,6 +554,7 @@ export function App(props: KrishiSetuAppProps) {
     }
     saveFarmerSession(null);
     setSession(null);
+    setShowAccountMenu(false);
     setOtpChallengeId(null);
     setOtpCodeInput('');
     setDevTestOtpHint(null);
@@ -1634,99 +1661,103 @@ export function App(props: KrishiSetuAppProps) {
           {t.brandName}
         </a>
 
-        <nav
-          aria-label="Primary Navigation"
-          className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
-        >
-          <a
-            href="#home"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveScreen('HOME');
-            }}
-            className={`transition-colors whitespace-nowrap shrink-0 ${
-              activeScreen === 'HOME'
-                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                : 'hover:text-slate-900'
-            }`}
-          >
-            {t.navHome}
-          </a>
-          <a
-            href="#farms"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveScreen('FARMS_LIST');
-            }}
-            className={`transition-colors whitespace-nowrap shrink-0 ${
-              activeScreen === 'FARMS_LIST' || activeScreen === 'FARM_DETAIL'
-                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                : 'hover:text-slate-900'
-            }`}
-          >
-            {t.navFarms}
-          </a>
-          <a
-            href="#parcels"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveScreen('PARCELS_LIST');
-            }}
-            className={`transition-colors whitespace-nowrap shrink-0 ${
-              activeScreen === 'PARCELS_LIST' ||
-              activeScreen === 'PARCEL_DETAIL'
-                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                : 'hover:text-slate-900'
-            }`}
-          >
-            {t.navParcels}
-          </a>
-          <a
-            href="#plots"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveScreen('PLOTS_LIST');
-            }}
-            className={`transition-colors whitespace-nowrap shrink-0 ${
-              activeScreen === 'PLOTS_LIST'
-                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                : 'hover:text-slate-900'
-            }`}
-          >
-            {t.navPlots}
-          </a>
-          <a
-            href="#produce-lots"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveScreen('PRODUCE_LOTS');
-            }}
-            className={`transition-colors whitespace-nowrap shrink-0 ${
-              activeScreen === 'PRODUCE_LOTS'
-                ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                : 'hover:text-slate-900'
-            }`}
-          >
-            {t.navProduceLots}
-          </a>
-        </nav>
+        {session ? (
+          <>
+            <nav
+              aria-label="Primary Navigation"
+              className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
+            >
+              <a
+                href="#home"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setActiveScreen('HOME');
+                }}
+                className={`transition-colors whitespace-nowrap shrink-0 ${
+                  activeScreen === 'HOME'
+                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                    : 'hover:text-slate-900'
+                }`}
+              >
+                {t.navHome}
+              </a>
+              <a
+                href="#farms"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setActiveScreen('FARMS_LIST');
+                }}
+                className={`transition-colors whitespace-nowrap shrink-0 ${
+                  activeScreen === 'FARMS_LIST' || activeScreen === 'FARM_DETAIL'
+                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                    : 'hover:text-slate-900'
+                }`}
+              >
+                {t.navFarms}
+              </a>
+              <a
+                href="#parcels"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setActiveScreen('PARCELS_LIST');
+                }}
+                className={`transition-colors whitespace-nowrap shrink-0 ${
+                  activeScreen === 'PARCELS_LIST' ||
+                  activeScreen === 'PARCEL_DETAIL'
+                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                    : 'hover:text-slate-900'
+                }`}
+              >
+                {t.navParcels}
+              </a>
+              <a
+                href="#plots"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setActiveScreen('PLOTS_LIST');
+                }}
+                className={`transition-colors whitespace-nowrap shrink-0 ${
+                  activeScreen === 'PLOTS_LIST'
+                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                    : 'hover:text-slate-900'
+                }`}
+              >
+                {t.navPlots}
+              </a>
+              <a
+                href="#produce-lots"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setActiveScreen('PRODUCE_LOTS');
+                }}
+                className={`transition-colors whitespace-nowrap shrink-0 ${
+                  activeScreen === 'PRODUCE_LOTS'
+                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                    : 'hover:text-slate-900'
+                }`}
+              >
+                {t.navProduceLots}
+              </a>
+            </nav>
 
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              if (!session) {
-                const el = document.getElementById('farmer-signin-card');
-                el?.scrollIntoView({ behavior: 'smooth' });
-              } else {
-                openCreateFarmModal();
-              }
-            }}
-            className="min-h-[44px] rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 whitespace-nowrap shrink-0"
-          >
-            {t.ctaAddFarm}
-          </button>
-        </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {session.canManageFarms !== false && (
+                <button
+                  type="button"
+                  onClick={openCreateFarmModal}
+                  className="min-h-[44px] rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 whitespace-nowrap shrink-0"
+                >
+                  {t.ctaAddFarm}
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center gap-2 text-xs font-medium text-emerald-900">
+            <ShieldCheck className="h-4 w-4 text-emerald-800" />
+            <span>+91 Mobile OTP Login</span>
+          </div>
+        )}
       </header>
 
       {/* ====================================================================
@@ -1797,13 +1828,6 @@ export function App(props: KrishiSetuAppProps) {
             {session && (
               <>
                 <span aria-hidden="true">·</span>
-                <span
-                  data-testid="active-farmer-summary"
-                  className="font-medium text-slate-800"
-                >
-                  {session.displayName} ({session.workspaceName})
-                </span>
-                <span aria-hidden="true">·</span>
                 <button
                   type="button"
                   onClick={() => void loadAllWorkspaceData(session)}
@@ -1816,22 +1840,84 @@ export function App(props: KrishiSetuAppProps) {
                   />
                   <span>Refresh</span>
                 </button>
-                <button
-                  type="button"
-                  data-testid="switch-farmer-btn"
-                  onClick={() => setActiveModal('SWITCH_FARMER')}
-                  className="min-h-[34px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950 whitespace-nowrap shrink-0"
-                >
-                  {t.switchFarmerButton}
-                </button>
-                <button
-                  type="button"
-                  data-testid="logout-btn"
-                  onClick={() => void handleSignOut()}
-                  className="min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-semibold text-red-700 underline hover:text-red-900 whitespace-nowrap shrink-0"
-                >
-                  {t.logoutButton}
-                </button>
+
+                {/* Account / Profile Menu Trigger */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    data-testid="account-profile-menu-btn"
+                    onClick={() => setShowAccountMenu((prev) => !prev)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-700/30 bg-emerald-50/70 px-3 py-1 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                  >
+                    <UserCheck className="h-3.5 w-3.5 text-emerald-800" />
+                    <span data-testid="active-farmer-summary">
+                      {session.displayName} ({session.workspaceName})
+                    </span>
+                  </button>
+
+                  {showAccountMenu && (
+                    <div
+                      data-testid="account-profile-dropdown"
+                      className=" right-0 top-11 z-40 mt-1 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:absolute"
+                    >
+                      <div className="border-b border-slate-100 pb-3">
+                        <p className="font-display text-sm font-bold text-slate-900">
+                          {session.displayName}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                          {session.phoneE164} · {session.publicDisplayId}
+                        </p>
+                        <p className="mt-1 inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-950">
+                          {session.workspaceName} ({session.primaryRole})
+                        </p>
+                      </div>
+
+                      <div className="mt-3 space-y-2">
+                        <button
+                          type="button"
+                          data-testid="switch-farmer-btn"
+                          onClick={() => {
+                            setShowAccountMenu(false);
+                            setActiveModal('SWITCH_FARMER');
+                          }}
+                          className="flex min-h-[40px] w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950"
+                        >
+                          {t.switchFarmerButton}
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="logout-btn"
+                          onClick={() => void handleSignOut()}
+                          className="flex min-h-[40px] w-full items-center justify-center rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800 hover:bg-red-100"
+                        >
+                          {t.logoutButton}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {!showAccountMenu && (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="switch-farmer-btn"
+                      onClick={() => setActiveModal('SWITCH_FARMER')}
+                      className="min-h-[34px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950 whitespace-nowrap shrink-0"
+                    >
+                      {t.switchFarmerButton}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="logout-btn"
+                      onClick={() => void handleSignOut()}
+                      className="min-h-[34px] rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800 hover:bg-red-100 whitespace-nowrap shrink-0"
+                    >
+                      {t.logoutButton}
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -2018,7 +2104,13 @@ export function App(props: KrishiSetuAppProps) {
                     className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
                   >
                     <option value="FARM_OPERATOR">{t.roleFarmOperator}</option>
+                    <option value="FAMILY_MEMBER">
+                      Family Member (कुटुंब सदस्य / परिवार सदस्य)
+                    </option>
                     <option value="FARM_MANAGER">{t.roleFarmManager}</option>
+                    <option value="WORKER">
+                      Farm Worker / Servant (शेत कामगार / सेवक)
+                    </option>
                     <option value="LAND_OWNER">{t.roleLandOwner}</option>
                   </select>
                 </div>
@@ -2122,11 +2214,69 @@ export function App(props: KrishiSetuAppProps) {
              AUTHENTICATED FARMER APPLICATION SCREENS
              ================================================================== */
           <div className="space-y-8">
-            {/* ==============================================================
+             {/* ==============================================================
                 SCREEN 1: HOME SCREEN
                 ============================================================== */}
             {activeScreen === 'HOME' && (
               <div className="space-y-8">
+                {/* GC-02.2: Post-Login Farm Selection Bar when user has multiple authorized farms */}
+                {farms.length > 1 && (
+                  <section
+                    data-testid="active-farm-selector-banner"
+                    className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-4 sm:p-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
+                          Select Active Farm ({farms.length} Authorized Farms)
+                        </p>
+                        <p className="text-xs text-slate-600">
+                          Choose the farm you want to work on right now. Each farm shows its location and your assigned role.
+                        </p>
+                      </div>
+                      {selectedFarm && (
+                        <span className="rounded-lg bg-emerald-800 px-3 py-1 text-xs font-semibold text-white">
+                          Working on: {selectedFarm.farmName} (
+                          {selectedFarm.myFarmRoleLabel ?? 'Farm Owner'})
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {farms.map((farm) => {
+                        const isSelected =
+                          selectedFarm?.farmId === farm.farmId;
+                        return (
+                          <button
+                            key={farm.farmId}
+                            type="button"
+                            data-testid={`select-active-farm-btn-${farm.farmId}`}
+                            onClick={() => setSelectedFarmId(farm.farmId)}
+                            className={`flex flex-col items-start justify-between rounded-2xl border p-3.5 text-left transition-colors ${
+                              isSelected
+                                ? 'border-emerald-800 bg-white shadow-xs'
+                                : 'border-emerald-200/80 bg-white/70 hover:bg-white'
+                            }`}
+                          >
+                            <div className="flex w-full items-start justify-between gap-2">
+                              <span className="font-display text-sm font-bold text-slate-900">
+                                {farm.farmName}
+                              </span>
+                              <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-950">
+                                {farm.myFarmRoleLabel ?? 'Farm Owner'}
+                              </span>
+                            </div>
+                            <span className="mt-1 text-xs text-slate-600">
+                              {farm.location.villageName},{' '}
+                              {farm.location.districtName}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
                 {/* Welcome Banner + Summary Strip */}
                 <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
                   <div className="grid grid-cols-1 items-stretch lg:grid-cols-12">
@@ -2134,6 +2284,9 @@ export function App(props: KrishiSetuAppProps) {
                       <div>
                         <p className="text-xs font-medium text-emerald-800">
                           {session.workspaceName} · {session.publicDisplayId}
+                          {selectedFarm?.myFarmRoleLabel
+                            ? ` · ${selectedFarm.myFarmRoleLabel}`
+                            : ''}
                         </p>
                         <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                           {t.welcomeGreeting}, {session.displayName}
@@ -2360,64 +2513,83 @@ export function App(props: KrishiSetuAppProps) {
                                     </span>
                                   </p>
                                 </div>
-                                <span className="text-xs font-medium text-emerald-900">
-                                  {farm.statusLabel}
-                                </span>
+                                  <span className="text-xs font-medium text-emerald-900">
+                                    {farm.myFarmRoleLabel ?? farm.statusLabel}
+                                  </span>
+                                </div>
+
+                                {/* Clean unboxed metadata with typographic separators */}
+                                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600 tabular-nums">
+                                  <span className="font-semibold text-slate-900">
+                                    {farm.declaredAreaHectares.toFixed(2)}{' '}
+                                    {t.unitHectares} (
+                                    {hectaresToAcres(farm.declaredAreaHectares)}{' '}
+                                    {t.unitAcres})
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    {farmParcelsCount} {t.parcelsCountLabel}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    {farmPlotsCount} {t.plotsCountLabel}
+                                  </span>
+                                </div>
                               </div>
 
-                              {/* Clean unboxed metadata with typographic separators */}
-                              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600 tabular-nums">
-                                <span className="font-semibold text-slate-900">
-                                  {farm.declaredAreaHectares.toFixed(2)}{' '}
-                                  {t.unitHectares} (
-                                  {hectaresToAcres(farm.declaredAreaHectares)}{' '}
-                                  {t.unitAcres})
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span>
-                                  {farmParcelsCount} {t.parcelsCountLabel}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span>
-                                  {farmPlotsCount} {t.plotsCountLabel}
-                                </span>
+                              <div className="mt-4 flex flex-wrap items-center gap-2 pt-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedFarmId(farm.farmId);
+                                    setActiveScreen('FARM_DETAIL');
+                                  }}
+                                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                                >
+                                  <span>{t.viewDetails}</span>
+                                  <ChevronRight className="h-4 w-4" />
+                                </button>
+                                {farm.myPermissions?.canManageStaff !== false && (
+                                  <button
+                                    type="button"
+                                    data-testid={`open-farm-staff-btn-${farm.farmId}`}
+                                    onClick={() => {
+                                      setSelectedFarmId(farm.farmId);
+                                      setActiveModal('MANAGE_FARM_STAFF');
+                                    }}
+                                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                                  >
+                                    <UserCheck className="h-3.5 w-3.5" />
+                                    <span>Team &amp; Workers</span>
+                                  </button>
+                                )}
+                                {farm.myPermissions?.canModifyParcelsAndPlots !==
+                                  false && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditFarmModal(farm)}
+                                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                                    >
+                                      <Edit3 className="h-3.5 w-3.5" />
+                                      <span>{t.editDetails}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openCreateParcelModal(farm.farmId)
+                                      }
+                                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 whitespace-nowrap shrink-0"
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                      <span>{t.actionAddParcel}</span>
+                                    </button>
+                                  </>
+                                )}
                               </div>
                             </div>
-
-                            <div className="mt-4 flex flex-wrap items-center gap-2 pt-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedFarmId(farm.farmId);
-                                  setActiveScreen('FARM_DETAIL');
-                                }}
-                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
-                              >
-                                <span>{t.viewDetails}</span>
-                                <ChevronRight className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditFarmModal(farm)}
-                                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                                <span>{t.editDetails}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openCreateParcelModal(farm.farmId)
-                                }
-                                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 whitespace-nowrap shrink-0"
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                                <span>{t.actionAddParcel}</span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
                     </div>
                   )}
                 </section>
@@ -2582,24 +2754,41 @@ export function App(props: KrishiSetuAppProps) {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditFarmModal(selectedFarm)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                          <span>{t.editDetails}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openCreateParcelModal(selectedFarm.farmId)
-                          }
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
-                        >
-                          <Plus className="h-4 w-4" />
-                          <span>{t.addLandParcelButton}</span>
-                        </button>
+                        {selectedFarm.myPermissions?.canManageStaff !==
+                          false && (
+                          <button
+                            type="button"
+                            data-testid="farm-detail-open-staff-btn"
+                            onClick={() => setActiveModal('MANAGE_FARM_STAFF')}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                          >
+                            <UserCheck className="h-4 w-4 text-emerald-800" />
+                            <span>Farm Team &amp; Workers</span>
+                          </button>
+                        )}
+                        {selectedFarm.myPermissions?.canModifyParcelsAndPlots !==
+                          false && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditFarmModal(selectedFarm)}
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              <span>{t.editDetails}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openCreateParcelModal(selectedFarm.farmId)
+                              }
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 whitespace-nowrap shrink-0"
+                            >
+                              <Plus className="h-4 w-4" />
+                              <span>{t.addLandParcelButton}</span>
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -3766,6 +3955,25 @@ export function App(props: KrishiSetuAppProps) {
           }}
           onSignOutToDifferentMobile={() => {
             void handleSignOut();
+          }}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {/* GC-02.2: Farm Team, Family & Workers Management Modal */}
+      {activeModal === 'MANAGE_FARM_STAFF' && session && selectedFarm && (
+        <FarmStaffManagementModal
+          t={t}
+          session={session}
+          farm={selectedFarm}
+          apiClient={apiClient}
+          onStaffUpdated={(bannerTitle, bannerDetail) => {
+            void loadAllWorkspaceData(session);
+            setBannerMessage({
+              type: 'success',
+              title: bannerTitle,
+              detail: bannerDetail,
+            });
           }}
           onClose={() => setActiveModal(null)}
         />

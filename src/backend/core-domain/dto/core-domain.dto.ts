@@ -13,6 +13,14 @@ import {
 export type DomainRole =
   | 'LAND_OWNER'
   | 'FARM_OPERATOR'
+  | 'FAMILY_MEMBER'
+  | 'FARM_MANAGER'
+  | 'WORKER'
+  | 'VIEWER';
+
+export type FarmStaffAssignmentRole =
+  | 'FARM_OPERATOR'
+  | 'FAMILY_MEMBER'
   | 'FARM_MANAGER'
   | 'WORKER'
   | 'VIEWER';
@@ -256,12 +264,62 @@ export interface UpdateFarmRequestDto {
 
 export interface AssignFarmManagementRequestDto {
   readonly assignedUserId: string;
-  readonly assignmentRole: 'FARM_OPERATOR' | 'FARM_MANAGER' | 'WORKER' | 'VIEWER';
+  readonly assignmentRole: FarmStaffAssignmentRole;
   readonly canAccessOperationalData?: boolean;
   readonly canAccessFinancialData?: boolean;
   readonly canModifyParcelsAndPlots?: boolean;
+  readonly canRecordActivities?: boolean;
+  readonly relationshipLabel?: string;
   readonly validFrom?: string;
   readonly validTo?: string;
+}
+
+export interface AddFarmStaffMemberRequestDto {
+  readonly displayName: string;
+  readonly phoneE164: string;
+  readonly assignmentRole?: FarmStaffAssignmentRole;
+  readonly assignedRole?: FarmStaffAssignmentRole;
+  readonly relationshipLabel?: string;
+  readonly canAccessOperationalData?: boolean;
+  readonly canAccessFinancialData?: boolean;
+  readonly canModifyParcelsAndPlots?: boolean;
+  readonly canRecordActivities?: boolean;
+}
+
+export interface UpdateFarmStaffAssignmentRequestDto {
+  readonly assignmentRole?: FarmStaffAssignmentRole;
+  readonly assignedRole?: FarmStaffAssignmentRole;
+  readonly relationshipLabel?: string;
+  readonly canAccessOperationalData?: boolean;
+  readonly canAccessFinancialData?: boolean;
+  readonly canModifyParcelsAndPlots?: boolean;
+  readonly canRecordActivities?: boolean;
+  readonly status?: 'ACTIVE' | 'REVOKED';
+  readonly revokeAccess?: boolean;
+}
+
+export interface FarmStaffMemberResponseDto {
+  readonly assignmentId: string;
+  readonly farmId: string;
+  readonly assignedUserId: string;
+  readonly publicDisplayId: string;
+  readonly displayName: string;
+  readonly phoneE164: string;
+  readonly assignmentRole: FarmStaffAssignmentRole;
+  readonly assignedRole: FarmStaffAssignmentRole;
+  readonly roleLabel: string;
+  readonly assignedRoleLabel: string;
+  readonly relationshipLabel: string | null;
+  readonly isPrimaryOwnerOrOperator: boolean;
+  readonly canAccessOperationalData: boolean;
+  readonly canAccessFinancialData: boolean;
+  readonly canModifyParcelsAndPlots: boolean;
+  readonly canRecordActivities: boolean;
+  readonly status: 'ACTIVE' | 'REVOKED' | 'EXPIRED';
+  readonly isActive: boolean;
+  readonly createdAtIso: string;
+  readonly revokedAtIso: string | null;
+  readonly feedback?: FarmerFriendlyFeedback;
 }
 
 export interface FarmManagementAssignmentResponseDto {
@@ -272,7 +330,16 @@ export interface FarmManagementAssignmentResponseDto {
   readonly canAccessOperationalData: boolean;
   readonly canAccessFinancialData: boolean;
   readonly canModifyParcelsAndPlots: boolean;
+  readonly canRecordActivities?: boolean;
   readonly status: string;
+}
+
+export interface FarmUserPermissionsDto {
+  readonly canAccessOperationalData?: boolean;
+  readonly canManageStaff: boolean;
+  readonly canModifyParcelsAndPlots: boolean;
+  readonly canRecordActivities: boolean;
+  readonly canViewFinancials: boolean;
 }
 
 export interface FarmResponseDto {
@@ -282,6 +349,9 @@ export interface FarmResponseDto {
   readonly farmName: string;
   readonly primaryOwnerUserId: string | null;
   readonly primaryOperatorUserId: string;
+  readonly myFarmRole?: string;
+  readonly myFarmRoleLabel?: string;
+  readonly myPermissions?: FarmUserPermissionsDto;
   readonly location: {
     readonly stateCode: string;
     readonly districtName: string;

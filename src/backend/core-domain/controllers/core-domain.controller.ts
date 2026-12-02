@@ -16,6 +16,7 @@ import {
   throwFarmerDomainError,
 } from '../common/farmer-ux-feedback';
 import {
+  AddFarmStaffMemberRequestDto,
   AddLandRelationshipRequestDto,
   AssignFarmManagementRequestDto,
   AuthenticatedFarmerSessionResponseDto,
@@ -29,6 +30,7 @@ import {
   FarmerWorkspaceBootstrapResponseDto,
   FarmManagementAssignmentResponseDto,
   FarmResponseDto,
+  FarmStaffMemberResponseDto,
   LandParcelResponseDto,
   LandRelationshipResponseDto,
   PaginatedListResponse,
@@ -39,6 +41,7 @@ import {
   RequestLoginOtpResponseDto,
   SwitchWorkspaceRequestDto,
   UpdateFarmRequestDto,
+  UpdateFarmStaffAssignmentRequestDto,
   UpdateLandParcelRequestDto,
   UpdatePlotRequestDto,
   VerifyLoginOtpDto,
@@ -383,6 +386,70 @@ export class CoreDomainController {
       actor,
       farmId,
       dto ?? ({} as AssignFarmManagementRequestDto)
+    );
+  }
+
+  @Get('farms/:farmId/staff')
+  public async listFarmStaff(
+    @Param('farmId') farmId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
+  ): Promise<readonly FarmStaffMemberResponseDto[]> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.listFarmStaffMembers(actor, farmId);
+  }
+
+  @Post('farms/:farmId/staff')
+  @HttpCode(HttpStatus.CREATED)
+  public async addFarmStaff(
+    @Param('farmId') farmId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() dto?: AddFarmStaffMemberRequestDto
+  ): Promise<FarmStaffMemberResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.addFarmStaffMember(
+      actor,
+      farmId,
+      dto ?? ({} as AddFarmStaffMemberRequestDto)
+    );
+  }
+
+  @Patch('farms/:farmId/staff/:assignmentId')
+  public async updateFarmStaff(
+    @Param('farmId') farmId: string,
+    @Param('assignmentId') assignmentId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() dto?: UpdateFarmStaffAssignmentRequestDto
+  ): Promise<FarmStaffMemberResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.updateFarmStaffAssignment(
+      actor,
+      farmId,
+      assignmentId,
+      dto ?? ({} as UpdateFarmStaffAssignmentRequestDto)
     );
   }
 

@@ -1,5 +1,6 @@
 import { SupportedFarmerLocale } from '../../backend/core-domain/common/farmer-ux-feedback';
 import {
+  AddFarmStaffMemberRequestDto,
   AuthenticatedFarmerSessionResponseDto,
   AuthorizedWorkspaceSummaryDto,
   BootstrapFarmerWorkspaceRequestDto,
@@ -10,12 +11,14 @@ import {
   DomainRole,
   FarmerWorkspaceBootstrapResponseDto,
   FarmResponseDto,
+  FarmStaffMemberResponseDto,
   LandParcelResponseDto,
   PaginatedListResponse,
   PlotResponseDto,
   RequestLoginOtpDto,
   RequestLoginOtpResponseDto,
   UpdateFarmRequestDto,
+  UpdateFarmStaffAssignmentRequestDto,
   UpdateLandParcelRequestDto,
   UpdatePlotRequestDto,
   VerifyLoginOtpDto,
@@ -23,6 +26,8 @@ import {
   VoiceTranscribeResponseDto,
 } from '../../backend/core-domain/dto/core-domain.dto';
 import {
+  ActivityPhotoAttachmentInputDto,
+  ActivityPhotoResponseDto,
   CreateCropCycleRequestDto,
   CreateFarmActivityRequestDto,
   CropCycleLifecycleStatus,
@@ -863,6 +868,111 @@ export class KrishiSetuApiClient {
       }
     );
     return parseApiResponse<FarmActivityResponseDto>(res);
+  }
+
+  // ==========================================================================
+  // GC-02.2: MULTI-USER FARM STAFFING & ACCESS MANAGEMENT
+  // ==========================================================================
+  public async listFarmStaff(
+    session: ActiveFarmerSession,
+    farmId: string
+  ): Promise<readonly FarmStaffMemberResponseDto[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/farms/${farmId}/staff`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    const data = await parseApiResponse<
+      | readonly FarmStaffMemberResponseDto[]
+      | {
+          farmId: string;
+          items: readonly FarmStaffMemberResponseDto[];
+        }
+    >(res);
+    return 'items' in data ? data.items : data;
+  }
+
+  public async addFarmStaff(
+    session: ActiveFarmerSession,
+    farmId: string,
+    dto: AddFarmStaffMemberRequestDto
+  ): Promise<FarmStaffMemberResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/farms/${farmId}/staff`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<FarmStaffMemberResponseDto>(res);
+  }
+
+  public async updateFarmStaff(
+    session: ActiveFarmerSession,
+    farmId: string,
+    assignmentId: string,
+    dto: UpdateFarmStaffAssignmentRequestDto
+  ): Promise<FarmStaffMemberResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/farms/${farmId}/staff/${assignmentId}`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FarmStaffMemberResponseDto>(res);
+  }
+
+  // ==========================================================================
+  // GC-02.3: ACTIVITY PHOTO UPLOAD RETRY & AUTHENTICATED CONTENT RETRIEVAL
+  // ==========================================================================
+  public async uploadActivityPhoto(
+    session: ActiveFarmerSession,
+    activityId: string,
+    dto: ActivityPhotoAttachmentInputDto
+  ): Promise<ActivityPhotoResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/activities/${activityId}/photos`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<ActivityPhotoResponseDto>(res);
+  }
+
+  public async getActivityPhotoContent(
+    session: ActiveFarmerSession,
+    activityId: string,
+    photoId: string
+  ): Promise<{
+    photoId: string;
+    farmActivityId: string;
+    fileName: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    sha256Checksum: string;
+    sha256Verified: boolean;
+    base64Content: string;
+    dataUrl: string;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/activities/${activityId}/photos/${photoId}/content?format=json`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<{
+      photoId: string;
+      farmActivityId: string;
+      fileName: string;
+      mimeType: string;
+      fileSizeBytes: number;
+      sha256Checksum: string;
+      sha256Verified: boolean;
+      base64Content: string;
+      dataUrl: string;
+    }>(res);
   }
 
   // ==========================================================================
