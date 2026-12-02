@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   DomainRole,
   FarmLifecycleStatus,
@@ -8,7 +8,12 @@ import {
   PlotLifecycleStatus,
   PlotResponseDto,
 } from '../../backend/core-domain/dto/core-domain.dto';
-import { GeoJsonPolygon } from '../../backend/core-domain/spatial/geospatial-validation.service';
+import {
+  convertAreaToHectares,
+  convertHectaresToUnit,
+  GeoJsonPolygon,
+  SupportedAreaUnit,
+} from '../../backend/core-domain/spatial/geospatial-validation.service';
 import {
   FarmerTranslations,
   INDIAN_LOCATION_PRESETS,
@@ -18,6 +23,7 @@ import {
   PlotSubdivisionPreset,
 } from '../spatial/farmer-boundary-helper';
 import { BoundaryMapPreview, PlotOverlayItem } from './BoundaryMapPreview';
+import { FarmerVoiceInputButton } from './FarmerVoiceAndPwa';
 
 export interface FarmModalProps {
   readonly mode: 'CREATE_FARM' | 'EDIT_FARM';
@@ -79,6 +85,28 @@ export const FarmWorkflowModal: React.FC<FarmModalProps> = ({
     ) ?? currentDistrictPreset.talukas[0];
 
   const areaNum = Number.parseFloat(farmAreaHaInput) || 0;
+  const [selectedUnit, setSelectedUnit] =
+    useState<SupportedAreaUnit>('HECTARE');
+  const [unitValueInput, setUnitValueInput] = useState<string>(farmAreaHaInput);
+
+  const handleUnitChange = (nextUnit: SupportedAreaUnit) => {
+    setSelectedUnit(nextUnit);
+    const currentHa = Number.parseFloat(farmAreaHaInput);
+    if (Number.isFinite(currentHa) && currentHa > 0) {
+      setUnitValueInput(String(convertHectaresToUnit(currentHa, nextUnit)));
+    }
+  };
+
+  const handleUnitValueInput = (raw: string) => {
+    setUnitValueInput(raw);
+    const parsed = Number.parseFloat(raw);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      const ha = convertAreaToHectares(parsed, selectedUnit);
+      setFarmAreaHaInput(String(ha));
+    } else {
+      setFarmAreaHaInput(raw);
+    }
+  };
 
   return (
     <div
@@ -123,6 +151,14 @@ export const FarmWorkflowModal: React.FC<FarmModalProps> = ({
               onChange={(e) => setFarmNameInput(e.target.value)}
               placeholder={t.farmNamePlaceholder}
               className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+            />
+            <FarmerVoiceInputButton
+              t={t}
+              locale="mr"
+              fieldContext="FARM_NAME"
+              currentValue={farmNameInput}
+              onConfirmInsert={(text) => setFarmNameInput(text)}
+              testIdPrefix="voice-farm-name"
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
               {[
@@ -232,7 +268,7 @@ export const FarmWorkflowModal: React.FC<FarmModalProps> = ({
           </div>
 
           <div>
-            <div className="flex items-baseline justify-between">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <label
                 htmlFor="farm-area-input"
                 className="block text-sm font-semibold text-slate-800"
@@ -240,26 +276,56 @@ export const FarmWorkflowModal: React.FC<FarmModalProps> = ({
                 {t.totalAreaHectaresLabel} *
               </label>
               <span className="text-xs font-medium text-emerald-800 tabular-nums">
-                ≈ {hectaresToAcres(areaNum)} {t.unitAcres} ({t.areaAcresHelper})
+                {t.convertedHectaresPreviewLabel}: {areaNum.toFixed(4)}{' '}
+                {t.unitHectares} (≈ {hectaresToAcres(areaNum)} {t.unitAcres})
               </span>
             </div>
-            <input
-              id="farm-area-input"
-              type="number"
-              step="0.01"
-              min="0.01"
-              max="50000"
-              required
-              value={farmAreaHaInput}
-              onChange={(e) => setFarmAreaHaInput(e.target.value)}
-              className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-700 focus:outline-none"
-            />
+            <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <input
+                id="farm-area-input"
+                type="number"
+                step="0.0001"
+                min="0.001"
+                max="50000"
+                required
+                value={
+                  selectedUnit === 'HECTARE' ? farmAreaHaInput : unitValueInput
+                }
+                onChange={(e) => {
+                  if (selectedUnit === 'HECTARE') {
+                    setFarmAreaHaInput(e.target.value);
+                    setUnitValueInput(e.target.value);
+                  } else {
+                    handleUnitValueInput(e.target.value);
+                  }
+                }}
+                className="sm:col-span-2 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-700 focus:outline-none"
+              />
+              <select
+                aria-label={t.areaUnitLabel}
+                data-testid="farm-area-unit-select"
+                value={selectedUnit}
+                onChange={(e) =>
+                  handleUnitChange(e.target.value as SupportedAreaUnit)
+                }
+                className="w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus:border-emerald-700 focus:outline-none"
+              >
+                <option value="HECTARE">{t.unitHectareOption}</option>
+                <option value="ACRE">{t.unitAcreOption}</option>
+                <option value="GUNTHA">{t.unitGunthaOption}</option>
+                <option value="SQ_METER">{t.unitSqMeterOption}</option>
+              </select>
+            </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {['1.0', '2.0', '4.0', '5.0', '10.0'].map((val) => (
                 <button
                   key={val}
                   type="button"
-                  onClick={() => setFarmAreaHaInput(val)}
+                  onClick={() => {
+                    setSelectedUnit('HECTARE');
+                    setFarmAreaHaInput(val);
+                    setUnitValueInput(val);
+                  }}
                   className="min-h-[34px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 tabular-nums whitespace-nowrap shrink-0"
                 >
                   {val} {t.unitHectares} ({hectaresToAcres(Number(val))}{' '}
@@ -309,6 +375,14 @@ export const FarmWorkflowModal: React.FC<FarmModalProps> = ({
               onChange={(e) => setFarmNotesInput(e.target.value)}
               placeholder={t.farmNotesPlaceholder}
               className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+            />
+            <FarmerVoiceInputButton
+              t={t}
+              locale="mr"
+              fieldContext="FARM_NOTES"
+              currentValue={farmNotesInput}
+              onConfirmInsert={(text) => setFarmNotesInput(text)}
+              testIdPrefix="voice-farm-notes"
             />
           </div>
 
@@ -392,6 +466,31 @@ export const ParcelWorkflowModal: React.FC<ParcelModalProps> = ({
   onCancel,
 }) => {
   const areaNum = Number.parseFloat(parcelAreaHaInput) || 0;
+  const [selectedParcelUnit, setSelectedParcelUnit] =
+    useState<SupportedAreaUnit>('HECTARE');
+  const [parcelUnitValueInput, setParcelUnitValueInput] =
+    useState<string>(parcelAreaHaInput);
+
+  const handleParcelUnitChange = (nextUnit: SupportedAreaUnit) => {
+    setSelectedParcelUnit(nextUnit);
+    const currentHa = Number.parseFloat(parcelAreaHaInput);
+    if (Number.isFinite(currentHa) && currentHa > 0) {
+      setParcelUnitValueInput(
+        String(convertHectaresToUnit(currentHa, nextUnit))
+      );
+    }
+  };
+
+  const handleParcelUnitValueInput = (raw: string) => {
+    setParcelUnitValueInput(raw);
+    const parsed = Number.parseFloat(raw);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      const ha = convertAreaToHectares(parsed, selectedParcelUnit);
+      setParcelAreaHaInput(String(ha));
+    } else {
+      setParcelAreaHaInput(raw);
+    }
+  };
 
   return (
     <div
@@ -498,11 +597,19 @@ export const ParcelWorkflowModal: React.FC<ParcelModalProps> = ({
                 placeholder={t.parcelNamePlaceholder}
                 className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
               />
+              <FarmerVoiceInputButton
+                t={t}
+                locale="mr"
+                fieldContext="PARCEL_NOTES"
+                currentValue={parcelNameInput}
+                onConfirmInsert={(text) => setParcelNameInput(text)}
+                testIdPrefix="voice-parcel-name"
+              />
             </div>
           </div>
 
           <div>
-            <div className="flex items-baseline justify-between">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <label
                 htmlFor="parcel-area-input"
                 className="block text-sm font-semibold text-slate-800"
@@ -510,26 +617,58 @@ export const ParcelWorkflowModal: React.FC<ParcelModalProps> = ({
                 {t.parcelAreaHectaresLabel} *
               </label>
               <span className="text-xs font-medium text-emerald-800 tabular-nums">
-                ≈ {hectaresToAcres(areaNum)} {t.unitAcres}
+                {t.convertedHectaresPreviewLabel}: {areaNum.toFixed(4)}{' '}
+                {t.unitHectares} (≈ {hectaresToAcres(areaNum)} {t.unitAcres})
               </span>
             </div>
-            <input
-              id="parcel-area-input"
-              type="number"
-              step="0.01"
-              min="0.01"
-              max="5000"
-              required
-              value={parcelAreaHaInput}
-              onChange={(e) => setParcelAreaHaInput(e.target.value)}
-              className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-700 focus:outline-none"
-            />
+            <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <input
+                id="parcel-area-input"
+                type="number"
+                step="0.0001"
+                min="0.001"
+                max="5000"
+                required
+                value={
+                  selectedParcelUnit === 'HECTARE'
+                    ? parcelAreaHaInput
+                    : parcelUnitValueInput
+                }
+                onChange={(e) => {
+                  if (selectedParcelUnit === 'HECTARE') {
+                    setParcelAreaHaInput(e.target.value);
+                    setParcelUnitValueInput(e.target.value);
+                  } else {
+                    handleParcelUnitValueInput(e.target.value);
+                  }
+                }}
+                className="sm:col-span-2 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-700 focus:outline-none"
+              />
+              <select
+                aria-label={t.areaUnitLabel}
+                data-testid="parcel-area-unit-select"
+                value={selectedParcelUnit}
+                onChange={(e) =>
+                  handleParcelUnitChange(e.target.value as SupportedAreaUnit)
+                }
+                className="w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus:border-emerald-700 focus:outline-none"
+              >
+                <option value="HECTARE">{t.unitHectareOption}</option>
+                <option value="ACRE">{t.unitAcreOption}</option>
+                <option value="GUNTHA">{t.unitGunthaOption}</option>
+                <option value="SQ_METER">{t.unitSqMeterOption}</option>
+              </select>
+            </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {['1.0', '2.0', '4.0', '4.64'].map((val) => (
                 <button
                   key={val}
                   type="button"
-                  onClick={() => setParcelAreaHaInput(val)}
+                  onClick={() => {
+                    setSelectedParcelUnit('HECTARE');
+                    setParcelAreaHaInput(val);
+                    setParcelUnitValueInput(val);
+                  }}
                   className="min-h-[34px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 tabular-nums whitespace-nowrap shrink-0"
                 >
                   {val} {t.unitHectares} ({hectaresToAcres(Number(val))}{' '}
@@ -814,6 +953,14 @@ export const PlotWorkflowModal: React.FC<PlotModalProps> = ({
               onChange={(e) => setPlotNameInput(e.target.value)}
               placeholder={t.plotNamePlaceholder}
               className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+            />
+            <FarmerVoiceInputButton
+              t={t}
+              locale="mr"
+              fieldContext="PLOT_NOTES"
+              currentValue={plotNameInput}
+              onConfirmInsert={(text) => setPlotNameInput(text)}
+              testIdPrefix="voice-plot-name"
             />
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {[

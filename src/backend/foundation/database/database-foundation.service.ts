@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
 import { Pool } from 'pg';
@@ -28,6 +30,9 @@ export interface DatabaseCapabilityReport {
   readonly postgisInstalledVersion: string | null;
   readonly roleSeparation: RoleSeparationCapability;
   readonly supportedVerificationLevels: readonly VerificationLevel[];
+  readonly persistentFilesystemEnabled?: boolean;
+  readonly pgliteDataDir?: string;
+  readonly localStoragePersistDir?: string;
 }
 
 export interface QueryResultRow {
@@ -43,9 +48,10 @@ export interface TenantTransactionClient {
 }
 
 /**
- * WU-P0-29 Dual-Mode PostgreSQL Database Foundation Service
+ * WU-P0-29 / GC-01 Dual-Mode PostgreSQL Database Foundation Service
  * - Supports Level A in-process PostgreSQL (`pglite_wasm` via @electric-sql/pglite)
- *   for zero-Docker environments.
+ *   with persistent filesystem storage (`PGLITE_DATA_DIR`, e.g. `.data/pglite`) so user records
+ *   survive browser refreshes, logouts, and backend server restarts, or `memory://` for isolated unit tests.
  * - Supports Level B/D native PostgreSQL 16 + PostGIS 3.4 (`postgres_native` via pg.Pool)
  *   for Docker Compose (`docker-compose.dev.yml`) and GitHub Actions CI (`ci-foundation.yml`).
  * - Enforces two-role execution separation (`argon_migrator` for schema migrations vs.
@@ -63,9 +69,24 @@ export class DatabaseFoundationService implements OnModuleDestroy {
     private readonly configService: FoundationConfigService
   ) {}
 
+  private getResolvedPgliteDir(): string {
+    const rawDataDir =
+      this.configService.config.pgliteDataDir?.trim() || 'memory://';
+    if (rawDataDir === 'memory://') {
+      return 'memory://';
+    }
+    return resolve(process.cwd(), rawDataDir);
+  }
+
   private async getPglite(): Promise<PGlite> {
     if (!this.pgliteInstance) {
-      this.pgliteInstance = new PGlite();
+      const resolvedDir = this.getResolvedPgliteDir();
+      if (resolvedDir === 'memory://') {
+        this.pgliteInstance = new PGlite();
+      } else {
+        mkdirSync(resolvedDir, { recursive: true });
+        this.pgliteInstance = new PGlite(resolvedDir);
+      }
       await this.pgliteInstance.waitReady;
     }
     return this.pgliteInstance;
@@ -349,6 +370,16 @@ export class DatabaseFoundationService implements OnModuleDestroy {
         ? ['LEVEL_A', 'LEVEL_B', 'LEVEL_D']
         : ['LEVEL_A'];
 
+    const pgliteDataDir = this.getResolvedPgliteDir();
+    const rawStorageDir =
+      this.configService.config.localStoragePersistDir?.trim() || 'memory://';
+    const localStoragePersistDir =
+      rawStorageDir === 'memory://'
+        ? 'memory://'
+        : resolve(process.cwd(), rawStorageDir);
+    const persistentFilesystemEnabled =
+      engineMode === 'postgres_native' || pgliteDataDir !== 'memory://';
+
     return {
       engineMode,
       connected: true,
@@ -368,6 +399,9 @@ export class DatabaseFoundationService implements OnModuleDestroy {
         rlsTransactionLatchInstalled,
       },
       supportedVerificationLevels,
+      persistentFilesystemEnabled,
+      pgliteDataDir,
+      localStoragePersistDir,
     };
   }
 

@@ -29,6 +29,161 @@ export type AreaValidationStatus =
   | 'WARNING_FLAGGED'
   | 'OVERRIDDEN_BY_OWNER';
 
+export type SupportedAreaUnit = 'HECTARE' | 'ACRE' | 'SQ_METER' | 'GUNTHA';
+
+export const AREA_UNIT_TO_HECTARES_FACTOR: Readonly<
+  Record<SupportedAreaUnit, number>
+> = {
+  HECTARE: 1.0,
+  ACRE: 0.40468564224,
+  SQ_METER: 0.0001,
+  GUNTHA: 0.010117141056, // 1/40th of an acre (1,089 sq ft = 101.17141056 sq m)
+};
+
+export function convertAreaToHectares(
+  value: number,
+  unit: SupportedAreaUnit = 'HECTARE'
+): number {
+  const factor = AREA_UNIT_TO_HECTARES_FACTOR[unit] ?? 1.0;
+  return Number((value * factor).toFixed(4));
+}
+
+export function convertHectaresToUnit(
+  hectares: number,
+  unit: SupportedAreaUnit = 'HECTARE'
+): number {
+  const factor = AREA_UNIT_TO_HECTARES_FACTOR[unit] ?? 1.0;
+  if (factor <= 0) return hectares;
+  const precision = unit === 'SQ_METER' ? 2 : 4;
+  return Number((hectares / factor).toFixed(precision));
+}
+
+/**
+ * Validates and normalizes an agricultural area input across Hectare, Acre, Square Metre, and Guntha:
+ * - Rejects non-numeric strings, NaN, and Infinity (`ERR_INVALID_AREA_FORMAT`)
+ * - Rejects zero or negative values (`ERR_NEGATIVE_OR_ZERO_AREA`)
+ * - Rejects excessive decimal precision (>4 decimal places for Hectare/Acre/Guntha, >2 for Sq Metre) (`ERR_EXCESSIVE_AREA_DECIMAL_PRECISION`)
+ * - Enforces configurable minimum and maximum hectare bounds (`ERR_AREA_OUTSIDE_PERMITTED_BOUNDS`)
+ */
+export function validateAndNormalizeDecimalAreaInput(params: {
+  rawValue: unknown;
+  unit?: SupportedAreaUnit;
+  entityLabel: string;
+  minHectares?: number;
+  maxHectares?: number;
+}): {
+  readonly normalizedInputInUnit: number;
+  readonly unit: SupportedAreaUnit;
+  readonly hectares: number;
+  readonly areaHectares: number;
+} {
+  const unit: SupportedAreaUnit = params.unit ?? 'HECTARE';
+  if (!(unit in AREA_UNIT_TO_HECTARES_FACTOR)) {
+    throwFarmerDomainError({
+      status: HttpStatus.BAD_REQUEST,
+      errorCode: 'ERR_UNSUPPORTED_AREA_UNIT',
+      title: 'Unsupported Land Area Unit',
+      farmerFriendlyDetail:
+        'Please select a supported land measurement unit: Hectares, Acres, Square Metres, or Gunthas.',
+    });
+  }
+
+  let numericValue: number;
+  let rawStringRepresentation = '';
+
+  if (typeof params.rawValue === 'number') {
+    if (!Number.isFinite(params.rawValue)) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errorCode: 'ERR_INVALID_AREA_FORMAT',
+        title: 'Invalid Land Area Number',
+        farmerFriendlyDetail: `Please enter a valid positive number for the ${params.entityLabel} area.`,
+      });
+    }
+    numericValue = params.rawValue;
+    rawStringRepresentation = String(params.rawValue);
+  } else if (typeof params.rawValue === 'string') {
+    const trimmed = params.rawValue.trim();
+    if (!/^[+-]?\d+(\.\d+)?$/.test(trimmed)) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errorCode: 'ERR_INVALID_AREA_FORMAT',
+        title: 'Invalid Land Area Input',
+        farmerFriendlyDetail: `Please enter a valid numeric area for your ${params.entityLabel} (for example, 1.50 or 2.25).`,
+      });
+    }
+    numericValue = Number(trimmed);
+    rawStringRepresentation = trimmed;
+  } else {
+    throwFarmerDomainError({
+      status: HttpStatus.UNPROCESSABLE_ENTITY,
+      errorCode: 'ERR_INVALID_AREA_FORMAT',
+      title: 'Missing Land Area',
+      farmerFriendlyDetail: `Please enter the ${params.entityLabel} area.`,
+    });
+  }
+
+  if (!Number.isFinite(numericValue)) {
+    throwFarmerDomainError({
+      status: HttpStatus.UNPROCESSABLE_ENTITY,
+      errorCode: 'ERR_INVALID_AREA_FORMAT',
+      title: 'Invalid Land Area Number',
+      farmerFriendlyDetail: `Please enter a valid finite number for the ${params.entityLabel} area.`,
+    });
+  }
+
+  if (numericValue <= 0) {
+    throwFarmerDomainError({
+      status: HttpStatus.UNPROCESSABLE_ENTITY,
+      errorCode: 'ERR_NEGATIVE_OR_ZERO_AREA',
+      title: 'Area Must Be Greater Than Zero',
+      farmerFriendlyDetail: `The ${params.entityLabel} area cannot be zero or negative. Please enter a positive land area.`,
+    });
+  }
+
+  // Enforce agricultural decimal precision (max 4 decimal places for Hectare/Acre/Guntha, max 2 for Sq Metre)
+  const maxDecimals = unit === 'SQ_METER' ? 2 : 4;
+  if (rawStringRepresentation.includes('e') || rawStringRepresentation.includes('E')) {
+    throwFarmerDomainError({
+      status: HttpStatus.UNPROCESSABLE_ENTITY,
+      errorCode: 'ERR_INVALID_AREA_FORMAT',
+      title: 'Invalid Land Area Format',
+      farmerFriendlyDetail: `Please enter the ${params.entityLabel} area as a standard decimal number.`,
+    });
+  }
+  const decimalPart = rawStringRepresentation.split('.')[1] ?? '';
+  if (decimalPart.length > maxDecimals) {
+    throwFarmerDomainError({
+      status: HttpStatus.UNPROCESSABLE_ENTITY,
+      errorCode: 'ERR_EXCESSIVE_AREA_DECIMAL_PRECISION',
+      title: 'Too Many Decimal Places',
+      farmerFriendlyDetail: `Please enter the ${params.entityLabel} area with at most ${maxDecimals} decimal places.`,
+    });
+  }
+
+  const hectares = convertAreaToHectares(numericValue, unit);
+  const minHectares =
+    params.minHectares ?? (params.entityLabel === 'plot' ? 0.0025 : 0.005);
+  const maxHectares =
+    params.maxHectares ?? (params.entityLabel === 'plot' ? 500 : 50000);
+
+  if (hectares < minHectares || hectares > maxHectares) {
+    throwFarmerDomainError({
+      status: HttpStatus.UNPROCESSABLE_ENTITY,
+      errorCode: 'ERR_AREA_OUTSIDE_PERMITTED_BOUNDS',
+      title: 'Land Area Outside Allowed Range',
+      farmerFriendlyDetail: `Please enter a valid ${params.entityLabel} area between ${minHectares} hectares (${Math.round(minHectares * 10000)} sq metres) and ${maxHectares.toLocaleString('en-IN')} hectares.`,
+    });
+  }
+
+  return {
+    normalizedInputInUnit: Number(numericValue.toFixed(maxDecimals)),
+    unit,
+    hectares,
+    areaHectares: hectares,
+  };
+}
+
 export interface ValidatedSpatialResult<
   TGeo extends SupportedGeoJsonBoundary = SupportedGeoJsonBoundary,
 > {
@@ -234,6 +389,16 @@ function isPointStrictlyInsideRing(
  */
 @Injectable()
 export class GeospatialValidationService {
+  public validateAndNormalizeDecimalAreaInput(params: {
+    rawValue: unknown;
+    unit?: SupportedAreaUnit;
+    entityLabel: string;
+    minHectares?: number;
+    maxHectares?: number;
+  }) {
+    return validateAndNormalizeDecimalAreaInput(params);
+  }
+
   private validateAndNormalizeRing(
     rawRing: ReadonlyArray<CoordinateTuple>,
     entityLabel: string

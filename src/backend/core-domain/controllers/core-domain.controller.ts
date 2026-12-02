@@ -18,7 +18,10 @@ import {
 import {
   AddLandRelationshipRequestDto,
   AssignFarmManagementRequestDto,
+  AuthenticatedFarmerSessionResponseDto,
+  AuthorizedWorkspaceSummaryDto,
   BootstrapFarmerWorkspaceRequestDto,
+  CreateAdditionalWorkspaceRequestDto,
   CreateFarmRequestDto,
   CreateLandParcelRequestDto,
   CreatePlotRequestDto,
@@ -32,9 +35,15 @@ import {
   PlotResponseDto,
   RegisterTenantMemberRequestDto,
   RequestActorContext,
+  RequestLoginOtpDto,
+  RequestLoginOtpResponseDto,
+  SwitchWorkspaceRequestDto,
   UpdateFarmRequestDto,
   UpdateLandParcelRequestDto,
   UpdatePlotRequestDto,
+  VerifyLoginOtpDto,
+  VoiceTranscribeRequestDto,
+  VoiceTranscribeResponseDto,
 } from '../dto/core-domain.dto';
 import { CoreDomainService } from '../services/core-domain.service';
 
@@ -42,10 +51,11 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
- * WU-P0-31 Core Domain REST API Controller (`/api/v1`)
- * Provides farmer-friendly APIs for workspace onboarding, team membership,
- * Farm CRUD, Land Parcel CRUD & lifecycle transitions, Land Ownership relationships,
- * and Plot CRUD with WGS84 spatial validation.
+ * WU-P0-31 & GC-01 Core Domain REST API Controller (`/api/v1`)
+ * Provides farmer-friendly APIs for OTP authentication, persistent session management,
+ * authorized workspace switching, voice STT draft transcription, workspace onboarding,
+ * team membership, Farm CRUD, Land Parcel CRUD & lifecycle transitions,
+ * Land Ownership relationships, and Plot CRUD with WGS84 spatial validation.
  */
 @Controller('api/v1')
 export class CoreDomainController {
@@ -54,11 +64,19 @@ export class CoreDomainController {
     private readonly domainService: CoreDomainService
   ) {}
 
-  private extractActorContext(
+  private async extractActorContext(
     tenantIdHeader?: string,
     userIdHeader?: string,
-    localeHeader?: string
-  ): RequestActorContext {
+    localeHeader?: string,
+    authorizationHeader?: string
+  ): Promise<RequestActorContext> {
+    if (authorizationHeader && authorizationHeader.trim().length > 0) {
+      return this.domainService.verifySessionBearerToken(
+        authorizationHeader,
+        localeHeader
+      );
+    }
+
     if (!tenantIdHeader || !UUID_REGEX.test(tenantIdHeader.trim())) {
       throwFarmerDomainError({
         status: HttpStatus.UNAUTHORIZED,
@@ -90,6 +108,144 @@ export class CoreDomainController {
   }
 
   // ==========================================================================
+  // 0. GC-01 OTP AUTHENTICATION, SESSIONS, WORKSPACE SWITCHING & VOICE STT
+  // ==========================================================================
+  @Post('auth/otp/request')
+  @HttpCode(HttpStatus.OK)
+  public async requestOtp(
+    @Headers('x-locale') locale?: string,
+    @Body() dto?: RequestLoginOtpDto
+  ): Promise<RequestLoginOtpResponseDto> {
+    const rawLocale = (locale ?? dto?.preferredLocale ?? 'en')
+      .trim()
+      .toLowerCase();
+    const preferredLocale: SupportedFarmerLocale =
+      rawLocale === 'hi' || rawLocale === 'mr' ? rawLocale : 'en';
+    return this.domainService.requestLoginOtp({
+      ...(dto ?? ({} as RequestLoginOtpDto)),
+      preferredLocale,
+    });
+  }
+
+  @Post('auth/otp/verify')
+  @HttpCode(HttpStatus.OK)
+  public async verifyOtp(
+    @Headers('x-locale') locale?: string,
+    @Body() dto?: VerifyLoginOtpDto
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const rawLocale = (locale ?? dto?.preferredLocale ?? 'en')
+      .trim()
+      .toLowerCase();
+    const preferredLocale: SupportedFarmerLocale =
+      rawLocale === 'hi' || rawLocale === 'mr' ? rawLocale : 'en';
+    return this.domainService.verifyLoginOtp({
+      ...(dto ?? ({} as VerifyLoginOtpDto)),
+      preferredLocale,
+    });
+  }
+
+  @Get('auth/session')
+  public async getSession(
+    @Headers('authorization') authorization?: string,
+    @Headers('x-locale') locale?: string
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    return this.domainService.getAuthenticatedSession(authorization, locale);
+  }
+
+  @Post('auth/logout')
+  @HttpCode(HttpStatus.OK)
+  public async logoutSession(
+    @Headers('authorization') authorization?: string,
+    @Headers('x-locale') locale?: string
+  ) {
+    return this.domainService.logoutAuthenticatedSession(authorization, locale);
+  }
+
+  @Get('auth/workspaces')
+  public async listAuthorizedWorkspaces(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
+  ): Promise<{
+    activeTenantId: string;
+    workspaces: readonly AuthorizedWorkspaceSummaryDto[];
+  }> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.listAuthorizedWorkspaces(actor);
+  }
+
+  @Post('auth/workspaces/switch')
+  @HttpCode(HttpStatus.OK)
+  public async switchWorkspace(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() dto?: SwitchWorkspaceRequestDto
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.switchActiveWorkspace(
+      actor,
+      dto ?? ({} as SwitchWorkspaceRequestDto),
+      authorization
+    );
+  }
+
+  @Post('auth/workspaces/create-additional')
+  @HttpCode(HttpStatus.CREATED)
+  public async createAdditionalWorkspace(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() dto?: CreateAdditionalWorkspaceRequestDto
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.createAdditionalWorkspaceForAuthenticatedFarmer(
+      actor,
+      dto ?? ({} as CreateAdditionalWorkspaceRequestDto),
+      authorization
+    );
+  }
+
+  @Post('voice/transcribe')
+  @HttpCode(HttpStatus.OK)
+  public async transcribeVoiceDraft(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() dto?: VoiceTranscribeRequestDto
+  ): Promise<VoiceTranscribeResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.transcribeFarmerVoiceDraft(
+      actor,
+      dto ?? { locale: actor.locale }
+    );
+  }
+
+  // ==========================================================================
   // 1. WORKSPACE BOOTSTRAP & TEAM MEMBERS
   // ==========================================================================
   @Post('workspaces/bootstrap')
@@ -106,9 +262,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: RegisterTenantMemberRequestDto
   ): Promise<FarmerUserAccountResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.registerTenantMember(
       actor,
       dto ?? ({} as RegisterTenantMemberRequestDto)
@@ -124,9 +286,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: CreateFarmRequestDto
   ): Promise<FarmResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.createFarm(
       actor,
       dto ?? ({} as CreateFarmRequestDto)
@@ -138,10 +306,16 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<FarmResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.listFarms(
       actor,
       page ? Number.parseInt(page, 10) : 1,
@@ -155,9 +329,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('includeFinancials') includeFinancials?: string
   ): Promise<FarmResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.getFarmById(
       actor,
       farmId,
@@ -171,9 +351,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: UpdateFarmRequestDto
   ): Promise<FarmResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.updateFarm(actor, farmId, dto ?? {});
   }
 
@@ -184,9 +370,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: AssignFarmManagementRequestDto
   ): Promise<FarmManagementAssignmentResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.assignFarmManagement(
       actor,
       farmId,
@@ -203,9 +395,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: CreateLandParcelRequestDto
   ): Promise<LandParcelResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.createLandParcel(
       actor,
       dto ?? ({} as CreateLandParcelRequestDto)
@@ -217,11 +415,17 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('farmId') farmId?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<LandParcelResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.listLandParcels(
       actor,
       farmId,
@@ -235,9 +439,15 @@ export class CoreDomainController {
     @Param('parcelId') parcelId: string,
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
-    @Headers('x-locale') locale?: string
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
   ): Promise<LandParcelResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.getLandParcelById(actor, parcelId);
   }
 
@@ -247,9 +457,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: UpdateLandParcelRequestDto
   ): Promise<LandParcelResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.updateLandParcel(actor, parcelId, dto ?? {});
   }
 
@@ -260,9 +476,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: AddLandRelationshipRequestDto
   ): Promise<LandRelationshipResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.addLandRelationship(
       actor,
       parcelId,
@@ -277,6 +499,7 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body()
     body?: {
       workflow:
@@ -289,7 +512,12 @@ export class CoreDomainController {
     parcelId: string;
     lifecycleStatus: 'VERIFIED';
   }> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.assertParcelEligibleForAdvancedWorkflow(
       actor,
       parcelId,
@@ -306,9 +534,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: CreatePlotRequestDto
   ): Promise<PlotResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.createPlot(
       actor,
       dto ?? ({} as CreatePlotRequestDto)
@@ -320,12 +554,18 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('farmId') farmId?: string,
     @Query('parcelId') parcelId?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<PlotResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.listPlots(
       actor,
       { farmId, parcelId },
@@ -339,9 +579,15 @@ export class CoreDomainController {
     @Param('plotId') plotId: string,
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
-    @Headers('x-locale') locale?: string
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
   ): Promise<PlotResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.getPlotById(actor, plotId);
   }
 
@@ -351,9 +597,15 @@ export class CoreDomainController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: UpdatePlotRequestDto
   ): Promise<PlotResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.domainService.updatePlot(actor, plotId, dto ?? {});
   }
 }

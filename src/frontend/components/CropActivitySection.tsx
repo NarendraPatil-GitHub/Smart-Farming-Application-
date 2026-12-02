@@ -35,6 +35,7 @@ import {
 } from '../../backend/core-domain/dto/crop-activity.dto';
 import { PendingOfflineActivityItem } from '../api/krishisetu-api.client';
 import { FarmerTranslations } from '../i18n/farmer-translations';
+import { FarmerVoiceInputButton } from './FarmerVoiceAndPwa';
 
 // Small 1x1 valid PNG base64 for quick field photo attachment when camera file picker isn't used
 const SAMPLE_FIELD_PHOTO_PNG_BASE64 =
@@ -788,6 +789,14 @@ export function StartCropModal(props: StartCropModalProps) {
               placeholder={t.cropNamePlaceholder}
               className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900"
             />
+            <FarmerVoiceInputButton
+              t={t}
+              locale="mr"
+              fieldContext="CROP_NAME"
+              currentValue={cropName}
+              onConfirmInsert={(text) => setCropName(text)}
+              testIdPrefix="voice-crop-name"
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -935,6 +944,14 @@ export function StartCropModal(props: StartCropModalProps) {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900"
+            />
+            <FarmerVoiceInputButton
+              t={t}
+              locale="mr"
+              fieldContext="ACTIVITY_NOTES"
+              currentValue={notes}
+              onConfirmInsert={(text) => setNotes(text)}
+              testIdPrefix="voice-crop-notes"
             />
           </div>
 
@@ -1555,6 +1572,14 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
               onChange={(e) => setDescriptionNotes(e.target.value)}
               placeholder="e.g. Morning watering completed across all rows"
               className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900"
+            />
+            <FarmerVoiceInputButton
+              t={t}
+              locale="mr"
+              fieldContext="ACTIVITY_NOTES"
+              currentValue={descriptionNotes}
+              onConfirmInsert={(text) => setDescriptionNotes(text)}
+              testIdPrefix="voice-activity-notes"
             />
           </div>
 

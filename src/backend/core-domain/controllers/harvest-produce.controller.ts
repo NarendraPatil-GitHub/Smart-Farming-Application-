@@ -32,13 +32,14 @@ import {
   UpdateProduceLotRequestDto,
   UpdateProduceLotStorageRequestDto,
 } from '../dto/harvest-produce.dto';
+import { CoreDomainService } from '../services/core-domain.service';
 import { HarvestProduceService } from '../services/harvest-produce.service';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
- * WU-P0-34 Harvest & Produce Lot Management REST API Controller (`/api/v1`)
+ * WU-P0-34 & GC-01 Harvest & Produce Lot Management REST API Controller (`/api/v1`)
  * Provides farmer-friendly APIs for:
  * - Recording multiple harvest events per crop cycle (`POST /api/v1/harvests`)
  * - Precision-safe unit conversion & quantity reconciliation (`KG`, `GRAM`, `QUINTAL`, `METRIC_TONNE`, `PIECE_UNIT`, `CRATE`, `OTHER`)
@@ -50,14 +51,24 @@ const UUID_REGEX =
 export class HarvestProduceController {
   constructor(
     @Inject(HarvestProduceService)
-    private readonly harvestProduceService: HarvestProduceService
+    private readonly harvestProduceService: HarvestProduceService,
+    @Inject(CoreDomainService)
+    private readonly domainService: CoreDomainService
   ) {}
 
-  private extractActorContext(
+  private async extractActorContext(
     tenantIdHeader?: string,
     userIdHeader?: string,
-    localeHeader?: string
-  ): RequestActorContext {
+    localeHeader?: string,
+    authorizationHeader?: string
+  ): Promise<RequestActorContext> {
+    if (authorizationHeader && authorizationHeader.trim().length > 0) {
+      return this.domainService.verifySessionBearerToken(
+        authorizationHeader,
+        localeHeader
+      );
+    }
+
     if (!tenantIdHeader || !UUID_REGEX.test(tenantIdHeader.trim())) {
       throwFarmerDomainError({
         status: HttpStatus.UNAUTHORIZED,
@@ -97,9 +108,15 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: CreateHarvestRequestDto
   ): Promise<HarvestRecordResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.createHarvest(
       actor,
       dto ?? ({} as CreateHarvestRequestDto)
@@ -111,6 +128,7 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('farmId') farmId?: string,
     @Query('plotId') plotId?: string,
     @Query('cropCycleId') cropCycleId?: string,
@@ -119,7 +137,12 @@ export class HarvestProduceController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<HarvestRecordResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.listHarvests(actor, {
       farmId,
       plotId,
@@ -136,9 +159,15 @@ export class HarvestProduceController {
     @Param('harvestId') harvestId: string,
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
-    @Headers('x-locale') locale?: string
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
   ): Promise<HarvestRecordResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.getHarvestById(actor, harvestId);
   }
 
@@ -148,9 +177,15 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: UpdateHarvestRequestDto
   ): Promise<HarvestRecordResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.updateHarvest(
       actor,
       harvestId,
@@ -164,13 +199,19 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('cropCycleId') cropCycleId?: string,
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<HarvestRecordResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.listHarvests(actor, {
       plotId,
       cropCycleId,
@@ -188,9 +229,15 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: Omit<CreateHarvestRequestDto, 'plotId'>
   ): Promise<HarvestRecordResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.createHarvest(actor, {
       ...(dto ?? ({} as CreateHarvestRequestDto)),
       plotId,
@@ -203,12 +250,18 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<HarvestRecordResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.listHarvests(actor, {
       cropCycleId,
       fromDate,
@@ -225,9 +278,15 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: Omit<CreateHarvestRequestDto, 'cropCycleId'>
   ): Promise<HarvestRecordResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.createHarvest(actor, {
       ...(dto ?? ({} as CreateHarvestRequestDto)),
       cropCycleId,
@@ -243,9 +302,15 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: CreateProduceLotRequestDto
   ): Promise<ProduceLotResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.createProduceLot(
       actor,
       dto ?? ({} as CreateProduceLotRequestDto)
@@ -257,6 +322,7 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('farmId') farmId?: string,
     @Query('plotId') plotId?: string,
     @Query('cropCycleId') cropCycleId?: string,
@@ -267,7 +333,12 @@ export class HarvestProduceController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<ProduceLotResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.listProduceLots(actor, {
       farmId,
       plotId,
@@ -286,9 +357,15 @@ export class HarvestProduceController {
     @Param('lotId') lotId: string,
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
-    @Headers('x-locale') locale?: string
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
   ): Promise<ProduceLotResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.getProduceLotById(actor, lotId);
   }
 
@@ -298,9 +375,15 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: UpdateProduceLotRequestDto
   ): Promise<ProduceLotResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.updateProduceLot(
       actor,
       lotId,
@@ -314,9 +397,15 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: UpdateProduceLotStorageRequestDto
   ): Promise<ProduceLotResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.updateProduceLotStorage(
       actor,
       lotId,
@@ -330,10 +419,16 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<ProduceLotResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.listProduceLots(actor, {
       harvestId,
       page: page ? Number.parseInt(page, 10) : 1,
@@ -348,9 +443,15 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: Omit<CreateProduceLotRequestDto, 'harvestId'>
   ): Promise<ProduceLotResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.createProduceLot(actor, {
       ...(dto ?? ({} as CreateProduceLotRequestDto)),
       harvestId,
@@ -362,11 +463,17 @@ export class HarvestProduceController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('farmId') farmId?: string,
     @Query('plotId') plotId?: string,
     @Query('cropCycleId') cropCycleId?: string
   ): Promise<ProduceInventoryOverviewDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.harvestProduceService.getInventoryOverview(actor, {
       farmId,
       plotId,

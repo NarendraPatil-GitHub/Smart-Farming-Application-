@@ -1,4 +1,12 @@
 import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { resolve, sep } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import { FoundationConfigService } from '../../../foundation/config/foundation-config.service';
 import { IntegrationsConfigService } from '../../config/integrations-config.service';
@@ -36,11 +44,13 @@ const ALLOWED_STORAGE_MIME_TYPES: ReadonlySet<string> = new Set([
 const MAX_PRESIGNED_TTL_SECONDS = 15 * 60; // 15 minutes per INT-11
 
 /**
- * WU-P0-30 Category 4: File / Object Storage Deterministic Mock Adapter (`FILE_OBJECT_STORAGE` / `INT-11`)
+ * WU-P0-30 / GC-01 Category 4: File / Object Storage Deterministic Mock Adapter (`FILE_OBJECT_STORAGE` / `INT-11`)
  * - Upload, retrieve, head, delete, and presigned URL generation compatible with S3/MinIO
  * - Strict SHA-256 content checksum verification
  * - MIME type and max object size validation
  * - Tenant-scoped object paths (`tenantId/objectKey`)
+ * - Optional filesystem persistence (`LOCAL_STORAGE_PERSIST_DIR`) with strict path-confinement so
+ *   uploaded farmer photographs survive backend server restarts
  * - WORM compliance retention lock protection for `AUDIT_WORM_WITNESS` bucket objects
  */
 @Injectable()
@@ -63,6 +73,89 @@ export class MockFileObjectStorageAdapter
       integrationsConfig.config.circuitBreakerFailureThreshold,
       integrationsConfig.config.circuitBreakerOpenDurationMs
     );
+    this.getPersistBaseDir();
+  }
+
+  public getPersistBaseDir(): string | null {
+    const raw =
+      this.foundationConfig.config.localStoragePersistDir?.trim() || 'memory://';
+    if (raw === 'memory://') {
+      return null;
+    }
+    const baseDir = resolve(process.cwd(), raw);
+    mkdirSync(baseDir, { recursive: true });
+    return baseDir;
+  }
+
+  private resolvePersistedPaths(scopedObjectKey: string): {
+    metaPath: string;
+    binPath: string;
+  } | null {
+    const baseDir = this.getPersistBaseDir();
+    if (!baseDir) {
+      return null;
+    }
+    const keyHash = createHash('sha256')
+      .update(scopedObjectKey, 'utf8')
+      .digest('hex');
+    const metaPath = resolve(baseDir, `${keyHash}.meta.json`);
+    const binPath = resolve(baseDir, `${keyHash}.bin`);
+    if (
+      !metaPath.startsWith(baseDir + sep) ||
+      !binPath.startsWith(baseDir + sep)
+    ) {
+      return null;
+    }
+    return { metaPath, binPath };
+  }
+
+  private loadStoredObject(scopedObjectKey: string): StoredMockObject | undefined {
+    const inMemory = this.objectsByKey.get(scopedObjectKey);
+    if (inMemory) {
+      return inMemory;
+    }
+    const paths = this.resolvePersistedPaths(scopedObjectKey);
+    if (!paths || !existsSync(paths.metaPath) || !existsSync(paths.binPath)) {
+      return undefined;
+    }
+    try {
+      const metadata = JSON.parse(
+        readFileSync(paths.metaPath, 'utf8')
+      ) as ObjectStorageMetadata;
+      const content = new Uint8Array(readFileSync(paths.binPath));
+      const loaded: StoredMockObject = { metadata, content };
+      this.objectsByKey.set(scopedObjectKey, loaded);
+      return loaded;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private persistStoredObject(
+    scopedObjectKey: string,
+    obj: StoredMockObject
+  ): void {
+    this.objectsByKey.set(scopedObjectKey, obj);
+    const paths = this.resolvePersistedPaths(scopedObjectKey);
+    if (!paths) {
+      return;
+    }
+    writeFileSync(paths.metaPath, JSON.stringify(obj.metadata, null, 2), 'utf8');
+    writeFileSync(paths.binPath, Buffer.from(obj.content));
+  }
+
+  private removeStoredObject(scopedObjectKey: string): void {
+    this.objectsByKey.delete(scopedObjectKey);
+    const paths = this.resolvePersistedPaths(scopedObjectKey);
+    if (!paths) {
+      return;
+    }
+    try {
+      if (existsSync(paths.metaPath)) unlinkSync(paths.metaPath);
+      if (existsSync(paths.binPath)) unlinkSync(paths.binPath);
+    } catch {
+      // Ignore file removal issues
+    }
   }
 
   private resolveBucketName(purpose: StorageBucketPurpose): string {
@@ -154,7 +247,7 @@ export class MockFileObjectStorageAdapter
           request.objectKey
         );
 
-        const existing = this.objectsByKey.get(scopedObjectKey);
+        const existing = this.loadStoredObject(scopedObjectKey);
         if (existing && existing.metadata.wormComplianceLocked) {
           throw this.createError(
             'ERR_STORAGE_WORM_RETENTION_LOCKED',
@@ -192,7 +285,7 @@ export class MockFileObjectStorageAdapter
           customMetadata: { ...(request.metadata ?? {}) },
         };
 
-        this.objectsByKey.set(scopedObjectKey, {
+        this.persistStoredObject(scopedObjectKey, {
           metadata,
           content: new Uint8Array(request.content),
         });
@@ -220,7 +313,7 @@ export class MockFileObjectStorageAdapter
           request.bucketPurpose,
           request.objectKey
         );
-        const stored = this.objectsByKey.get(scopedObjectKey);
+        const stored = this.loadStoredObject(scopedObjectKey);
         if (!stored) {
           throw this.createError(
             'ERR_STORAGE_OBJECT_NOT_FOUND',
@@ -260,7 +353,7 @@ export class MockFileObjectStorageAdapter
           request.bucketPurpose,
           request.objectKey
         );
-        const stored = this.objectsByKey.get(scopedObjectKey);
+        const stored = this.loadStoredObject(scopedObjectKey);
         if (!stored) {
           throw this.createError(
             'ERR_STORAGE_OBJECT_NOT_FOUND',
@@ -297,7 +390,7 @@ export class MockFileObjectStorageAdapter
           request.bucketPurpose,
           request.objectKey
         );
-        const stored = this.objectsByKey.get(scopedObjectKey);
+        const stored = this.loadStoredObject(scopedObjectKey);
         if (!stored) {
           throw this.createError(
             'ERR_STORAGE_OBJECT_NOT_FOUND',
@@ -323,7 +416,7 @@ export class MockFileObjectStorageAdapter
           );
         }
 
-        this.objectsByKey.delete(scopedObjectKey);
+        this.removeStoredObject(scopedObjectKey);
         return {
           ...this.buildMockMeta(correlationId),
           deleted: true,

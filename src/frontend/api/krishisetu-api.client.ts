@@ -1,6 +1,9 @@
 import { SupportedFarmerLocale } from '../../backend/core-domain/common/farmer-ux-feedback';
 import {
+  AuthenticatedFarmerSessionResponseDto,
+  AuthorizedWorkspaceSummaryDto,
   BootstrapFarmerWorkspaceRequestDto,
+  CreateAdditionalWorkspaceRequestDto,
   CreateFarmRequestDto,
   CreateLandParcelRequestDto,
   CreatePlotRequestDto,
@@ -10,9 +13,14 @@ import {
   LandParcelResponseDto,
   PaginatedListResponse,
   PlotResponseDto,
+  RequestLoginOtpDto,
+  RequestLoginOtpResponseDto,
   UpdateFarmRequestDto,
   UpdateLandParcelRequestDto,
   UpdatePlotRequestDto,
+  VerifyLoginOtpDto,
+  VoiceTranscribeRequestDto,
+  VoiceTranscribeResponseDto,
 } from '../../backend/core-domain/dto/core-domain.dto';
 import {
   CreateCropCycleRequestDto,
@@ -38,6 +46,9 @@ import {
 } from '../../backend/core-domain/dto/harvest-produce.dto';
 
 export interface ActiveFarmerSession {
+  readonly sessionId?: string;
+  readonly sessionToken?: string;
+  readonly expiresAtIso?: string;
   readonly tenantId: string;
   readonly tenantCode: string;
   readonly workspaceName: string;
@@ -47,6 +58,36 @@ export interface ActiveFarmerSession {
   readonly phoneE164: string;
   readonly primaryRole: DomainRole;
   readonly locale: SupportedFarmerLocale;
+  readonly canManageFarms?: boolean;
+  readonly canManageParcels?: boolean;
+  readonly canManagePlots?: boolean;
+  readonly canViewFinancials?: boolean;
+  readonly availableWorkspaces?: readonly AuthorizedWorkspaceSummaryDto[];
+}
+
+export function mapAuthSessionDtoToActiveSession(
+  dto: AuthenticatedFarmerSessionResponseDto,
+  fallbackLocale?: SupportedFarmerLocale
+): ActiveFarmerSession {
+  return {
+    sessionId: dto.sessionId,
+    sessionToken: dto.sessionToken,
+    expiresAtIso: dto.expiresAtIso,
+    tenantId: dto.activeWorkspace.tenantId,
+    tenantCode: dto.activeWorkspace.tenantCode,
+    workspaceName: dto.activeWorkspace.workspaceName,
+    userId: dto.farmer.userId,
+    publicDisplayId: dto.farmer.publicDisplayId,
+    displayName: dto.farmer.displayName,
+    phoneE164: dto.farmer.phoneE164 ?? '',
+    primaryRole: dto.activeWorkspace.primaryRole,
+    locale: dto.farmer.preferredLocale ?? fallbackLocale ?? 'en',
+    canManageFarms: dto.activeWorkspace.canManageFarms,
+    canManageParcels: dto.activeWorkspace.canManageParcels,
+    canManagePlots: dto.activeWorkspace.canManagePlots,
+    canViewFinancials: dto.activeWorkspace.canViewFinancials,
+    availableWorkspaces: dto.availableWorkspaces,
+  };
 }
 
 export interface PendingOfflineActivityItem {
@@ -329,12 +370,147 @@ export class KrishiSetuApiClient {
   }
 
   private buildHeaders(session: ActiveFarmerSession): HeadersInit {
-    return {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'x-tenant-id': session.tenantId,
       'x-user-id': session.userId,
       'x-locale': session.locale,
     };
+    if (session.sessionToken) {
+      headers['Authorization'] = `Bearer ${session.sessionToken}`;
+    }
+    return headers;
+  }
+
+  // ==========================================================================
+  // GC-01.1: OTP AUTHENTICATION, SESSION & LOGOUT
+  // ==========================================================================
+  public async requestLoginOtp(
+    dto: RequestLoginOtpDto,
+    locale: SupportedFarmerLocale = 'en'
+  ): Promise<RequestLoginOtpResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/auth/otp/request`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-locale': locale,
+      },
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<RequestLoginOtpResponseDto>(res);
+  }
+
+  public async verifyLoginOtp(
+    dto: VerifyLoginOtpDto,
+    locale: SupportedFarmerLocale = 'en'
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/auth/otp/verify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-locale': locale,
+      },
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AuthenticatedFarmerSessionResponseDto>(res);
+  }
+
+  public async getAuthenticatedSession(
+    sessionOrToken: ActiveFarmerSession | string,
+    locale: SupportedFarmerLocale = 'en'
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const token =
+      typeof sessionOrToken === 'string'
+        ? sessionOrToken
+        : (sessionOrToken.sessionToken ?? '');
+    const effectiveLocale =
+      typeof sessionOrToken === 'string'
+        ? locale
+        : (sessionOrToken.locale ?? locale);
+    const res = await fetch(`${this.baseUrl}/api/v1/auth/session`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'x-locale': effectiveLocale,
+      },
+    });
+    return parseApiResponse<AuthenticatedFarmerSessionResponseDto>(res);
+  }
+
+  public async logoutSession(session: ActiveFarmerSession): Promise<{
+    loggedOut: true;
+    revokedSessionId: string;
+  }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/auth/logout`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<{
+      loggedOut: true;
+      revokedSessionId: string;
+    }>(res);
+  }
+
+  // ==========================================================================
+  // GC-01.3: AUTHORIZED WORKSPACE LISTING & SWITCHING
+  // ==========================================================================
+  public async listAuthorizedWorkspaces(
+    session: ActiveFarmerSession
+  ): Promise<{
+    activeTenantId: string;
+    workspaces: readonly AuthorizedWorkspaceSummaryDto[];
+  }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/auth/workspaces`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<{
+      activeTenantId: string;
+      workspaces: readonly AuthorizedWorkspaceSummaryDto[];
+    }>(res);
+  }
+
+  public async switchWorkspace(
+    session: ActiveFarmerSession,
+    targetTenantId: string
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/auth/workspaces/switch`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify({ targetTenantId }),
+    });
+    return parseApiResponse<AuthenticatedFarmerSessionResponseDto>(res);
+  }
+
+  public async createAdditionalWorkspace(
+    session: ActiveFarmerSession,
+    dto: CreateAdditionalWorkspaceRequestDto
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/auth/workspaces/create-additional`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<AuthenticatedFarmerSessionResponseDto>(res);
+  }
+
+  // ==========================================================================
+  // GC-01.5: FARMER VOICE INPUT TRANSCRIPTION
+  // ==========================================================================
+  public async transcribeVoiceDraft(
+    session: ActiveFarmerSession,
+    dto: VoiceTranscribeRequestDto
+  ): Promise<VoiceTranscribeResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/voice/transcribe`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<VoiceTranscribeResponseDto>(res);
   }
 
   public async bootstrapWorkspace(
@@ -351,12 +527,20 @@ export class KrishiSetuApiClient {
   }
 
   /**
-   * Ensures the saved farmer session exists in the active backend database
-   * (especially helpful when PGLite in-memory restarts during dev sessions).
+   * Validates an authenticated Bearer session token against the backend when present,
+   * or ensures legacy/test bootstrap workspace exists when no token is attached.
    */
   public async ensureSessionReady(
     session: ActiveFarmerSession
   ): Promise<ActiveFarmerSession> {
+    if (session.sessionToken) {
+      const verified = await this.getAuthenticatedSession(
+        session.sessionToken,
+        session.locale
+      );
+      return mapAuthSessionDtoToActiveSession(verified, session.locale);
+    }
+
     await this.bootstrapWorkspace({
       tenantId: session.tenantId,
       userId: session.userId,

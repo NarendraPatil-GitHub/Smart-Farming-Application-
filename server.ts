@@ -47,7 +47,7 @@ async function startServer(): Promise<void> {
   const port = configService.config.port;
   app.listen(port, '0.0.0.0', () => {
     console.log(
-      `[KRISHISETU-FOUNDATION] WU-P0-29 Server listening on http://0.0.0.0:${port} (mode=${configService.config.deploymentMode}, db=${configService.config.dbEngineMode})`
+      `[KRISHISETU-FOUNDATION] WU-P0-29 Server listening on http://0.0.0.0:${port} (mode=${configService.config.deploymentMode}, db=${configService.config.dbEngineMode}, pgliteDir=${configService.config.pgliteDataDir}, storageDir=${configService.config.localStoragePersistDir})`
     );
   });
 }

@@ -235,6 +235,66 @@ export const FARMER_FEEDBACK_CATALOG: Readonly<
       mr: 'हा शेतमाल लॉट आता तुमच्या साठवणूक साठ्यात दिसून येईल.',
     },
   },
+  AUTH_OTP_SENT_SUCCESS: {
+    message: {
+      en: 'Verification OTP sent to your mobile number.',
+      hi: 'आपके मोबाइल नंबर पर सत्यापन ओटीपी (OTP) भेजा गया है।',
+      mr: 'तुमच्या मोबाईल नंबरवर पडताळणी ओटीपी (OTP) पाठवला आहे.',
+    },
+    nextStepHint: {
+      en: 'Enter the 6-digit verification code to sign in to your farm workspace.',
+      hi: 'अपने खेत खाते में लॉगिन करने के लिए 6 अंकों का कोड दर्ज करें।',
+      mr: 'तुमच्या शेत खात्यात प्रवेश करण्यासाठी ६ अंकी ओटीपी प्रविष्ट करा.',
+    },
+  },
+  AUTH_LOGIN_VERIFIED_SUCCESS: {
+    message: {
+      en: 'Signed in to your KrishiSetu farm workspace.',
+      hi: 'कृषिसेतु खेत खाते में आपका स्वागत है।',
+      mr: 'कृषिसेतू शेत खात्यात आपले स्वागत आहे.',
+    },
+    nextStepHint: {
+      en: 'Your saved farms, land parcels, plots, crops, and produce lots are ready.',
+      hi: 'आपके सुरक्षित खेत, ज़मीन, प्लॉट, फसलें और उपज लॉट तैयार हैं।',
+      mr: 'तुमची जतन केलेली शेते, गट, प्लॉट, पिके आणि शेतमाल लॉट तयार आहेत.',
+    },
+  },
+  AUTH_LOGOUT_SUCCESS: {
+    message: {
+      en: 'You have been signed out safely.',
+      hi: 'आप सुरक्षित रूप से लॉगआउट हो गए हैं।',
+      mr: 'तुम्ही सुरक्षितपणे लॉगआउट झाला आहात.',
+    },
+    nextStepHint: {
+      en: 'Your farm records remain safely stored for your next sign-in.',
+      hi: 'आपका खेत रिकॉर्ड अगली बार लॉगिन करने के लिए सुरक्षित है।',
+      mr: 'तुमच्या शेताची सर्व माहिती पुढील लॉगिनसाठी सुरक्षित ठेवली आहे.',
+    },
+  },
+  WORKSPACE_SWITCHED_SUCCESS: {
+    message: {
+      en: 'Switched to the selected farmer workspace.',
+      hi: 'चयनित किसान खाते पर स्विच किया गया।',
+      mr: 'निवडलेल्या शेतकरी खात्यावर स्विच केले आहे.',
+    },
+    nextStepHint: {
+      en: 'All farms, parcels, plots, crops, and produce now reflect this workspace.',
+      hi: 'अब सभी खेत, प्लॉट, फसलें और उपज इस खाते के अनुसार दिखाई देंगे।',
+      mr: 'आता सर्व शेते, गट, प्लॉट आणि पिके या खात्यानुसार दिसतील.',
+    },
+  },
+  VOICE_DRAFT_TRANSCRIBED_SUCCESS: {
+    message: {
+      en: 'Voice note converted to text draft.',
+      hi: 'आवाज़ से टेक्स्ट ड्राफ्ट तैयार हो गया है।',
+      mr: 'आवाजाचे मजकूर मसुद्यात (ड्राफ्ट) रूपांतर झाले आहे.',
+    },
+    nextStepHint: {
+      en: 'Please review or edit the text below before confirming.',
+      hi: 'कृपया पुष्टि करने से पहले नीचे दिए गए टेक्स्ट की जांच या सुधार करें।',
+      mr: 'कृपया निश्चित करण्यापूर्वी खालील मजकूर तपासा किंवा दुरुस्त करा.',
+    },
+  },
 };
 
 export function buildFarmerFeedback(

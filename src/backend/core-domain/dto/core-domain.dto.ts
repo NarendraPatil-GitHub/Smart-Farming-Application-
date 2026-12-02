@@ -6,6 +6,7 @@ import {
   AreaValidationStatus,
   GeoJsonMultiPolygon,
   GeoJsonPolygon,
+  SupportedAreaUnit,
   SupportedGeoJsonBoundary,
 } from '../spatial/geospatial-validation.service';
 
@@ -48,6 +49,8 @@ export interface RequestActorContext {
   readonly tenantId: string;
   readonly userId: string;
   readonly locale: SupportedFarmerLocale;
+  readonly sessionId?: string;
+  readonly phoneE164?: string;
 }
 
 export interface PaginatedListResponse<T> {
@@ -55,6 +58,125 @@ export interface PaginatedListResponse<T> {
   readonly totalCount: number;
   readonly page: number;
   readonly pageSize: number;
+}
+
+// ============================================================================
+// GC-01 AUTHENTICATION, OTP, SESSION & WORKSPACE SWITCHING DTOs
+// ============================================================================
+export interface RequestLoginOtpDto {
+  readonly phoneE164: string;
+  readonly clientDeviceFingerprint?: string;
+  readonly idempotencyKey?: string;
+  readonly preferredLocale?: SupportedFarmerLocale;
+}
+
+export interface RequestLoginOtpResponseDto {
+  readonly challengeId: string;
+  readonly phoneE164: string;
+  readonly maskedPhone: string;
+  readonly isExistingFarmer: boolean;
+  readonly genericStatus: string;
+  readonly farmerFriendlyMessage: string;
+  readonly feedback: FarmerFriendlyFeedback;
+  readonly expiresInSeconds: number;
+  readonly resendCooldownSeconds: number;
+  readonly resendAvailableInSeconds: number;
+  readonly existingWorkspaceCount: number;
+  readonly testOnlyDeterministicOtp?: string;
+  readonly devTestOtpCode?: string;
+}
+
+export interface VerifyLoginOtpDto {
+  readonly challengeId: string;
+  readonly phoneE164: string;
+  readonly otpCode: string;
+  readonly farmerName?: string;
+  readonly villageOrFarmGroupName?: string;
+  readonly primaryRole?: DomainRole;
+  readonly preferredLocale?: SupportedFarmerLocale;
+  readonly clientDeviceFingerprint?: string;
+  readonly targetTenantId?: string;
+  readonly sessionTtlSeconds?: number;
+}
+
+export interface AuthorizedWorkspaceSummaryDto {
+  readonly tenantId: string;
+  readonly tenantCode: string;
+  readonly workspaceName: string;
+  readonly primaryLocale: SupportedFarmerLocale;
+  readonly userId: string;
+  readonly publicDisplayId: string;
+  readonly displayName: string;
+  readonly farmerDisplayName: string;
+  readonly phoneE164: string;
+  readonly membershipRole: DomainRole;
+  readonly primaryRole: DomainRole;
+  readonly role: DomainRole;
+  readonly canManageFarms: boolean;
+  readonly canManageParcels: boolean;
+  readonly canManagePlots: boolean;
+  readonly canViewFinancials: boolean;
+  readonly associatedFarmCount: number;
+  readonly farmCount: number;
+  readonly primaryFarmName: string | null;
+  readonly isCurrentWorkspace: boolean;
+  readonly isCurrent: boolean;
+}
+
+export interface AuthenticatedFarmerSessionResponseDto {
+  readonly sessionId: string;
+  readonly sessionToken: string;
+  readonly expiresAtIso: string;
+  readonly tenantId: string;
+  readonly tenantCode: string;
+  readonly workspaceName: string;
+  readonly userId: string;
+  readonly publicDisplayId: string;
+  readonly displayName: string;
+  readonly phoneE164: string;
+  readonly primaryRole: DomainRole;
+  readonly farmer: FarmerUserAccountResponseDto;
+  readonly activeWorkspace: AuthorizedWorkspaceSummaryDto;
+  readonly availableWorkspaces: readonly AuthorizedWorkspaceSummaryDto[];
+  readonly workspaces: readonly AuthorizedWorkspaceSummaryDto[];
+  readonly feedback: FarmerFriendlyFeedback;
+}
+
+export interface SwitchWorkspaceRequestDto {
+  readonly targetTenantId: string;
+}
+
+export interface CreateAdditionalWorkspaceRequestDto {
+  readonly workspaceName: string;
+  readonly farmerName?: string;
+  readonly farmerDisplayName?: string;
+  readonly primaryRole?: DomainRole;
+  readonly preferredLocale?: SupportedFarmerLocale;
+}
+
+export interface VoiceTranscribeRequestDto {
+  readonly locale: SupportedFarmerLocale;
+  readonly fieldContext?: string;
+  readonly fieldContextHint?: string;
+  readonly audioBase64?: string;
+  readonly audioDurationSeconds?: number;
+  readonly deterministicScenarioHint?:
+    | 'IRRIGATION_LOG'
+    | 'NEEM_SPRAY_LOG'
+    | 'LOW_CONFIDENCE_NOISY';
+}
+
+export interface VoiceTranscribeResponseDto {
+  readonly transcriptId: string;
+  readonly locale: SupportedFarmerLocale;
+  readonly detectedLanguage: SupportedFarmerLocale;
+  readonly transcriptText: string;
+  readonly transcript: string;
+  readonly confidenceScore: number;
+  readonly requiresFarmerConfirmation: true;
+  readonly autoExecutionPermitted: false;
+  readonly providerMode: 'DETERMINISTIC_MOCK_STT';
+  readonly mockTranscriptDisclaimer: string;
 }
 
 // ============================================================================
@@ -110,7 +232,9 @@ export interface CreateFarmRequestDto {
   readonly districtName: string;
   readonly talukaName: string;
   readonly villageName: string;
-  readonly declaredAreaHectares: number;
+  readonly declaredAreaHectares?: number;
+  readonly declaredAreaValue?: number | string;
+  readonly declaredAreaUnit?: SupportedAreaUnit;
   readonly primaryOwnerUserId?: string;
   readonly primaryOperatorUserId?: string;
   readonly boundaryGeoJson?: SupportedGeoJsonBoundary;
@@ -124,6 +248,8 @@ export interface UpdateFarmRequestDto {
   readonly talukaName?: string;
   readonly villageName?: string;
   readonly declaredAreaHectares?: number;
+  readonly declaredAreaValue?: number | string;
+  readonly declaredAreaUnit?: SupportedAreaUnit;
   readonly farmStatus?: FarmLifecycleStatus;
   readonly notes?: string;
 }
@@ -187,7 +313,9 @@ export interface CreateLandParcelRequestDto {
   readonly talukaName: string;
   readonly villageName: string;
   readonly surveyOrGatNumber: string;
-  readonly declaredAreaHectares: number;
+  readonly declaredAreaHectares?: number;
+  readonly declaredAreaValue?: number | string;
+  readonly declaredAreaUnit?: SupportedAreaUnit;
   readonly boundaryGeoJson: SupportedGeoJsonBoundary;
   readonly areaDiscrepancyAcknowledged?: boolean;
   readonly ownerOverrideReason?: string;
@@ -209,6 +337,8 @@ export interface UpdateLandParcelRequestDto {
   readonly parcelName?: string;
   readonly surveyOrGatNumber?: string;
   readonly declaredAreaHectares?: number;
+  readonly declaredAreaValue?: number | string;
+  readonly declaredAreaUnit?: SupportedAreaUnit;
   readonly boundaryGeoJson?: SupportedGeoJsonBoundary;
   readonly areaDiscrepancyAcknowledged?: boolean;
   readonly ownerOverrideReason?: string;
@@ -282,7 +412,9 @@ export interface CreatePlotRequestDto {
   readonly parcelId: string;
   readonly plotName: string;
   readonly plotCode?: string;
-  readonly declaredAreaHectares: number;
+  readonly declaredAreaHectares?: number;
+  readonly declaredAreaValue?: number | string;
+  readonly declaredAreaUnit?: SupportedAreaUnit;
   readonly boundaryGeoJson: SupportedGeoJsonBoundary;
   readonly areaDiscrepancyAcknowledged?: boolean;
   readonly ownerOverrideReason?: string;
@@ -295,6 +427,8 @@ export interface CreatePlotRequestDto {
 export interface UpdatePlotRequestDto {
   readonly plotName?: string;
   readonly declaredAreaHectares?: number;
+  readonly declaredAreaValue?: number | string;
+  readonly declaredAreaUnit?: SupportedAreaUnit;
   readonly boundaryGeoJson?: SupportedGeoJsonBoundary;
   readonly areaDiscrepancyAcknowledged?: boolean;
   readonly ownerOverrideReason?: string;

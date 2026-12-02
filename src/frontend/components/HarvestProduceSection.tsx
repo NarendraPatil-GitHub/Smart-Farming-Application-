@@ -42,6 +42,7 @@ import {
 } from '../../backend/core-domain/dto/harvest-produce.dto';
 import { PendingOfflineHarvestItem } from '../api/krishisetu-api.client';
 import { FarmerTranslations } from '../i18n/farmer-translations';
+import { FarmerVoiceInputButton } from './FarmerVoiceAndPwa';
 
 const SAMPLE_HARVEST_PHOTO_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -1427,6 +1428,14 @@ export function RecordHarvestModal(props: RecordHarvestModalProps) {
                 onChange={(e) => setHarvestNotes(e.target.value)}
                 className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900"
               />
+              <FarmerVoiceInputButton
+                t={t}
+                locale="mr"
+                fieldContext="HARVEST_NOTES"
+                currentValue={harvestNotes}
+                onConfirmInsert={(text) => setHarvestNotes(text)}
+                testIdPrefix="voice-harvest-notes"
+              />
             </div>
 
             {/* Progressive Disclosure Toggle for Optional Quality, Labour, Cost & Photo */}
@@ -1925,6 +1934,14 @@ export function CreateOrEditProduceLotModal(
                 value={qualityNotes}
                 onChange={(e) => setQualityNotes(e.target.value)}
                 className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900"
+              />
+              <FarmerVoiceInputButton
+                t={t}
+                locale="mr"
+                fieldContext="LOT_NOTES"
+                currentValue={qualityNotes}
+                onConfirmInsert={(text) => setQualityNotes(text)}
+                testIdPrefix="voice-lot-notes"
               />
             </div>
 

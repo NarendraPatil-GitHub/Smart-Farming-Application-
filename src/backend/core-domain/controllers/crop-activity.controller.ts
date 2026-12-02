@@ -29,13 +29,14 @@ import {
   UpdateCropCycleRequestDto,
   UpdateFarmActivityRequestDto,
 } from '../dto/crop-activity.dto';
+import { CoreDomainService } from '../services/core-domain.service';
 import { CropActivityService } from '../services/crop-activity.service';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
- * WU-P0-33 Crop Cycle & Farm Activity Management REST API Controller (`/api/v1`)
+ * WU-P0-33 & GC-01 Crop Cycle & Farm Activity Management REST API Controller (`/api/v1`)
  * Provides farmer-friendly APIs for:
  * - Crop Cycle lifecycle (`PLANNED`, `ACTIVE`, `COMPLETED`, `CANCELLED`)
  * - 13 Farm Activity types with dynamic attributes, idempotent `clientActivityId`,
@@ -45,14 +46,24 @@ const UUID_REGEX =
 export class CropActivityController {
   constructor(
     @Inject(CropActivityService)
-    private readonly cropActivityService: CropActivityService
+    private readonly cropActivityService: CropActivityService,
+    @Inject(CoreDomainService)
+    private readonly domainService: CoreDomainService
   ) {}
 
-  private extractActorContext(
+  private async extractActorContext(
     tenantIdHeader?: string,
     userIdHeader?: string,
-    localeHeader?: string
-  ): RequestActorContext {
+    localeHeader?: string,
+    authorizationHeader?: string
+  ): Promise<RequestActorContext> {
+    if (authorizationHeader && authorizationHeader.trim().length > 0) {
+      return this.domainService.verifySessionBearerToken(
+        authorizationHeader,
+        localeHeader
+      );
+    }
+
     if (!tenantIdHeader || !UUID_REGEX.test(tenantIdHeader.trim())) {
       throwFarmerDomainError({
         status: HttpStatus.UNAUTHORIZED,
@@ -92,9 +103,15 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: CreateCropCycleRequestDto
   ): Promise<CropCycleResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.createCropCycle(
       actor,
       dto ?? ({} as CreateCropCycleRequestDto)
@@ -106,13 +123,19 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('farmId') farmId?: string,
     @Query('plotId') plotId?: string,
     @Query('status') status?: CropCycleLifecycleStatus,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<CropCycleResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.listCropCycles(actor, {
       farmId,
       plotId,
@@ -127,9 +150,15 @@ export class CropActivityController {
     @Param('cropCycleId') cropCycleId: string,
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
-    @Headers('x-locale') locale?: string
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
   ): Promise<CropCycleResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.getCropCycleById(actor, cropCycleId);
   }
 
@@ -139,9 +168,15 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: UpdateCropCycleRequestDto
   ): Promise<CropCycleResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.updateCropCycle(
       actor,
       cropCycleId,
@@ -156,9 +191,15 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() body?: { actualHarvestDate?: string; notes?: string }
   ): Promise<CropCycleResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.updateCropCycle(actor, cropCycleId, {
       targetStatus: 'COMPLETED',
       actualHarvestDate: body?.actualHarvestDate,
@@ -173,9 +214,15 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() body?: { notes?: string }
   ): Promise<CropCycleResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.updateCropCycle(actor, cropCycleId, {
       targetStatus: 'CANCELLED',
       notes: body?.notes,
@@ -188,11 +235,17 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('status') status?: CropCycleLifecycleStatus,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<CropCycleResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.listCropCycles(actor, {
       plotId,
       status,
@@ -208,9 +261,15 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: Omit<CreateCropCycleRequestDto, 'plotId'>
   ): Promise<CropCycleResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.createCropCycle(actor, {
       ...(dto ?? ({} as CreateCropCycleRequestDto)),
       plotId,
@@ -226,9 +285,15 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: CreateFarmActivityRequestDto
   ): Promise<FarmActivityResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.recordFarmActivity(
       actor,
       dto ?? ({} as CreateFarmActivityRequestDto)
@@ -240,6 +305,7 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('farmId') farmId?: string,
     @Query('plotId') plotId?: string,
     @Query('cropCycleId') cropCycleId?: string,
@@ -249,7 +315,12 @@ export class CropActivityController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.listFarmActivities(actor, {
       farmId,
       plotId,
@@ -267,9 +338,15 @@ export class CropActivityController {
     @Param('activityId') activityId: string,
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
-    @Headers('x-locale') locale?: string
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
   ): Promise<FarmActivityResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.getFarmActivityById(actor, activityId);
   }
 
@@ -279,9 +356,15 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: UpdateFarmActivityRequestDto
   ): Promise<FarmActivityResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.updateFarmActivity(
       actor,
       activityId,
@@ -295,13 +378,19 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('activityType') activityType?: FarmActivityType,
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.listFarmActivities(actor, {
       cropCycleId,
       activityType,
@@ -319,9 +408,15 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: Omit<CreateFarmActivityRequestDto, 'cropCycleId'>
   ): Promise<FarmActivityResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.recordFarmActivity(actor, {
       ...(dto ?? ({} as CreateFarmActivityRequestDto)),
       cropCycleId,
@@ -334,6 +429,7 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Query('cropCycleId') cropCycleId?: string,
     @Query('activityType') activityType?: FarmActivityType,
     @Query('fromDate') fromDate?: string,
@@ -341,7 +437,12 @@ export class CropActivityController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string
   ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.listFarmActivities(actor, {
       plotId,
       cropCycleId,
@@ -360,9 +461,15 @@ export class CropActivityController {
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
     @Body() dto?: Omit<CreateFarmActivityRequestDto, 'plotId'>
   ): Promise<FarmActivityResponseDto> {
-    const actor = this.extractActorContext(tenantId, userId, locale);
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
     return this.cropActivityService.recordFarmActivity(actor, {
       ...(dto ?? ({} as CreateFarmActivityRequestDto)),
       plotId,

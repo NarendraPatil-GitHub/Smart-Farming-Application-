@@ -12,6 +12,8 @@ export interface FoundationEnvironmentConfig {
   readonly standaloneImplicitTenantId: string | null;
   readonly adapterMode: AdapterMode;
   readonly dbEngineMode: DbEngineMode;
+  readonly pgliteDataDir: string;
+  readonly localStoragePersistDir: string;
   readonly dbMigratorUrl: string | null;
   readonly dbAppUserUrl: string | null;
   readonly localDevKmsKekId: string;
@@ -315,6 +317,41 @@ export class FoundationConfigService {
       );
     }
 
+    const defaultPersistMode =
+      rawNodeEnv === 'development' && !rawEnv.VITEST;
+    const rawLocalStorageDir = rawEnv.LOCAL_STORAGE_PERSIST_DIR?.trim() || '';
+    const rawPgliteDir = rawEnv.PGLITE_DATA_DIR?.trim() || '';
+
+    let localStoragePersistDir: string;
+    if (rawLocalStorageDir) {
+      localStoragePersistDir = rawLocalStorageDir;
+    } else if (defaultPersistMode) {
+      localStoragePersistDir = '/data/KrishiSetu';
+    } else {
+      localStoragePersistDir = 'memory://';
+    }
+
+    let pgliteDataDir: string;
+    if (rawPgliteDir === 'memory://') {
+      pgliteDataDir = 'memory://';
+    } else if (
+      rawLocalStorageDir &&
+      rawLocalStorageDir !== 'memory://' &&
+      (!rawPgliteDir || !rawPgliteDir.startsWith('/'))
+    ) {
+      // Honour LOCAL_STORAGE_PERSIST_DIR (e.g. /data/KrishiSetu) as the canonical persistence root
+      // when PGLITE_DATA_DIR is unset or set to a workspace-relative default like ./data/pglite
+      const cleanRoot = rawLocalStorageDir.replace(/\/+$/, '');
+      pgliteDataDir = `${cleanRoot}/pglite`;
+    } else if (rawPgliteDir) {
+      pgliteDataDir = rawPgliteDir;
+    } else if (defaultPersistMode && localStoragePersistDir !== 'memory://') {
+      const cleanRoot = localStoragePersistDir.replace(/\/+$/, '');
+      pgliteDataDir = `${cleanRoot}/pglite`;
+    } else {
+      pgliteDataDir = 'memory://';
+    }
+
     return {
       nodeEnv: rawNodeEnv,
       port: rawPort,
@@ -322,6 +359,8 @@ export class FoundationConfigService {
       standaloneImplicitTenantId,
       adapterMode: rawAdapterMode,
       dbEngineMode: rawDbEngineMode,
+      pgliteDataDir,
+      localStoragePersistDir,
       dbMigratorUrl,
       dbAppUserUrl,
       localDevKmsKekId,

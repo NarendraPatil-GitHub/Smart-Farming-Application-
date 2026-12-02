@@ -56,6 +56,7 @@ import {
   loadPendingOfflineActivities,
   loadPendingOfflineHarvests,
   loadSavedFarmerSession,
+  mapAuthSessionDtoToActiveSession,
   PendingOfflineActivityItem,
   PendingOfflineHarvestItem,
   removePendingOfflineActivity,
@@ -72,6 +73,10 @@ import {
   RecordActivityModal,
   StartCropModal,
 } from './frontend/components/CropActivitySection';
+import {
+  PWAInstallAction,
+  SwitchFarmerWorkspaceModal,
+} from './frontend/components/FarmerVoiceAndPwa';
 import {
   FarmWorkflowModal,
   ParcelWorkflowModal,
@@ -126,7 +131,8 @@ export type ActiveModal =
   | 'EDIT_HARVEST'
   | 'CREATE_PRODUCE_LOT'
   | 'EDIT_PRODUCE_LOT'
-  | 'UPDATE_LOT_STORAGE';
+  | 'UPDATE_LOT_STORAGE'
+  | 'SWITCH_FARMER';
 
 export interface KrishiSetuAppProps {
   readonly apiClient?: KrishiSetuApiClient;
@@ -204,13 +210,17 @@ export function App(props: KrishiSetuAppProps) {
   const [heroImgBroken, setHeroImgBroken] = useState<boolean>(false);
   const [aerialImgBroken, setAerialImgBroken] = useState<boolean>(false);
 
-  // Sign-In Form State
+  // Sign-In & OTP Authentication Form State (GC-01.1)
   const [signInName, setSignInName] = useState<string>('Ramesh Tukaram Patil');
   const [signInPhone, setSignInPhone] = useState<string>('+919876543210');
   const [signInVillageGroup, setSignInVillageGroup] = useState<string>(
     'Pimpalgaon Baswant Krishi Kutumb'
   );
   const [signInRole, setSignInRole] = useState<DomainRole>('FARM_OPERATOR');
+  const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
+  const [otpCodeInput, setOtpCodeInput] = useState<string>('');
+  const [devTestOtpHint, setDevTestOtpHint] = useState<string | null>(null);
+  const [otpResendCooldownSec, setOtpResendCooldownSec] = useState<number>(0);
 
   // Farm Form State
   const [farmNameInput, setFarmNameInput] = useState<string>('');
@@ -266,6 +276,14 @@ export function App(props: KrishiSetuAppProps) {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (otpResendCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setOtpResendCooldownSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpResendCooldownSec]);
 
   const currentStatePreset = useMemo(
     () =>
@@ -353,6 +371,24 @@ export function App(props: KrishiSetuAppProps) {
           loadPendingOfflineHarvests(activeSession.tenantId)
         );
       } catch (err) {
+        if (err instanceof FarmerApiClientError && err.status === 401) {
+          saveFarmerSession(null);
+          setSession(null);
+          setFarms([]);
+          setParcels([]);
+          setPlots([]);
+          setCropCycles([]);
+          setActivities([]);
+          setHarvests([]);
+          setProduceLots([]);
+          setInventoryOverview(null);
+          setBannerMessage({
+            type: 'info',
+            title: err.title,
+            detail: t.sessionExpiredBanner,
+          });
+          return;
+        }
         const msg =
           err instanceof FarmerApiClientError
             ? err.farmerFriendlyMessage
@@ -366,7 +402,7 @@ export function App(props: KrishiSetuAppProps) {
         setIsLoadingData(false);
       }
     },
-    [apiClient]
+    [apiClient, t.sessionExpiredBanner]
   );
 
   useEffect(() => {
@@ -387,48 +423,42 @@ export function App(props: KrishiSetuAppProps) {
     }
   };
 
-  const handleSignInSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRequestOtpSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setIsSubmitting(true);
     setBannerMessage(null);
     try {
-      const res = await apiClient.bootstrapWorkspace({
-        farmerName: signInName.trim(),
-        phoneE164: signInPhone.trim(),
-        primaryRole: signInRole,
-        preferredLocale: locale,
-        villageOrFarmGroupName: signInVillageGroup.trim(),
-      });
-
-      const newSession: ActiveFarmerSession = {
-        tenantId: res.tenantId,
-        tenantCode: res.tenantCode,
-        workspaceName: res.workspaceName,
-        userId: res.farmer.userId,
-        publicDisplayId: res.farmer.publicDisplayId,
-        displayName: res.farmer.displayName,
-        phoneE164: res.farmer.phoneE164 ?? signInPhone.trim(),
-        primaryRole: res.farmer.primaryRole,
-        locale,
-      };
-      saveFarmerSession(newSession);
-      setSession(newSession);
+      const otpRes = await apiClient.requestLoginOtp(
+        {
+          phoneE164: signInPhone.trim(),
+          preferredLocale: locale,
+        },
+        locale
+      );
+      setOtpChallengeId(otpRes.challengeId);
+      setDevTestOtpHint(otpRes.devTestOtpCode ?? null);
+      if (otpRes.devTestOtpCode) {
+        setOtpCodeInput(otpRes.devTestOtpCode);
+      } else {
+        setOtpCodeInput('');
+      }
+      setOtpResendCooldownSec(otpRes.resendAvailableInSeconds || 30);
       setBannerMessage({
-        type: 'success',
-        title: res.feedback.message,
-        detail: res.feedback.nextStepHint,
+        type: 'info',
+        title: otpRes.feedback.message,
+        detail: otpRes.feedback.nextStepHint,
       });
     } catch (err) {
       const msg =
         err instanceof FarmerApiClientError
           ? err.farmerFriendlyMessage
-          : 'Please check your name and +91 mobile number and try again.';
+          : 'Please enter a valid 10-digit Indian mobile number starting with +91.';
       setBannerMessage({
         type: 'error',
         title:
           err instanceof FarmerApiClientError
             ? err.title
-            : 'Check Sign-In Details',
+            : 'Check Mobile Number',
         detail: msg,
       });
     } finally {
@@ -436,12 +466,79 @@ export function App(props: KrishiSetuAppProps) {
     }
   };
 
-  const handleSignOut = () => {
+  const handleVerifyOtpAndSignInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpChallengeId) {
+      await handleRequestOtpSubmit();
+      return;
+    }
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const verifiedDto = await apiClient.verifyLoginOtp(
+        {
+          challengeId: otpChallengeId,
+          phoneE164: signInPhone.trim(),
+          otpCode: otpCodeInput.trim(),
+          farmerName: signInName.trim(),
+          primaryRole: signInRole,
+          preferredLocale: locale,
+          villageOrFarmGroupName: signInVillageGroup.trim(),
+        },
+        locale
+      );
+
+      const newSession = mapAuthSessionDtoToActiveSession(verifiedDto, locale);
+      saveFarmerSession(newSession);
+      setSession(newSession);
+      setOtpChallengeId(null);
+      setOtpCodeInput('');
+      setDevTestOtpHint(null);
+      setBannerMessage({
+        type: 'success',
+        title: verifiedDto.feedback.message,
+        detail: verifiedDto.feedback.nextStepHint,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof FarmerApiClientError
+          ? err.farmerFriendlyMessage
+          : 'Please check the 6-digit OTP code and try again.';
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'OTP Verification Failed',
+        detail: msg,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    const active = session;
+    if (active && active.sessionToken) {
+      try {
+        await apiClient.logoutSession(active);
+      } catch {
+        // Proceed with local cleanup even if network is offline
+      }
+    }
     saveFarmerSession(null);
     setSession(null);
+    setOtpChallengeId(null);
+    setOtpCodeInput('');
+    setDevTestOtpHint(null);
     setFarms([]);
     setParcels([]);
     setPlots([]);
+    setCropCycles([]);
+    setActivities([]);
+    setHarvests([]);
+    setProduceLots([]);
+    setInventoryOverview(null);
     setSelectedFarmId(null);
     setSelectedParcelId(null);
     setActiveScreen('HOME');
@@ -1671,6 +1768,10 @@ export function App(props: KrishiSetuAppProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+            <PWAInstallAction t={t} />
+
+            <span aria-hidden="true">·</span>
+
             <span className="flex items-center gap-1.5">
               {isOnline ? (
                 <>
@@ -1696,8 +1797,11 @@ export function App(props: KrishiSetuAppProps) {
             {session && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-medium text-slate-800">
-                  {session.displayName}
+                <span
+                  data-testid="active-farmer-summary"
+                  className="font-medium text-slate-800"
+                >
+                  {session.displayName} ({session.workspaceName})
                 </span>
                 <span aria-hidden="true">·</span>
                 <button
@@ -1714,10 +1818,19 @@ export function App(props: KrishiSetuAppProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={handleSignOut}
-                  className="min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium text-slate-600 underline hover:text-slate-900 whitespace-nowrap shrink-0"
+                  data-testid="switch-farmer-btn"
+                  onClick={() => setActiveModal('SWITCH_FARMER')}
+                  className="min-h-[34px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950 whitespace-nowrap shrink-0"
                 >
-                  {t.signOutLabel}
+                  {t.switchFarmerButton}
+                </button>
+                <button
+                  type="button"
+                  data-testid="logout-btn"
+                  onClick={() => void handleSignOut()}
+                  className="min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-semibold text-red-700 underline hover:text-red-900 whitespace-nowrap shrink-0"
+                >
+                  {t.logoutButton}
                 </button>
               </>
             )}
@@ -1824,7 +1937,36 @@ export function App(props: KrishiSetuAppProps) {
                 </button>
               </div>
 
-              <form onSubmit={handleSignInSubmit} className="space-y-4">
+              <form
+                onSubmit={
+                  otpChallengeId
+                    ? handleVerifyOtpAndSignInSubmit
+                    : handleRequestOtpSubmit
+                }
+                className="space-y-4"
+              >
+                <div>
+                  <label
+                    htmlFor="signin-phone"
+                    className="block text-sm font-semibold text-slate-800"
+                  >
+                    {t.mobileNumberLabel} *
+                  </label>
+                  <input
+                    id="signin-phone"
+                    type="tel"
+                    required
+                    disabled={Boolean(otpChallengeId)}
+                    value={signInPhone}
+                    onChange={(e) => setSignInPhone(e.target.value)}
+                    placeholder="+919876543210"
+                    className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-700 focus:outline-none disabled:bg-slate-100"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    {t.mobileNumberHint}
+                  </p>
+                </div>
+
                 <div>
                   <label
                     htmlFor="signin-farmer-name"
@@ -1841,27 +1983,6 @@ export function App(props: KrishiSetuAppProps) {
                     placeholder={t.farmerNamePlaceholder}
                     className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
                   />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="signin-phone"
-                    className="block text-sm font-semibold text-slate-800"
-                  >
-                    {t.mobileNumberLabel} *
-                  </label>
-                  <input
-                    id="signin-phone"
-                    type="tel"
-                    required
-                    value={signInPhone}
-                    onChange={(e) => setSignInPhone(e.target.value)}
-                    placeholder="+919876543210"
-                    className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-700 focus:outline-none"
-                  />
-                  <p className="mt-1 text-xs text-slate-500">
-                    {t.mobileNumberHint}
-                  </p>
                 </div>
 
                 <div>
@@ -1902,12 +2023,96 @@ export function App(props: KrishiSetuAppProps) {
                   </select>
                 </div>
 
+                {otpChallengeId && (
+                  <div
+                    data-testid="otp-verification-panel"
+                    className="space-y-3 rounded-2xl border border-emerald-300 bg-emerald-50/70 p-4"
+                  >
+                    <div>
+                      <label
+                        htmlFor="signin-otp-code"
+                        className="block text-sm font-bold text-emerald-950"
+                      >
+                        {t.otpCodeLabel} *
+                      </label>
+                      <input
+                        id="signin-otp-code"
+                        data-testid="signin-otp-input"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]{6}"
+                        maxLength={6}
+                        required
+                        value={otpCodeInput}
+                        onChange={(e) =>
+                          setOtpCodeInput(
+                            e.target.value.replace(/[^0-9]/g, '').slice(0, 6)
+                          )
+                        }
+                        placeholder={t.otpCodePlaceholder}
+                        className="mt-1.5 w-full min-h-[46px] rounded-xl border border-emerald-400 bg-white px-3.5 py-2 text-base font-bold tracking-widest text-slate-900 tabular-nums focus:border-emerald-800 focus:outline-none"
+                      />
+                    </div>
+
+                    {devTestOtpHint && (
+                      <div
+                        data-testid="dev-test-otp-hint"
+                        className="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+                      >
+                        <span>
+                          <strong>{t.devModeOtpHintLabel}:</strong>{' '}
+                          <code className="font-mono font-bold">
+                            {devTestOtpHint}
+                          </code>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setOtpCodeInput(devTestOtpHint)}
+                          className="rounded-lg bg-amber-200/70 px-2 py-0.5 font-semibold text-amber-950 hover:bg-amber-300"
+                        >
+                          Fill OTP
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        disabled={otpResendCooldownSec > 0 || isSubmitting}
+                        onClick={() => void handleRequestOtpSubmit()}
+                        className="min-h-[36px] font-semibold text-emerald-900 underline disabled:no-underline disabled:opacity-50"
+                      >
+                        {otpResendCooldownSec > 0
+                          ? `${t.resendOtpWaitLabel} ${otpResendCooldownSec}s`
+                          : t.resendOtpButton}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOtpChallengeId(null);
+                          setOtpCodeInput('');
+                          setDevTestOtpHint(null);
+                        }}
+                        className="min-h-[36px] font-semibold text-slate-700 underline hover:text-slate-950"
+                      >
+                        {t.changeMobileNumberButton}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="submit"
+                  data-testid="signin-primary-submit-btn"
                   disabled={isSubmitting}
                   className="w-full min-h-[48px] rounded-xl bg-emerald-800 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-900 disabled:opacity-60 whitespace-nowrap shrink-0"
                 >
-                  {isSubmitting ? t.savingLabel : t.startUsingKrishiSetu}
+                  {isSubmitting
+                    ? t.savingLabel
+                    : otpChallengeId
+                      ? t.verifyOtpAndSignInButton
+                      : t.sendOtpButton}
                 </button>
               </form>
             </div>
@@ -3537,6 +3742,32 @@ export function App(props: KrishiSetuAppProps) {
             setStorageTargetLot(null);
             setActiveModal(null);
           }}
+        />
+      )}
+
+      {/* GC-01.3: Switch Farmer / Switch Workspace Modal */}
+      {activeModal === 'SWITCH_FARMER' && session && (
+        <SwitchFarmerWorkspaceModal
+          t={t}
+          session={session}
+          apiClient={apiClient}
+          onWorkspaceSwitched={(nextSession, bannerTitle, bannerDetail) => {
+            saveFarmerSession(nextSession);
+            setSession(nextSession);
+            setSelectedFarmId(null);
+            setSelectedParcelId(null);
+            setActiveScreen('HOME');
+            setActiveModal(null);
+            setBannerMessage({
+              type: 'success',
+              title: bannerTitle,
+              detail: bannerDetail,
+            });
+          }}
+          onSignOutToDifferentMobile={() => {
+            void handleSignOut();
+          }}
+          onClose={() => setActiveModal(null)}
         />
       )}
     </div>

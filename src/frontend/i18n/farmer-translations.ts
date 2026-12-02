@@ -493,6 +493,54 @@ export interface FarmerTranslations {
   readonly emptyProduceLotsTitle: string;
   readonly emptyProduceLotsDescription: string;
   readonly syncPendingHarvestsButton: string;
+
+  // GC-01: Authentication (OTP Login & Logout), Switch Farmer, Area Units, Voice Input & PWA
+  readonly sendOtpButton: string;
+  readonly verifyOtpAndSignInButton: string;
+  readonly otpCodeLabel: string;
+  readonly otpCodePlaceholder: string;
+  readonly resendOtpButton: string;
+  readonly resendOtpWaitLabel: string;
+  readonly changeMobileNumberButton: string;
+  readonly devModeOtpHintLabel: string;
+  readonly logoutButton: string;
+  readonly sessionExpiredBanner: string;
+
+  readonly switchFarmerButton: string;
+  readonly switchFarmerModalTitle: string;
+  readonly switchFarmerModalSubheading: string;
+  readonly currentWorkspaceBadge: string;
+  readonly switchToThisWorkspaceButton: string;
+  readonly singleWorkspaceNotice: string;
+  readonly addAnotherWorkspaceButton: string;
+  readonly newWorkspaceNameLabel: string;
+  readonly createWorkspaceButton: string;
+  readonly permissionsSummaryLabel: string;
+  readonly permOperationalFull: string;
+  readonly permPassiveOwnerReadOnly: string;
+
+  readonly areaUnitLabel: string;
+  readonly unitHectareOption: string;
+  readonly unitAcreOption: string;
+  readonly unitSqMeterOption: string;
+  readonly unitGunthaOption: string;
+  readonly convertedHectaresPreviewLabel: string;
+
+  readonly voiceInputButtonLabel: string;
+  readonly voiceListeningLabel: string;
+  readonly voiceTranscribingLabel: string;
+  readonly voiceDraftHeading: string;
+  readonly voiceConfirmInsertButton: string;
+  readonly voiceRetryButton: string;
+  readonly voiceCancelButton: string;
+  readonly voicePermissionDeniedError: string;
+  readonly voiceFallbackNotice: string;
+
+  readonly installAppButton: string;
+  readonly appInstalledBadge: string;
+  readonly pwaInstallModalTitle: string;
+  readonly pwaInstallModalStepsIos: string;
+  readonly pwaInstallModalStepsAndroid: string;
 }
 
 export const FARMER_TRANSLATIONS: Record<
@@ -850,6 +898,61 @@ export const FARMER_TRANSLATIONS: Record<
     emptyProduceLotsDescription:
       'Create produce lots from your harvest records to organize quality grades and track storage.',
     syncPendingHarvestsButton: 'Sync Pending Harvests',
+
+    // GC-01: Authentication, Switch Farmer, Area Units, Voice Input & PWA
+    sendOtpButton: 'Send OTP to Mobile',
+    verifyOtpAndSignInButton: 'Verify OTP & Open Farm Diary',
+    otpCodeLabel: '6-Digit Verification OTP',
+    otpCodePlaceholder: 'Enter 6-digit OTP',
+    resendOtpButton: 'Resend OTP',
+    resendOtpWaitLabel: 'Resend OTP in',
+    changeMobileNumberButton: 'Change Mobile Number',
+    devModeOtpHintLabel: 'Development Test OTP',
+    logoutButton: 'Logout',
+    sessionExpiredBanner:
+      'Your login session has expired or signed out. Please verify your mobile number with OTP to continue.',
+
+    switchFarmerButton: 'Switch Farmer / Farm Group',
+    switchFarmerModalTitle: 'Switch Farmer or Farm Workspace',
+    switchFarmerModalSubheading:
+      'View your authorized farm workspaces, active role, and operational permissions.',
+    currentWorkspaceBadge: 'Active Workspace',
+    switchToThisWorkspaceButton: 'Switch to This Workspace',
+    singleWorkspaceNotice:
+      'You currently have 1 authorized farm workspace linked to your mobile number. You can add another family or cooperative workspace below if you manage multiple farms.',
+    addAnotherWorkspaceButton: '+ Add Another Authorized Workspace',
+    newWorkspaceNameLabel: 'New Farm Group / Workspace Name',
+    createWorkspaceButton: 'Create & Switch Workspace',
+    permissionsSummaryLabel: 'Access & Permissions',
+    permOperationalFull: 'Full Farm, Plot, Crop & Harvest Operations',
+    permPassiveOwnerReadOnly: 'Passive Landowner Record View Only',
+
+    areaUnitLabel: 'Area Measurement Unit',
+    unitHectareOption: 'Hectares (ha)',
+    unitAcreOption: 'Acres',
+    unitSqMeterOption: 'Square Meters (sq.m)',
+    unitGunthaOption: 'Guntha (1/40 Acre)',
+    convertedHectaresPreviewLabel: 'Standardized Farm Record Area',
+
+    voiceInputButtonLabel: 'Speak (Voice Input)',
+    voiceListeningLabel: 'Listening... Speak now',
+    voiceTranscribingLabel: 'Preparing voice draft...',
+    voiceDraftHeading: 'Review & Edit Voice Draft Before Inserting',
+    voiceConfirmInsertButton: 'Confirm & Insert Text',
+    voiceRetryButton: 'Speak Again',
+    voiceCancelButton: 'Cancel Voice',
+    voicePermissionDeniedError:
+      'Microphone permission was denied. You can type normally or use the sample voice assistant draft below.',
+    voiceFallbackNotice:
+      'Voice draft ready for review. You can edit the text below before confirming.',
+
+    installAppButton: 'Install App',
+    appInstalledBadge: 'App Installed',
+    pwaInstallModalTitle: 'Install KrishiSetu on Your Phone',
+    pwaInstallModalStepsIos:
+      'On iPhone/iPad Safari: Tap the Share button at the bottom of your screen, then tap "Add to Home Screen".',
+    pwaInstallModalStepsAndroid:
+      'On Android Chrome: Tap the browser menu (⋮) in the top-right corner, then tap "Install App" or "Add to Home screen".',
   },
 
   hi: {
@@ -1201,6 +1304,61 @@ export const FARMER_TRANSLATIONS: Record<
     emptyProduceLotsDescription:
       'अपनी कटाई से उपज लॉट बनाएँ ताकि आप ग्रेडिंग और गोदाम/कोल्ड स्टोरेज का हिसाब रख सकें।',
     syncPendingHarvestsButton: 'बाकी कटाई सिंक करें',
+
+    // GC-01: Authentication, Switch Farmer, Area Units, Voice Input & PWA
+    sendOtpButton: 'मोबाइल पर OTP भेजें',
+    verifyOtpAndSignInButton: 'OTP सत्यापित करें और डायरी खोलें',
+    otpCodeLabel: '६ अंकों का OTP कोड',
+    otpCodePlaceholder: '६ अंकों का OTP दर्ज करें',
+    resendOtpButton: 'OTP दोबारा भेजें',
+    resendOtpWaitLabel: 'दोबारा OTP भेजें:',
+    changeMobileNumberButton: 'मोबाइल नंबर बदलें',
+    devModeOtpHintLabel: 'डेवलपमेंट टेस्ट OTP',
+    logoutButton: 'लॉग आउट (बाहर निकलें)',
+    sessionExpiredBanner:
+      'आपका लॉगिन सत्र समाप्त हो गया है। कृपया जारी रखने के लिए OTP से लॉगिन करें।',
+
+    switchFarmerButton: 'किसान / खेत समूह बदलें',
+    switchFarmerModalTitle: 'किसान या खेत कार्यक्षेत्र (Workspace) बदलें',
+    switchFarmerModalSubheading:
+      'अपने मोबाइल नंबर से जुड़े अधिकृत खेत समूह, भूमिका और अनुमतियाँ देखें।',
+    currentWorkspaceBadge: 'वर्तमान सक्रिय खेत समूह',
+    switchToThisWorkspaceButton: 'इस खेत समूह को खोलें',
+    singleWorkspaceNotice:
+      'आपके मोबाइल नंबर पर अभी १ अधिकृत खेत समूह जुड़ा है। यदि आप किसी अन्य पारिवारिक या सहकारी खेत का काम भी संभालते हैं, तो नीचे नया अधिकृत समूह जोड़ सकते हैं।',
+    addAnotherWorkspaceButton: '+ अन्य अधिकृत खेत समूह जोड़ें',
+    newWorkspaceNameLabel: 'नए खेत समूह / परिवार का नाम',
+    createWorkspaceButton: 'नया समूह बनाएँ और खोलें',
+    permissionsSummaryLabel: 'अधिकार और अनुमतियाँ',
+    permOperationalFull: 'खेत, प्लॉट, फसल और उपज के सभी दैनिक कार्य',
+    permPassiveOwnerReadOnly: 'केवल भूमि स्वामी रिकॉर्ड देखने की अनुमति',
+
+    areaUnitLabel: 'क्षेत्रफल की इकाई',
+    unitHectareOption: 'हेक्टेयर (ha)',
+    unitAcreOption: 'एकड़ (Acre)',
+    unitSqMeterOption: 'वर्ग मीटर (sq.m)',
+    unitGunthaOption: 'गुंठा (Guntha)',
+    convertedHectaresPreviewLabel: 'मानक रिकॉर्ड क्षेत्रफल (हेक्टेयर)',
+
+    voiceInputButtonLabel: 'बोलकर लिखें (Voice)',
+    voiceListeningLabel: 'सुन रहे हैं... कृपया बोलें',
+    voiceTranscribingLabel: 'आवाज़ को शब्दों में बदला जा रहा है...',
+    voiceDraftHeading: 'फॉर्म में जोड़ने से पहले बोले गए शब्दों की जाँच करें',
+    voiceConfirmInsertButton: 'पुष्टि करें और जोड़ें',
+    voiceRetryButton: 'दोबारा बोलें',
+    voiceCancelButton: 'रद्द करें',
+    voicePermissionDeniedError:
+      'माइक्रोफ़ोन की अनुमति नहीं मिली। आप टाइप कर सकते हैं या नीचे आवाज़ ड्राफ्ट का उपयोग कर सकते हैं।',
+    voiceFallbackNotice:
+      'बोला गया ड्राफ्ट तैयार है। पुष्टि करने से पहले आप इसे बदल भी सकते हैं।',
+
+    installAppButton: 'ऐप इंस्टॉल करें',
+    appInstalledBadge: 'ऐप इंस्टॉल है',
+    pwaInstallModalTitle: 'अपने फ़ोन पर कृषिसेतु ऐप इंस्टॉल करें',
+    pwaInstallModalStepsIos:
+      'iPhone Safari पर: नीचे Share बटन दबाएँ और फिर "Add to Home Screen" चुनें।',
+    pwaInstallModalStepsAndroid:
+      'Android Chrome पर: ऊपर दाईं ओर मेनू (⋮) दबाएँ और "Install App" या "Add to Home screen" चुनें।',
   },
 
   mr: {
@@ -1552,6 +1710,61 @@ export const FARMER_TRANSLATIONS: Record<
     emptyProduceLotsDescription:
       'प्रतवारी (ग्रेड) आणि कांदा चाळ / कोल्ड स्टोरेजचा हिशोब ठेवण्यासाठी काढणीतून शेतमाल लॉट तयार करा.',
     syncPendingHarvestsButton: 'बाकी काढणी नोंदी सिंक करा',
+
+    // GC-01: Authentication, Switch Farmer, Area Units, Voice Input & PWA
+    sendOtpButton: 'मोबाईलवर OTP पाठवा',
+    verifyOtpAndSignInButton: 'OTP तपासा आणि शेत डायरी उघडा',
+    otpCodeLabel: '६ अंकी पडताळणी OTP',
+    otpCodePlaceholder: '६ अंकी OTP टाका',
+    resendOtpButton: 'OTP पुन्हा पाठवा',
+    resendOtpWaitLabel: 'पुन्हा OTP पाठवण्यासाठी वेळ:',
+    changeMobileNumberButton: 'मोबाईल नंबर बदला',
+    devModeOtpHintLabel: 'डेव्हलपमेंट टेस्ट OTP',
+    logoutButton: 'लॉग आउट (बाहेर पडा)',
+    sessionExpiredBanner:
+      'तुमचे लॉगिन सत्र संपले आहे. पुढे जाण्यासाठी कृपया मोबाईल OTP ने पुन्हा लॉगिन करा.',
+
+    switchFarmerButton: 'शेतकरी / शेत गट बदला',
+    switchFarmerModalTitle: 'शेतकरी किंवा शेत कार्यक्षेत्र (Workspace) बदला',
+    switchFarmerModalSubheading:
+      'तुमच्या मोबाईल नंबरशी जोडलेले अधिकृत शेत गट, तुमची भूमिका आणि अधिकार पहा.',
+    currentWorkspaceBadge: 'सध्याचा सक्रिय शेत गट',
+    switchToThisWorkspaceButton: 'हा शेत गट उघडा',
+    singleWorkspaceNotice:
+      'तुमच्या मोबाईल नंबरशी सध्या १ अधिकृत शेत गट जोडलेला आहे. तुम्ही दुसऱ्या कौटुंबिक किंवा संयुक्त शेताचे काम पाहत असाल तर खाली नवीन अधिकृत शेत गट जोडू शकता.',
+    addAnotherWorkspaceButton: '+ दुसरा अधिकृत शेत गट जोडा',
+    newWorkspaceNameLabel: 'नवीन शेत गट / कुटुंबाचे नाव',
+    createWorkspaceButton: 'नवीन शेत गट तयार करा आणि उघडा',
+    permissionsSummaryLabel: 'अधिकार आणि परवानग्या',
+    permOperationalFull: 'शेत, प्लॉट, पीक आणि काढणीचे सर्व दैनंदिन अधिकार',
+    permPassiveOwnerReadOnly: 'फक्त जमीन मालक ७/१२ नोंद पाहण्याचा अधिकार',
+
+    areaUnitLabel: 'क्षेत्रफळ मोजण्याचे एकक',
+    unitHectareOption: 'हेक्टर (ha)',
+    unitAcreOption: 'एकर (Acre)',
+    unitSqMeterOption: 'चौरस मीटर (sq.m)',
+    unitGunthaOption: 'गुंठा (Guntha)',
+    convertedHectaresPreviewLabel: 'प्रमाणित नोंद क्षेत्रफळ (हेक्टर)',
+
+    voiceInputButtonLabel: 'बोलून लिहा (Voice)',
+    voiceListeningLabel: 'ऐकत आहे... कृपया बोला',
+    voiceTranscribingLabel: 'आवाजाचे शब्दात रूपांतर होत आहे...',
+    voiceDraftHeading: 'फॉर्ममध्ये भरण्यापूर्वी बोललेला मजकूर तपासा',
+    voiceConfirmInsertButton: 'तपासून मजकूर भरा',
+    voiceRetryButton: 'पुन्हा बोला',
+    voiceCancelButton: 'रद्द करा',
+    voicePermissionDeniedError:
+      'मायक्रोफोन परवानगी मिळाली नाही. तुम्ही टाईप करू शकता किंवा खालील व्हॉइस मसुदा वापरू शकता.',
+    voiceFallbackNotice:
+      'बोललेला मजकूर तयार आहे. फॉर्ममध्ये भरण्यापूर्वी तुम्ही यात बदल करू शकता.',
+
+    installAppButton: 'ॲप इन्स्टॉल करा',
+    appInstalledBadge: 'ॲप इन्स्टॉल आहे',
+    pwaInstallModalTitle: 'तुमच्या मोबाईलवर कृषीसेतू ॲप इन्स्टॉल करा',
+    pwaInstallModalStepsIos:
+      'iPhone Safari वर: खालील Share बटण दाबा आणि "Add to Home Screen" निवडा.',
+    pwaInstallModalStepsAndroid:
+      'Android Chrome वर: वरच्या उजव्या कोपऱ्यातील मेनू (⋮) दाबा आणि "Install App" किंवा "Add to Home screen" निवडा.',
   },
 };
 

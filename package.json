@@ -19,7 +19,8 @@
     "test:frontend": "vitest run tests/frontend/farmer-ui.spec.ts",
     "test:crop-activity": "vitest run tests/crop-activity/crop-activity.spec.ts",
     "test:harvest-produce": "vitest run tests/harvest-produce/harvest-produce.spec.ts",
-    "test:all": "vitest run tests/foundation tests/integrations tests/core-domain tests/frontend tests/crop-activity tests/harvest-produce"
+    "test:gc01": "vitest run tests/gc01/gc01-gap-closure.spec.ts",
+    "test:all": "vitest run tests/foundation tests/integrations tests/core-domain tests/frontend tests/crop-activity tests/harvest-produce tests/gc01"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

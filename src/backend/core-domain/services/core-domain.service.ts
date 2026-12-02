@@ -1,9 +1,11 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   DatabaseFoundationService,
   TenantTransactionClient,
 } from '../../foundation/database/database-foundation.service';
+import { IntegrationAdapterError } from '../../integrations/errors/integration-adapter.error';
+import { IntegrationProviderRegistryService } from '../../integrations/registry/integration-provider-registry.service';
 import {
   buildFarmerFeedback,
   SupportedFarmerLocale,
@@ -16,7 +18,10 @@ import {
 import {
   AddLandRelationshipRequestDto,
   AssignFarmManagementRequestDto,
+  AuthenticatedFarmerSessionResponseDto,
+  AuthorizedWorkspaceSummaryDto,
   BootstrapFarmerWorkspaceRequestDto,
+  CreateAdditionalWorkspaceRequestDto,
   CreateFarmRequestDto,
   CreateLandParcelRequestDto,
   CreatePlotRequestDto,
@@ -34,20 +39,29 @@ import {
   PlotResponseDto,
   RegisterTenantMemberRequestDto,
   RequestActorContext,
+  RequestLoginOtpDto,
+  RequestLoginOtpResponseDto,
+  SwitchWorkspaceRequestDto,
   UpdateFarmRequestDto,
   UpdateLandParcelRequestDto,
   UpdatePlotRequestDto,
+  VerifyLoginOtpDto,
+  VoiceTranscribeRequestDto,
+  VoiceTranscribeResponseDto,
 } from '../dto/core-domain.dto';
 import {
   GeoJsonMultiPolygon,
   GeoJsonPolygon,
   GeospatialValidationService,
+  SupportedAreaUnit,
 } from '../spatial/geospatial-validation.service';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const E164_INDIA_PHONE_REGEX = /^\+91[6-9]\d{9}$/;
+const GLOBAL_AUTH_OTP_TENANT_ID = '00000000-0000-7000-8000-000000000001';
+const DEFAULT_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
 const PARCEL_LIFECYCLE_TRANSITIONS: Readonly<
   Record<ParcelLifecycleStatus, ReadonlySet<ParcelLifecycleStatus>>
@@ -97,17 +111,19 @@ function formatParcelFarmerBadge(
 }
 
 /**
- * WU-P0-31 Core Domain & Persistence Service
+ * WU-P0-31 & GC-01 Core Domain & Persistence Service
  * - Executes all queries inside `DatabaseFoundationService.withTenantTransaction(tenantId)`
  *   under the least-privilege `argon_app_user` role (`NOBYPASSRLS`) with `FORCE ROW LEVEL SECURITY`.
+ * - Provides OTP-based Farmer Authentication (`AUTH_OTP`), persistent session management (`public.auth_sessions`),
+ *   workspace discovery & switching (`app_lookup_authenticated_workspaces`), and Voice STT fallback (`SPEECH_TO_TEXT`).
  * - Separates Land Ownership (`land_relationships`) from Farm Operational & Financial Management
  *   (`farm_management_assignments`), ensuring passive landowners do not automatically gain
  *   operational or financial access unless explicitly authorized.
  * - Enforces the 5-stage Parcel Lifecycle (`DRAFT -> PROVISIONAL -> VERIFIED -> DISPUTED -> ARCHIVED`)
  *   and blocks marketplace listing, organic certification, and standalone estate activation
  *   for non-`VERIFIED` parcels.
- * - Validates all boundaries through `GeospatialValidationService` (EPSG:4326 WGS84 spheroidal hectares,
- *   ring closure, India bounding box, plot-in-parcel containment, and sibling-plot 2D overlap prevention).
+ * - Validates all boundaries and multi-unit areas (`HECTARE`, `ACRE`, `SQ_METER`, `GUNTHA`) through
+ *   `GeospatialValidationService`, enforcing Parcel-in-Farm and Plot-in-Parcel area reconciliation.
  */
 @Injectable()
 export class CoreDomainService {
@@ -115,8 +131,757 @@ export class CoreDomainService {
     @Inject(DatabaseFoundationService)
     private readonly db: DatabaseFoundationService,
     @Inject(GeospatialValidationService)
-    private readonly spatialValidator: GeospatialValidationService
+    private readonly spatialValidator: GeospatialValidationService,
+    @Inject(IntegrationProviderRegistryService)
+    private readonly integrations: IntegrationProviderRegistryService
   ) {}
+
+  private normalizeDeclaredAreaHectares(params: {
+    declaredAreaHectares?: number;
+    declaredAreaValue?: number | string;
+    declaredAreaUnit?: SupportedAreaUnit;
+    entityLabel: string;
+  }): number {
+    if (
+      params.declaredAreaValue !== undefined &&
+      params.declaredAreaValue !== null &&
+      String(params.declaredAreaValue).trim() !== ''
+    ) {
+      return this.spatialValidator.validateAndNormalizeDecimalAreaInput({
+        rawValue: params.declaredAreaValue,
+        unit: params.declaredAreaUnit ?? 'HECTARE',
+        entityLabel: params.entityLabel,
+      }).areaHectares;
+    }
+
+    return this.spatialValidator.validateAndNormalizeDecimalAreaInput({
+      rawValue: params.declaredAreaHectares,
+      unit: params.declaredAreaUnit ?? 'HECTARE',
+      entityLabel: params.entityLabel,
+    }).areaHectares;
+  }
+
+  private hashSessionToken(rawToken: string): string {
+    return createHash('sha256').update(rawToken.trim()).digest('hex');
+  }
+
+  private normalizePhoneE164(phoneRaw: string | undefined | null): string {
+    if (!phoneRaw || typeof phoneRaw !== 'string') {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: 'ERR_INVALID_PHONE_NUMBER',
+        title: 'Invalid Mobile Number',
+        farmerFriendlyDetail:
+          'Please enter a valid 10-digit Indian mobile number starting with +91.',
+      });
+    }
+    const digitsOnly = phoneRaw.replace(/\D/g, '');
+    const normalized =
+      digitsOnly.length === 10
+        ? `+91${digitsOnly}`
+        : digitsOnly.length === 12 && digitsOnly.startsWith('91')
+          ? `+${digitsOnly}`
+          : phoneRaw.trim();
+
+    if (!E164_INDIA_PHONE_REGEX.test(normalized)) {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: 'ERR_INVALID_PHONE_NUMBER',
+        title: 'Invalid Mobile Number',
+        farmerFriendlyDetail:
+          'Please enter a valid 10-digit Indian mobile number starting with +91 (digits 6-9).',
+      });
+    }
+    return normalized;
+  }
+
+  private async queryAuthorizedWorkspacesForPhone(
+    phoneE164: string,
+    activeTenantId: string | null
+  ): Promise<AuthorizedWorkspaceSummaryDto[]> {
+    const res = await this.db.queryAsAppUser<{
+      tenant_id: string;
+      tenant_code: string;
+      workspace_name: string;
+      primary_locale: string;
+      user_id: string;
+      public_display_id: string;
+      display_name: string;
+      phone_e164: string;
+      membership_role: DomainRole;
+      can_manage_farms: boolean;
+      can_manage_parcels: boolean;
+      can_manage_plots: boolean;
+      can_view_financials: boolean;
+      associated_farm_count: string | number;
+      primary_farm_name: string | null;
+    }>(
+      `SELECT * FROM public.app_lookup_authenticated_workspaces($1::VARCHAR)`,
+      [phoneE164]
+    );
+
+    return res.rows.map((r) => {
+      const rawLoc = (r.primary_locale ?? 'en').toLowerCase();
+      const primaryLocale: SupportedFarmerLocale =
+        rawLoc === 'hi' || rawLoc === 'mr' ? rawLoc : 'en';
+      const isCurrent = r.tenant_id === activeTenantId;
+      const farmCount = Number(r.associated_farm_count ?? 0);
+      return {
+        tenantId: r.tenant_id,
+        tenantCode: r.tenant_code,
+        workspaceName: r.workspace_name,
+        primaryLocale,
+        userId: r.user_id,
+        publicDisplayId: r.public_display_id,
+        displayName: r.display_name,
+        farmerDisplayName: r.display_name,
+        phoneE164: r.phone_e164,
+        membershipRole: r.membership_role,
+        primaryRole: r.membership_role,
+        role: r.membership_role,
+        canManageFarms: Boolean(r.can_manage_farms),
+        canManageParcels: Boolean(r.can_manage_parcels),
+        canManagePlots: Boolean(r.can_manage_plots),
+        canViewFinancials: Boolean(r.can_view_financials),
+        associatedFarmCount: farmCount,
+        farmCount,
+        primaryFarmName: r.primary_farm_name ?? null,
+        isCurrentWorkspace: isCurrent,
+        isCurrent,
+      };
+    });
+  }
+
+  private buildAuthenticatedSessionResponse(params: {
+    sessionId: string;
+    sessionToken: string;
+    expiresAtIso: string;
+    activeWorkspace: AuthorizedWorkspaceSummaryDto;
+    availableWorkspaces: readonly AuthorizedWorkspaceSummaryDto[];
+    feedback: ReturnType<typeof buildFarmerFeedback>;
+  }): AuthenticatedFarmerSessionResponseDto {
+    const { activeWorkspace, availableWorkspaces } = params;
+    return {
+      sessionId: params.sessionId,
+      sessionToken: params.sessionToken,
+      expiresAtIso: params.expiresAtIso,
+      tenantId: activeWorkspace.tenantId,
+      tenantCode: activeWorkspace.tenantCode,
+      workspaceName: activeWorkspace.workspaceName,
+      userId: activeWorkspace.userId,
+      publicDisplayId: activeWorkspace.publicDisplayId,
+      displayName: activeWorkspace.displayName,
+      phoneE164: activeWorkspace.phoneE164,
+      primaryRole: activeWorkspace.membershipRole,
+      farmer: {
+        userId: activeWorkspace.userId,
+        publicDisplayId: activeWorkspace.publicDisplayId,
+        displayName: activeWorkspace.displayName,
+        phoneE164: activeWorkspace.phoneE164,
+        primaryRole: activeWorkspace.membershipRole,
+        preferredLocale: activeWorkspace.primaryLocale,
+        status: 'ACTIVE',
+      },
+      activeWorkspace,
+      availableWorkspaces,
+      workspaces: availableWorkspaces,
+      feedback: params.feedback,
+    };
+  }
+
+  // ============================================================================
+  // 0. GC-01 OTP AUTHENTICATION, SESSIONS, WORKSPACE SWITCHING & VOICE STT
+  // ============================================================================
+  public async requestLoginOtp(
+    dto: RequestLoginOtpDto
+  ): Promise<RequestLoginOtpResponseDto> {
+    const phoneE164 = this.normalizePhoneE164(dto.phoneE164);
+    const locale: SupportedFarmerLocale = dto.preferredLocale ?? 'en';
+    const fingerprint =
+      dto.clientDeviceFingerprint?.trim() || 'krishisetu-web-client-v1';
+    const idempotencyKey =
+      dto.idempotencyKey?.trim() ||
+      `otp_req_${phoneE164}_${Date.now()}_${randomBytes(4).toString('hex')}`;
+
+    const authPort = this.integrations.getPort('AUTH_OTP');
+    try {
+      const challenge = await authPort.issueOtpChallenge({
+        tenantId: GLOBAL_AUTH_OTP_TENANT_ID,
+        phoneE164,
+        purpose: 'LOGIN',
+        clientDeviceFingerprint: fingerprint,
+        idempotencyKey,
+      });
+
+      const existingWorkspaces = await this.queryAuthorizedWorkspacesForPhone(
+        phoneE164,
+        null
+      );
+
+      const feedback = buildFarmerFeedback('AUTH_OTP_SENT_SUCCESS', locale);
+      const maskedPhone = `+91 ******${phoneE164.slice(-4)}`;
+      return {
+        challengeId: challenge.challengeId,
+        phoneE164,
+        maskedPhone,
+        isExistingFarmer: existingWorkspaces.length > 0,
+        genericStatus: challenge.genericStatus,
+        farmerFriendlyMessage: feedback.message,
+        feedback,
+        expiresInSeconds: challenge.expiresInSeconds,
+        resendCooldownSeconds: challenge.resendCooldownSeconds,
+        resendAvailableInSeconds: challenge.resendCooldownSeconds,
+        existingWorkspaceCount: existingWorkspaces.length,
+        ...(challenge.testOnlyDeterministicOtp
+          ? {
+              testOnlyDeterministicOtp: challenge.testOnlyDeterministicOtp,
+              devTestOtpCode: challenge.testOnlyDeterministicOtp,
+            }
+          : {}),
+      };
+    } catch (err) {
+      if (err instanceof IntegrationAdapterError) {
+        throwFarmerDomainError({
+          status:
+            err.httpStatusEquivalent === 429
+              ? HttpStatus.TOO_MANY_REQUESTS
+              : HttpStatus.BAD_REQUEST,
+          errorCode: err.errorCode,
+          title:
+            err.httpStatusEquivalent === 429
+              ? 'Too Many OTP Requests'
+              : 'Could Not Send Verification Code',
+          farmerFriendlyDetail:
+            err.httpStatusEquivalent === 429
+              ? 'You have requested too many verification codes recently. Please wait before requesting a new code.'
+              : err.message,
+        });
+      }
+      throw err;
+    }
+  }
+
+  public async verifyLoginOtp(
+    dto: VerifyLoginOtpDto
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const phoneE164 = this.normalizePhoneE164(dto.phoneE164);
+    const challengeId = this.assertNonEmptyText(
+      dto.challengeId,
+      'OTP challenge ID',
+      128
+    );
+    const otpCode = this.assertNonEmptyText(
+      dto.otpCode,
+      '6-digit verification code',
+      12
+    );
+    if (!/^\d{6}$/.test(otpCode)) {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: 'ERR_OTP_INVALID_FORMAT',
+        title: 'Invalid Verification Code',
+        farmerFriendlyDetail:
+          'Please enter the 6-digit numeric verification code.',
+      });
+    }
+
+    const locale: SupportedFarmerLocale = dto.preferredLocale ?? 'en';
+    const fingerprint =
+      dto.clientDeviceFingerprint?.trim() || 'krishisetu-web-client-v1';
+
+    const authPort = this.integrations.getPort('AUTH_OTP');
+    try {
+      const verification = await authPort.verifyOtpChallenge({
+        tenantId: GLOBAL_AUTH_OTP_TENANT_ID,
+        challengeId,
+        phoneE164,
+        otpCode,
+        clientDeviceFingerprint: fingerprint,
+      });
+
+      if (!verification.verified) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNAUTHORIZED,
+          errorCode: 'ERR_OTP_VERIFICATION_FAILED',
+          title: 'Incorrect Verification Code',
+          farmerFriendlyDetail: `The verification code you entered is incorrect. You have ${verification.remainingAttempts} attempt(s) remaining.`,
+        });
+      }
+    } catch (err) {
+      if (err instanceof IntegrationAdapterError) {
+        throwFarmerDomainError({
+          status:
+            err.httpStatusEquivalent === 429
+              ? HttpStatus.TOO_MANY_REQUESTS
+              : HttpStatus.UNAUTHORIZED,
+          errorCode: err.errorCode,
+          title:
+            err.httpStatusEquivalent === 429
+              ? 'Verification Temporarily Locked'
+              : 'Verification Code Expired or Invalid',
+          farmerFriendlyDetail:
+            err.httpStatusEquivalent === 429
+              ? 'Too many incorrect attempts. Please wait 15 minutes or request a new verification code.'
+              : 'This verification code is invalid or has expired. Please request a new code.',
+        });
+      }
+      throw err;
+    }
+
+    // Lookup existing authorized workspaces for this verified phone number
+    let workspaces = await this.queryAuthorizedWorkspacesForPhone(
+      phoneE164,
+      null
+    );
+
+    if (workspaces.length === 0) {
+      // First-time farmer sign-in: bootstrap their workspace automatically
+      const defaultName =
+        dto.farmerName?.trim() || `Farmer (${phoneE164.slice(-4)})`;
+      await this.bootstrapFarmerWorkspace({
+        farmerName: defaultName,
+        phoneE164,
+        primaryRole: dto.primaryRole ?? 'FARM_OPERATOR',
+        preferredLocale: locale,
+        villageOrFarmGroupName: dto.villageOrFarmGroupName?.trim(),
+      });
+      workspaces = await this.queryAuthorizedWorkspacesForPhone(
+        phoneE164,
+        null
+      );
+    }
+
+    let selectedWorkspace = workspaces[0];
+    if (dto.targetTenantId) {
+      const requested = workspaces.find(
+        (w) => w.tenantId === dto.targetTenantId?.trim()
+      );
+      if (!requested) {
+        throwFarmerDomainError({
+          status: HttpStatus.FORBIDDEN,
+          errorCode: 'ERR_WORKSPACE_ACCESS_UNAUTHORIZED',
+          title: 'Workspace Not Authorized',
+          farmerFriendlyDetail:
+            'Your account is not authorized to access the requested farmer workspace.',
+        });
+      }
+      selectedWorkspace = requested;
+    }
+
+    const sessionId = generateUuidV7();
+    const rawSessionToken = `krs_sess_${sessionId.replace(/-/g, '')}_${randomBytes(18).toString('hex')}`;
+    const tokenHash = this.hashSessionToken(rawSessionToken);
+    const ttlSeconds =
+      dto.sessionTtlSeconds !== undefined &&
+      Number.isFinite(dto.sessionTtlSeconds)
+        ? Math.max(-3600, Math.min(DEFAULT_SESSION_TTL_SECONDS, dto.sessionTtlSeconds))
+        : DEFAULT_SESSION_TTL_SECONDS;
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+
+    await this.db.queryAsAppUser(
+      `INSERT INTO public.auth_sessions (
+        id, token_hash_sha256, phone_e164, active_tenant_id, active_user_id,
+        client_device_fingerprint, expires_at
+      ) VALUES ($1::UUID, $2, $3, $4::UUID, $5::UUID, $6, $7::TIMESTAMPTZ)`,
+      [
+        sessionId,
+        tokenHash,
+        phoneE164,
+        selectedWorkspace.tenantId,
+        selectedWorkspace.userId,
+        fingerprint,
+        expiresAt.toISOString(),
+      ]
+    );
+
+    const updatedWorkspaces = workspaces.map((w) => {
+      const isCurrent = w.tenantId === selectedWorkspace.tenantId;
+      return {
+        ...w,
+        isCurrentWorkspace: isCurrent,
+        isCurrent,
+      };
+    });
+    const activeWorkspace =
+      updatedWorkspaces.find((w) => w.isCurrentWorkspace) ??
+      updatedWorkspaces[0];
+
+    return this.buildAuthenticatedSessionResponse({
+      sessionId,
+      sessionToken: rawSessionToken,
+      expiresAtIso: expiresAt.toISOString(),
+      activeWorkspace,
+      availableWorkspaces: updatedWorkspaces,
+      feedback: buildFarmerFeedback('AUTH_LOGIN_VERIFIED_SUCCESS', locale),
+    });
+  }
+
+  public async verifySessionBearerToken(
+    authorizationHeader?: string,
+    localeHeader?: string
+  ): Promise<RequestActorContext> {
+    if (!authorizationHeader || !authorizationHeader.startsWith('Bearer ')) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_AUTH_TOKEN_MISSING',
+        title: 'Sign-In Required',
+        farmerFriendlyDetail:
+          'Please sign in with your mobile number and OTP to access your farm workspace.',
+      });
+    }
+
+    const rawToken = authorizationHeader.slice('Bearer '.length).trim();
+    if (!rawToken) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_AUTH_TOKEN_MISSING',
+        title: 'Sign-In Required',
+        farmerFriendlyDetail:
+          'Please sign in with your mobile number and OTP to access your farm workspace.',
+      });
+    }
+
+    const tokenHash = this.hashSessionToken(rawToken);
+    const res = await this.db.queryAsAppUser<{
+      id: string;
+      phone_e164: string;
+      active_tenant_id: string;
+      active_user_id: string;
+      expires_at: Date | string;
+      revoked_at: Date | string | null;
+    }>(
+      `SELECT id, phone_e164, active_tenant_id, active_user_id, expires_at, revoked_at
+       FROM public.auth_sessions
+       WHERE token_hash_sha256 = $1`,
+      [tokenHash]
+    );
+
+    const session = res.rows[0];
+    if (!session) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_AUTH_SESSION_INVALID',
+        title: 'Session Invalid',
+        farmerFriendlyDetail:
+          'Your sign-in session is not recognized. Please sign in again.',
+      });
+    }
+
+    if (session.revoked_at) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_AUTH_SESSION_REVOKED',
+        title: 'Signed Out',
+        farmerFriendlyDetail:
+          'You have already signed out of this session. Please sign in again.',
+      });
+    }
+
+    if (new Date(session.expires_at).getTime() <= Date.now()) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_AUTH_SESSION_EXPIRED',
+        title: 'Session Expired',
+        farmerFriendlyDetail:
+          'Your sign-in session has expired for security. Please sign in again with OTP.',
+      });
+    }
+
+    const rawLocale = (localeHeader ?? 'en').trim().toLowerCase();
+    const locale: SupportedFarmerLocale =
+      rawLocale === 'hi' || rawLocale === 'mr' ? rawLocale : 'en';
+
+    return {
+      tenantId: session.active_tenant_id,
+      userId: session.active_user_id,
+      locale,
+      sessionId: session.id,
+      phoneE164: session.phone_e164,
+    };
+  }
+
+  public async getAuthenticatedSession(
+    authorizationHeader?: string,
+    localeHeader?: string
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const actor = await this.verifySessionBearerToken(
+      authorizationHeader,
+      localeHeader
+    );
+    const rawToken = authorizationHeader!.slice('Bearer '.length).trim();
+
+    const sessRes = await this.db.queryAsAppUser<{
+      expires_at: Date | string;
+    }>(`SELECT expires_at FROM public.auth_sessions WHERE id = $1::UUID`, [
+      actor.sessionId!,
+    ]);
+
+    const workspaces = await this.queryAuthorizedWorkspacesForPhone(
+      actor.phoneE164!,
+      actor.tenantId
+    );
+    const activeWorkspace =
+      workspaces.find((w) => w.tenantId === actor.tenantId) ?? workspaces[0];
+
+    if (!activeWorkspace) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_WORKSPACE_ACCESS_UNAUTHORIZED',
+        title: 'Workspace Not Found',
+        farmerFriendlyDetail:
+          'No active farmer workspace was found for your account.',
+      });
+    }
+
+    return this.buildAuthenticatedSessionResponse({
+      sessionId: actor.sessionId!,
+      sessionToken: rawToken,
+      expiresAtIso: new Date(sessRes.rows[0].expires_at).toISOString(),
+      activeWorkspace,
+      availableWorkspaces: workspaces,
+      feedback: buildFarmerFeedback('AUTH_LOGIN_VERIFIED_SUCCESS', actor.locale),
+    });
+  }
+
+  public async logoutAuthenticatedSession(
+    authorizationHeader?: string,
+    localeHeader?: string
+  ): Promise<{
+    loggedOut: true;
+    sessionId: string;
+    feedback: ReturnType<typeof buildFarmerFeedback>;
+  }> {
+    const actor = await this.verifySessionBearerToken(
+      authorizationHeader,
+      localeHeader
+    );
+    await this.db.queryAsAppUser(
+      `UPDATE public.auth_sessions
+       SET revoked_at = clock_timestamp(),
+           revoked_reason = 'USER_LOGOUT'
+       WHERE id = $1::UUID`,
+      [actor.sessionId!]
+    );
+
+    return {
+      loggedOut: true,
+      sessionId: actor.sessionId!,
+      feedback: buildFarmerFeedback('AUTH_LOGOUT_SUCCESS', actor.locale),
+    };
+  }
+
+  public async listAuthorizedWorkspaces(
+    actor: RequestActorContext
+  ): Promise<{
+    activeTenantId: string;
+    workspaces: readonly AuthorizedWorkspaceSummaryDto[];
+  }> {
+    let phoneE164 = actor.phoneE164;
+    if (!phoneE164) {
+      const phoneRes = await this.db.withTenantTransaction(
+        actor.tenantId,
+        async (tx) => {
+          await this.verifyActiveTenantMembership(tx, actor);
+          return tx.query<{ phone_e164: string | null }>(
+            `SELECT phone_e164 FROM public.user_accounts
+             WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+            [actor.tenantId, actor.userId]
+          );
+        }
+      );
+      phoneE164 = phoneRes.rows[0]?.phone_e164 ?? undefined;
+    }
+
+    if (!phoneE164) {
+      return {
+        activeTenantId: actor.tenantId,
+        workspaces: [],
+      };
+    }
+
+    const workspaces = await this.queryAuthorizedWorkspacesForPhone(
+      phoneE164,
+      actor.tenantId
+    );
+    return {
+      activeTenantId: actor.tenantId,
+      workspaces,
+    };
+  }
+
+  public async switchActiveWorkspace(
+    actor: RequestActorContext,
+    dto: SwitchWorkspaceRequestDto,
+    authorizationHeader?: string
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const targetTenantId = this.assertUuid(
+      dto.targetTenantId,
+      'target farmer workspace'
+    );
+    const { workspaces } = await this.listAuthorizedWorkspaces(actor);
+    const targetWorkspace = workspaces.find(
+      (w) => w.tenantId === targetTenantId
+    );
+
+    if (!targetWorkspace) {
+      throwFarmerDomainError({
+        status: HttpStatus.FORBIDDEN,
+        errorCode: 'ERR_WORKSPACE_SWITCH_UNAUTHORIZED',
+        title: 'Cannot Switch to Unassigned Workspace',
+        farmerFriendlyDetail:
+          'You do not have active permission to access the selected farmer workspace.',
+      });
+    }
+
+    let sessionId = actor.sessionId ?? generateUuidV7();
+    let rawToken =
+      authorizationHeader && authorizationHeader.startsWith('Bearer ')
+        ? authorizationHeader.slice('Bearer '.length).trim()
+        : `krs_sess_${sessionId.replace(/-/g, '')}_${randomBytes(18).toString('hex')}`;
+    let expiresAtIso = new Date(
+      Date.now() + DEFAULT_SESSION_TTL_SECONDS * 1000
+    ).toISOString();
+
+    if (actor.sessionId) {
+      const updRes = await this.db.queryAsAppUser<{
+        expires_at: Date | string;
+      }>(
+        `UPDATE public.auth_sessions
+         SET active_tenant_id = $2::UUID,
+             active_user_id = $3::UUID,
+             last_verified_at = clock_timestamp()
+         WHERE id = $1::UUID
+         RETURNING expires_at`,
+        [
+          actor.sessionId,
+          targetWorkspace.tenantId,
+          targetWorkspace.userId,
+        ]
+      );
+      if (updRes.rows[0]) {
+        expiresAtIso = new Date(updRes.rows[0].expires_at).toISOString();
+      }
+    }
+
+    const updatedWorkspaces = workspaces.map((w) => {
+      const isCurrent = w.tenantId === targetWorkspace.tenantId;
+      return {
+        ...w,
+        isCurrentWorkspace: isCurrent,
+        isCurrent,
+      };
+    });
+    const activeWorkspace =
+      updatedWorkspaces.find((w) => w.isCurrentWorkspace) ?? targetWorkspace;
+
+    return this.buildAuthenticatedSessionResponse({
+      sessionId,
+      sessionToken: rawToken,
+      expiresAtIso,
+      activeWorkspace,
+      availableWorkspaces: updatedWorkspaces,
+      feedback: buildFarmerFeedback('WORKSPACE_SWITCHED_SUCCESS', actor.locale),
+    });
+  }
+
+  public async createAdditionalWorkspaceForAuthenticatedFarmer(
+    actor: RequestActorContext,
+    dto: CreateAdditionalWorkspaceRequestDto,
+    authorizationHeader?: string
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const workspaceName = this.assertNonEmptyText(
+      dto.workspaceName,
+      'farm workspace name'
+    );
+    const { workspaces } = await this.listAuthorizedWorkspaces(actor);
+    const current =
+      workspaces.find((w) => w.tenantId === actor.tenantId) ?? workspaces[0];
+
+    const phoneE164 = actor.phoneE164 ?? current?.phoneE164;
+    if (!phoneE164) {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: 'ERR_PHONE_REQUIRED_FOR_WORKSPACE',
+        title: 'Phone Number Required',
+        farmerFriendlyDetail:
+          'A verified mobile number is required to create an additional workspace.',
+      });
+    }
+
+    const farmerName =
+      dto.farmerName?.trim() ||
+      dto.farmerDisplayName?.trim() ||
+      current?.displayName ||
+      'Farmer';
+    const bootstrapped = await this.bootstrapFarmerWorkspace({
+      farmerName,
+      phoneE164,
+      primaryRole: dto.primaryRole ?? 'FARM_OPERATOR',
+      preferredLocale: dto.preferredLocale ?? actor.locale,
+      villageOrFarmGroupName: workspaceName,
+    });
+
+    return this.switchActiveWorkspace(
+      {
+        ...actor,
+        phoneE164,
+      },
+      { targetTenantId: bootstrapped.tenantId },
+      authorizationHeader
+    );
+  }
+
+  public async transcribeFarmerVoiceDraft(
+    actor: RequestActorContext,
+    dto: VoiceTranscribeRequestDto
+  ): Promise<VoiceTranscribeResponseDto> {
+    const locale: SupportedFarmerLocale =
+      dto.locale === 'hi' || dto.locale === 'mr' ? dto.locale : 'en';
+    const duration =
+      dto.audioDurationSeconds !== undefined &&
+      Number.isFinite(dto.audioDurationSeconds)
+        ? Math.max(1, Math.min(120, Number(dto.audioDurationSeconds)))
+        : 4;
+
+    const fieldHint = dto.fieldContext ?? dto.fieldContextHint ?? 'NOTES';
+    const audioBytes = dto.audioBase64
+      ? Buffer.from(dto.audioBase64, 'base64')
+      : Buffer.from(
+          `KRISHISETU_VOICE_SAMPLE_${actor.tenantId}_${locale}_${fieldHint}`,
+          'utf8'
+        );
+
+    const audioSha256 = createHash('sha256').update(audioBytes).digest('hex');
+    const sttPort = this.integrations.getPort('SPEECH_TO_TEXT');
+
+    const sttRes = await sttPort.transcribeAudio({
+      tenantId: actor.tenantId,
+      locale,
+      audioCodec: 'audio/ogg;codecs=opus',
+      audioDurationSeconds: duration,
+      audioContent: new Uint8Array(audioBytes),
+      audioSha256,
+      deterministicScenarioHint:
+        dto.deterministicScenarioHint ?? 'NEEM_SPRAY_LOG',
+    });
+
+    const cleanedText = sttRes.transcriptText
+      .replace(/^\[MOCK STT\]\s*/i, '')
+      .trim();
+
+    return {
+      transcriptId: sttRes.transcriptId,
+      locale: sttRes.locale,
+      detectedLanguage: sttRes.locale,
+      transcriptText: cleanedText,
+      transcript: cleanedText,
+      confidenceScore: sttRes.confidenceScore,
+      requiresFarmerConfirmation: true,
+      autoExecutionPermitted: false,
+      providerMode: 'DETERMINISTIC_MOCK_STT',
+      mockTranscriptDisclaimer: sttRes.mockTranscriptDisclaimer,
+    };
+  }
 
   private assertUuid(value: string | undefined | null, label: string): string {
     if (!value || !UUID_REGEX.test(value.trim())) {
@@ -607,10 +1372,17 @@ export class CoreDomainService {
       'village name'
     );
 
+    const normalizedDeclaredAreaHa = this.normalizeDeclaredAreaHectares({
+      declaredAreaHectares: dto.declaredAreaHectares,
+      declaredAreaValue: dto.declaredAreaValue,
+      declaredAreaUnit: dto.declaredAreaUnit,
+      entityLabel: 'farm',
+    });
+
     if (
-      !Number.isFinite(dto.declaredAreaHectares) ||
-      dto.declaredAreaHectares < 0.005 ||
-      dto.declaredAreaHectares > 50000
+      !Number.isFinite(normalizedDeclaredAreaHa) ||
+      normalizedDeclaredAreaHa < 0.005 ||
+      normalizedDeclaredAreaHa > 50000
     ) {
       throwFarmerDomainError({
         status: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -625,7 +1397,7 @@ export class CoreDomainService {
     if (dto.boundaryGeoJson) {
       spatialResult = this.spatialValidator.validateParcelOrFarmBoundary({
         boundary: dto.boundaryGeoJson,
-        declaredAreaHectares: dto.declaredAreaHectares,
+        declaredAreaHectares: normalizedDeclaredAreaHa,
         areaDiscrepancyAcknowledged: dto.areaDiscrepancyAcknowledged,
         entityLabel: 'farm',
       });
@@ -633,13 +1405,16 @@ export class CoreDomainService {
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const membership = await this.verifyActiveTenantMembership(tx, actor);
-      if (!membership.canManageFarms && membership.membershipRole === 'VIEWER') {
+      if (!membership.canManageFarms) {
         throwFarmerDomainError({
           status: HttpStatus.FORBIDDEN,
-          errorCode: 'ERR_CREATE_FARM_FORBIDDEN',
+          errorCode:
+            membership.membershipRole === 'LAND_OWNER'
+              ? 'ERR_PASSIVE_OWNER_OPERATIONAL_WRITE_DENIED'
+              : 'ERR_CREATE_FARM_FORBIDDEN',
           title: 'Permission Required to Create Farm',
           farmerFriendlyDetail:
-            'Your account has view-only access and cannot create a new farm.',
+            'Your account has view-only or passive landowner access and cannot create or modify operational farm records.',
         });
       }
 
@@ -701,7 +1476,7 @@ export class CoreDomainService {
           spatialResult
             ? JSON.stringify(spatialResult.normalizedGeoJson)
             : null,
-          Number(dto.declaredAreaHectares.toFixed(4)),
+          Number(normalizedDeclaredAreaHa.toFixed(4)),
           spatialResult?.computedAreaHectares ?? null,
           dto.notes?.trim() || null,
         ]
@@ -727,7 +1502,7 @@ export class CoreDomainService {
           farmCode,
           primaryOwnerUserId,
           primaryOperatorUserId,
-          declaredAreaHectares: dto.declaredAreaHectares,
+          declaredAreaHectares: normalizedDeclaredAreaHa,
         },
       });
 
@@ -747,7 +1522,7 @@ export class CoreDomainService {
           centerLatitude: spatialResult?.centerLatitude ?? null,
           centerLongitude: spatialResult?.centerLongitude ?? null,
         },
-        declaredAreaHectares: Number(dto.declaredAreaHectares.toFixed(4)),
+        declaredAreaHectares: Number(normalizedDeclaredAreaHa.toFixed(4)),
         computedAreaHectares: spatialResult?.computedAreaHectares ?? null,
         farmStatus: 'ACTIVE',
         statusLabel: 'Active Farm',
@@ -921,10 +1696,19 @@ export class CoreDomainService {
       const nextVillage = dto.villageName
         ? this.assertNonEmptyText(dto.villageName, 'village name')
         : curr.village_name;
-      const nextArea =
-        dto.declaredAreaHectares !== undefined
-          ? dto.declaredAreaHectares
-          : Number(curr.declared_area_hectares);
+      const hasAreaUpdate =
+        dto.declaredAreaHectares !== undefined ||
+        (dto.declaredAreaValue !== undefined &&
+          dto.declaredAreaValue !== null &&
+          String(dto.declaredAreaValue).trim() !== '');
+      const nextArea = hasAreaUpdate
+        ? this.normalizeDeclaredAreaHectares({
+            declaredAreaHectares: dto.declaredAreaHectares,
+            declaredAreaValue: dto.declaredAreaValue,
+            declaredAreaUnit: dto.declaredAreaUnit,
+            entityLabel: 'farm',
+          })
+        : Number(curr.declared_area_hectares);
 
       if (!Number.isFinite(nextArea) || nextArea < 0.005 || nextArea > 50000) {
         throwFarmerDomainError({
@@ -934,6 +1718,28 @@ export class CoreDomainService {
           farmerFriendlyDetail:
             'Please enter a total farm area between 0.005 hectares and 50,000 hectares.',
         });
+      }
+
+      if (hasAreaUpdate) {
+        const allocatedParcelsRes = await tx.query<{
+          allocated_ha: string | null;
+        }>(
+          `SELECT COALESCE(SUM(declared_area_hectares), 0)::TEXT AS allocated_ha
+           FROM public.land_parcels
+           WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND lifecycle_status <> 'ARCHIVED'`,
+          [actor.tenantId, cleanFarmId]
+        );
+        const allocatedParcelsHa = Number(
+          allocatedParcelsRes.rows[0]?.allocated_ha ?? 0
+        );
+        if (nextArea + 0.005 < allocatedParcelsHa) {
+          throwFarmerDomainError({
+            status: HttpStatus.UNPROCESSABLE_ENTITY,
+            errorCode: 'ERR_FARM_AREA_BELOW_ALLOCATED_PARCELS',
+            title: 'Farm Area Smaller Than Active Parcels',
+            farmerFriendlyDetail: `Total farm area (${nextArea.toFixed(4)} ha) cannot be smaller than the combined area of its active land parcels (${allocatedParcelsHa.toFixed(4)} ha).`,
+          });
+        }
       }
 
       const nextStatus: FarmLifecycleStatus =
@@ -1113,9 +1919,16 @@ export class CoreDomainService {
       64
     );
 
+    const normalizedDeclaredAreaHa = this.normalizeDeclaredAreaHectares({
+      declaredAreaHectares: dto.declaredAreaHectares,
+      declaredAreaValue: dto.declaredAreaValue,
+      declaredAreaUnit: dto.declaredAreaUnit,
+      entityLabel: 'land parcel',
+    });
+
     const spatial = this.spatialValidator.validateParcelOrFarmBoundary({
       boundary: dto.boundaryGeoJson,
-      declaredAreaHectares: dto.declaredAreaHectares,
+      declaredAreaHectares: normalizedDeclaredAreaHa,
       areaDiscrepancyAcknowledged: dto.areaDiscrepancyAcknowledged,
       ownerOverrideReason: dto.ownerOverrideReason,
       entityLabel: 'land parcel',
@@ -1131,6 +1944,47 @@ export class CoreDomainService {
         cleanFarmId,
         'MODIFY_OPERATIONAL'
       );
+
+      // Parcel-in-Farm Area Reconciliation
+      const farmAreaRes = await tx.query<{
+        declared_area_hectares: string;
+        display_alias: string;
+      }>(
+        `SELECT declared_area_hectares, display_alias
+         FROM public.farms
+         WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        [actor.tenantId, cleanFarmId]
+      );
+      const parentFarm = farmAreaRes.rows[0];
+      if (parentFarm) {
+        const farmTotalHa = Number(parentFarm.declared_area_hectares);
+        const existingParcelsRes = await tx.query<{
+          allocated_ha: string | null;
+        }>(
+          `SELECT COALESCE(SUM(declared_area_hectares), 0)::TEXT AS allocated_ha
+           FROM public.land_parcels
+           WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND lifecycle_status <> 'ARCHIVED'`,
+          [actor.tenantId, cleanFarmId]
+        );
+        const existingParcelsHa = Number(
+          existingParcelsRes.rows[0]?.allocated_ha ?? 0
+        );
+        const remainingFarmHa = Number(
+          Math.max(0, farmTotalHa - existingParcelsHa).toFixed(4)
+        );
+        if (
+          spatial.declaredAreaHectares > farmTotalHa + 0.005 ||
+          existingParcelsHa + spatial.declaredAreaHectares >
+            farmTotalHa + 0.005
+        ) {
+          throwFarmerDomainError({
+            status: HttpStatus.UNPROCESSABLE_ENTITY,
+            errorCode: 'ERR_PARCEL_AREA_EXCEEDS_FARM_AREA',
+            title: 'Parcel Area Exceeds Available Farm Area',
+            farmerFriendlyDetail: `Land parcel area (${spatial.declaredAreaHectares.toFixed(4)} ha) cannot be greater than the available farm area (${remainingFarmHa.toFixed(4)} ha remaining out of ${farmTotalHa.toFixed(4)} ha total in "${parentFarm.display_alias}").`,
+          });
+        }
+      }
 
       const tenantRes = await tx.query<{ tenant_code: string }>(
         'SELECT tenant_code FROM public.tenants WHERE id = $1::UUID',
@@ -1537,10 +2391,20 @@ export class CoreDomainService {
         });
       }
 
-      let nextDeclaredArea =
-        dto.declaredAreaHectares !== undefined
-          ? dto.declaredAreaHectares
-          : Number(curr.declared_area_hectares);
+      const hasAreaInput =
+        dto.declaredAreaHectares !== undefined ||
+        (dto.declaredAreaValue !== undefined &&
+          dto.declaredAreaValue !== null &&
+          String(dto.declaredAreaValue).trim() !== '');
+
+      let nextDeclaredArea = hasAreaInput
+        ? this.normalizeDeclaredAreaHectares({
+            declaredAreaHectares: dto.declaredAreaHectares,
+            declaredAreaValue: dto.declaredAreaValue,
+            declaredAreaUnit: dto.declaredAreaUnit,
+            entityLabel: 'land parcel',
+          })
+        : Number(curr.declared_area_hectares);
       let nextComputedArea = Number(curr.computed_area_hectares);
       let nextDiscrepancyPct = Number(curr.area_discrepancy_pct);
       let nextAck =
@@ -1552,7 +2416,70 @@ export class CoreDomainService {
       let maxLon = Number(curr.bbox_max_lon);
       let maxLat = Number(curr.bbox_max_lat);
 
-      if (dto.boundaryGeoJson || dto.declaredAreaHectares !== undefined) {
+      if (dto.boundaryGeoJson || hasAreaInput) {
+        // Check Parcel-in-Farm reconciliation first
+        const farmAreaRes = await tx.query<{
+          declared_area_hectares: string;
+          display_alias: string;
+        }>(
+          `SELECT declared_area_hectares, display_alias
+           FROM public.farms
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, curr.farm_id]
+        );
+        const parentFarm = farmAreaRes.rows[0];
+        if (parentFarm) {
+          const farmTotalHa = Number(parentFarm.declared_area_hectares);
+          const siblingParcelsRes = await tx.query<{
+            allocated_ha: string | null;
+          }>(
+            `SELECT COALESCE(SUM(declared_area_hectares), 0)::TEXT AS allocated_ha
+             FROM public.land_parcels
+             WHERE tenant_id = $1::UUID
+               AND farm_id = $2::UUID
+               AND id <> $3::UUID
+               AND lifecycle_status <> 'ARCHIVED'`,
+            [actor.tenantId, curr.farm_id, cleanParcelId]
+          );
+          const siblingParcelsHa = Number(
+            siblingParcelsRes.rows[0]?.allocated_ha ?? 0
+          );
+          const remainingFarmHa = Number(
+            Math.max(0, farmTotalHa - siblingParcelsHa).toFixed(4)
+          );
+          if (siblingParcelsHa + nextDeclaredArea > farmTotalHa + 0.005) {
+            throwFarmerDomainError({
+              status: HttpStatus.UNPROCESSABLE_ENTITY,
+              errorCode: 'ERR_PARCEL_AREA_EXCEEDS_FARM_AREA',
+              title: 'Parcel Area Exceeds Available Farm Area',
+              farmerFriendlyDetail: `Land parcel area (${nextDeclaredArea.toFixed(4)} ha) cannot be greater than the available farm area (${remainingFarmHa.toFixed(4)} ha remaining out of ${farmTotalHa.toFixed(4)} ha total in "${parentFarm.display_alias}").`,
+            });
+          }
+        }
+
+        // Check Plot-in-Parcel reconciliation when reducing parcel area
+        const childPlotsRes = await tx.query<{
+          allocated_plots_ha: string | null;
+        }>(
+          `SELECT COALESCE(SUM(declared_area_hectares), 0)::TEXT AS allocated_plots_ha
+           FROM public.plots
+           WHERE tenant_id = $1::UUID
+             AND land_parcel_id = $2::UUID
+             AND plot_status <> 'ARCHIVED'`,
+          [actor.tenantId, cleanParcelId]
+        );
+        const allocatedPlotsHa = Number(
+          childPlotsRes.rows[0]?.allocated_plots_ha ?? 0
+        );
+        if (nextDeclaredArea + 0.005 < allocatedPlotsHa) {
+          throwFarmerDomainError({
+            status: HttpStatus.UNPROCESSABLE_ENTITY,
+            errorCode: 'ERR_PARCEL_AREA_BELOW_ALLOCATED_PLOTS',
+            title: 'Parcel Area Smaller Than Existing Plots',
+            farmerFriendlyDetail: `Land parcel area (${nextDeclaredArea.toFixed(4)} ha) cannot be smaller than the combined area of its existing cultivation plots (${allocatedPlotsHa.toFixed(4)} ha).`,
+          });
+        }
+
         const spatial = this.spatialValidator.validateParcelOrFarmBoundary({
           boundary: dto.boundaryGeoJson ?? curr.boundary_geojson,
           declaredAreaHectares: nextDeclaredArea,
@@ -1858,6 +2785,13 @@ export class CoreDomainService {
     const cleanParcelId = this.assertUuid(dto.parcelId, 'land parcel');
     const plotName = this.assertNonEmptyText(dto.plotName, 'plot name');
 
+    const normalizedDeclaredAreaHa = this.normalizeDeclaredAreaHectares({
+      declaredAreaHectares: dto.declaredAreaHectares,
+      declaredAreaValue: dto.declaredAreaValue,
+      declaredAreaUnit: dto.declaredAreaUnit,
+      entityLabel: 'cultivation plot',
+    });
+
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       await this.assertFarmAccessPermission(
         tx,
@@ -1866,15 +2800,17 @@ export class CoreDomainService {
         'MODIFY_OPERATIONAL'
       );
 
-      // Load parent LandParcel to verify lifecycle status and parent boundary
+      // Load parent LandParcel to verify lifecycle status, declared area, and parent boundary
       const parcelRes = await tx.query<{
         id: string;
         farm_id: string;
+        display_alias: string;
         state_code: string;
         lifecycle_status: ParcelLifecycleStatus;
+        declared_area_hectares: string;
         boundary_geojson: GeoJsonMultiPolygon;
       }>(
-        `SELECT id, farm_id, state_code, lifecycle_status, boundary_geojson
+        `SELECT id, farm_id, display_alias, state_code, lifecycle_status, declared_area_hectares, boundary_geojson
          FROM public.land_parcels
          WHERE tenant_id = $1::UUID AND id = $2::UUID`,
         [actor.tenantId, cleanParcelId]
@@ -1910,10 +2846,12 @@ export class CoreDomainService {
       // Load active sibling plots in the same farm for 2D overlap/duplicate/nesting validation
       const siblingRes = await tx.query<{
         id: string;
+        land_parcel_id: string;
         display_alias: string;
+        declared_area_hectares: string;
         boundary_geojson: GeoJsonPolygon;
       }>(
-        `SELECT id, display_alias, boundary_geojson
+        `SELECT id, land_parcel_id, display_alias, declared_area_hectares, boundary_geojson
          FROM public.plots
          WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND plot_status <> 'ARCHIVED'`,
         [actor.tenantId, cleanFarmId]
@@ -1921,7 +2859,7 @@ export class CoreDomainService {
 
       const spatial = this.spatialValidator.validatePlotBoundary({
         boundary: dto.boundaryGeoJson,
-        declaredAreaHectares: dto.declaredAreaHectares,
+        declaredAreaHectares: normalizedDeclaredAreaHa,
         areaDiscrepancyAcknowledged: dto.areaDiscrepancyAcknowledged,
         ownerOverrideReason: dto.ownerOverrideReason,
         parentParcelBoundary: parcel.boundary_geojson,
@@ -1931,6 +2869,28 @@ export class CoreDomainService {
           boundary: s.boundary_geojson,
         })),
       });
+
+      // Plot-in-Parcel Area Reconciliation (runs after spatial topology validation so duplicate/contained/overlapping polygons report their specific geometry error first)
+      const parcelDeclaredHa = Number(parcel.declared_area_hectares);
+      const allocatedParcelPlotsHa = siblingRes.rows
+        .filter((s) => s.land_parcel_id === cleanParcelId)
+        .reduce((acc, s) => acc + Number(s.declared_area_hectares ?? 0), 0);
+      const remainingParcelHa = Number(
+        Math.max(0, parcelDeclaredHa - allocatedParcelPlotsHa).toFixed(4)
+      );
+
+      if (
+        spatial.declaredAreaHectares > parcelDeclaredHa + 0.005 ||
+        allocatedParcelPlotsHa + spatial.declaredAreaHectares >
+          parcelDeclaredHa + 0.005
+      ) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA',
+          title: 'Plot Area Exceeds Available Land Area',
+          farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcel.display_alias}").`,
+        });
+      }
 
       const tenantRes = await tx.query<{ tenant_code: string }>(
         'SELECT tenant_code FROM public.tenants WHERE id = $1::UUID',
@@ -2202,8 +3162,20 @@ export class CoreDomainService {
         'MODIFY_OPERATIONAL'
       );
 
-      let nextDeclared =
-        dto.declaredAreaHectares ?? Number(curr.declared_area_hectares);
+      const hasAreaInput =
+        dto.declaredAreaHectares !== undefined ||
+        (dto.declaredAreaValue !== undefined &&
+          dto.declaredAreaValue !== null &&
+          String(dto.declaredAreaValue).trim() !== '');
+
+      let nextDeclared = hasAreaInput
+        ? this.normalizeDeclaredAreaHectares({
+            declaredAreaHectares: dto.declaredAreaHectares,
+            declaredAreaValue: dto.declaredAreaValue,
+            declaredAreaUnit: dto.declaredAreaUnit,
+            entityLabel: 'cultivation plot',
+          })
+        : Number(curr.declared_area_hectares);
       let nextComputed = Number(curr.computed_area_hectares);
       let nextDiscrepancy = Number(curr.area_discrepancy_pct);
       let nextAck =
@@ -2215,19 +3187,25 @@ export class CoreDomainService {
       let maxLon = Number(curr.bbox_max_lon);
       let maxLat = Number(curr.bbox_max_lat);
 
-      if (dto.boundaryGeoJson || dto.declaredAreaHectares !== undefined) {
+      if (dto.boundaryGeoJson || hasAreaInput) {
         const parcelRes = await tx.query<{
+          display_alias: string;
+          declared_area_hectares: string;
           boundary_geojson: GeoJsonMultiPolygon;
         }>(
-          `SELECT boundary_geojson FROM public.land_parcels WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          `SELECT display_alias, declared_area_hectares, boundary_geojson
+           FROM public.land_parcels
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
           [actor.tenantId, curr.land_parcel_id]
         );
         const siblingRes = await tx.query<{
           id: string;
+          land_parcel_id: string;
           display_alias: string;
+          declared_area_hectares: string;
           boundary_geojson: GeoJsonPolygon;
         }>(
-          `SELECT id, display_alias, boundary_geojson
+          `SELECT id, land_parcel_id, display_alias, declared_area_hectares, boundary_geojson
            FROM public.plots
            WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND id <> $3::UUID AND plot_status <> 'ARCHIVED'`,
           [actor.tenantId, curr.farm_id, cleanPlotId]
@@ -2255,6 +3233,28 @@ export class CoreDomainService {
         minLat = spatial.boundingBox.minLat;
         maxLon = spatial.boundingBox.maxLon;
         maxLat = spatial.boundingBox.maxLat;
+
+        const parcelDeclaredHa = Number(
+          parcelRes.rows[0].declared_area_hectares
+        );
+        const siblingPlotsHa = siblingRes.rows
+          .filter((s) => s.land_parcel_id === curr.land_parcel_id)
+          .reduce((acc, s) => acc + Number(s.declared_area_hectares ?? 0), 0);
+        const remainingParcelHa = Number(
+          Math.max(0, parcelDeclaredHa - siblingPlotsHa).toFixed(4)
+        );
+
+        if (
+          nextDeclared > parcelDeclaredHa + 0.005 ||
+          siblingPlotsHa + nextDeclared > parcelDeclaredHa + 0.005
+        ) {
+          throwFarmerDomainError({
+            status: HttpStatus.UNPROCESSABLE_ENTITY,
+            errorCode: 'ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA',
+            title: 'Plot Area Exceeds Available Land Area',
+            farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcelRes.rows[0].display_alias}").`,
+          });
+        }
       }
 
       const nextStatus: PlotLifecycleStatus =
