@@ -51,13 +51,18 @@ export interface IssueOtpChallengeRequest {
 
 export interface IssueOtpChallengeResponse extends BaseMockResponseMeta {
   readonly challengeId: string;
+  readonly otpDeliveryMode?: 'MOCK' | 'SMS';
+  readonly deliveryStatus?: 'MOCK_DISPLAY_ONLY' | 'SMS_ACCEPTED_BY_PROVIDER';
   readonly genericStatus: 'OTP_DISPATCH_ACCEPTED_IF_ELIGIBLE';
-  readonly genericMessage: 'If this phone number is eligible, a verification code has been dispatched.';
+  readonly genericMessage: string;
   readonly expiresInSeconds: number;
   readonly resendCooldownSeconds: number;
+  readonly demoOtpLabel?: 'Development Demo OTP — Not an SMS';
+  readonly demoOtpCode?: string;
+  readonly smsDispatchId?: string;
   /**
    * Explicitly isolated deterministic test-only OTP exposure.
-   * Never present in live adapters; only populated when explicit test exposure is active in local_mock.
+   * Never present in SMS mode or live adapters; only populated when MOCK mode is explicitly active.
    */
   readonly testOnlyDeterministicOtp?: string;
 }

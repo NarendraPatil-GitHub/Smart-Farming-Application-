@@ -509,16 +509,23 @@ export class CropActivityController {
     @Param('photoId') photoId: string,
     @Res() res: Response,
     @Query('format') format?: string,
+    @Query('token') queryToken?: string,
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
     @Headers('authorization') authorization?: string
   ): Promise<void> {
+    const resolvedAuth =
+      authorization && authorization.trim().length > 0
+        ? authorization
+        : queryToken && queryToken.trim().length > 0
+          ? `Bearer ${queryToken.trim()}`
+          : undefined;
     const actor = await this.extractActorContext(
       tenantId,
       userId,
       locale,
-      authorization
+      resolvedAuth
     );
     const content = await this.cropActivityService.getActivityPhotoContent(
       actor,

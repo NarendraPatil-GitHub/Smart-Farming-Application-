@@ -10,10 +10,14 @@ import {
 } from '../errors/integration-adapter.error';
 
 export type ProviderSelectionMode = 'deterministic_mock' | 'live_provider';
+export type OtpDeliveryMode = 'MOCK' | 'SMS';
 
 export interface IntegrationsProviderConfig {
   readonly globalAdapterMode: AdapterMode;
+  readonly otpDeliveryMode: OtpDeliveryMode;
   readonly exposeDeterministicTestOtp: boolean;
+  readonly smsProviderConfigured: boolean;
+  readonly smsSimulateDeliveryFailure: boolean;
   readonly mockPaymentWebhookSecret: string;
   readonly maxStorageObjectBytes: number;
   readonly circuitBreakerFailureThreshold: number;
@@ -86,6 +90,65 @@ export class IntegrationsConfigService {
     rawEnv: Record<string, string | undefined> = process.env
   ): IntegrationsProviderConfig {
     const fCfg = foundationConfigService.config;
+
+    const rawOtpDeliveryMode = rawEnv.OTP_DELIVERY_MODE?.trim().toUpperCase();
+    if (
+      rawOtpDeliveryMode !== undefined &&
+      rawOtpDeliveryMode !== '' &&
+      rawOtpDeliveryMode !== 'MOCK' &&
+      rawOtpDeliveryMode !== 'SMS'
+    ) {
+      throw new FoundationConfigError(
+        'ERR_INVALID_OTP_DELIVERY_MODE',
+        `OTP_DELIVERY_MODE must be "MOCK" or "SMS" (received: "${rawEnv.OTP_DELIVERY_MODE}").`
+      );
+    }
+
+    const legacyExposeRaw = (
+      rawEnv.MOCK_OTP_EXPOSE_IN_RESPONSE ??
+      rawEnv.EXPOSE_TEST_OTP ??
+      ''
+    )
+      .trim()
+      .toLowerCase();
+
+    // SAFE-01: Production must fail closed if MOCK OTP mode or test OTP exposure is enabled
+    if (
+      fCfg.nodeEnv === 'production' &&
+      (rawOtpDeliveryMode === 'MOCK' || legacyExposeRaw === 'true')
+    ) {
+      throw new FoundationConfigError(
+        'ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION',
+        'SAFE-01 Violation: OTP_DELIVERY_MODE="MOCK", MOCK_OTP_EXPOSE_IN_RESPONSE="true", or EXPOSE_TEST_OTP="true" is strictly prohibited in production.'
+      );
+    }
+
+    let otpDeliveryMode: OtpDeliveryMode;
+    if (rawOtpDeliveryMode === 'MOCK') {
+      otpDeliveryMode = 'MOCK';
+    } else if (rawOtpDeliveryMode === 'SMS') {
+      otpDeliveryMode = 'SMS';
+    } else if (legacyExposeRaw === 'true') {
+      otpDeliveryMode = 'MOCK';
+    } else if (legacyExposeRaw === 'false') {
+      otpDeliveryMode = 'SMS';
+    } else {
+      // MOCK mode must be explicitly enabled in development/production; automated test suites default to MOCK unless overridden
+      otpDeliveryMode = fCfg.nodeEnv === 'test' ? 'MOCK' : 'SMS';
+    }
+
+    const exposeDeterministicTestOtp = otpDeliveryMode === 'MOCK';
+
+    const smsProviderConfigured =
+      (rawEnv.SMS_GATEWAY_PROVIDER_CONFIGURED ?? 'false')
+        .trim()
+        .toLowerCase() === 'true';
+
+    const smsSimulateDeliveryFailure =
+      (rawEnv.SMS_GATEWAY_SIMULATE_FAILURE ?? 'false')
+        .trim()
+        .toLowerCase() === 'true';
+
     const defaultProvider: ProviderSelectionMode =
       fCfg.adapterMode === 'local_mock' ? 'deterministic_mock' : 'live_provider';
 
@@ -135,21 +198,6 @@ export class IntegrationsConfigService {
       providersByCategory[category] = rawProvider;
     }
 
-    const exposeDeterministicTestOtpRaw = (
-      rawEnv.MOCK_OTP_EXPOSE_IN_RESPONSE ??
-      (fCfg.nodeEnv === 'production' ? 'false' : 'true')
-    )
-      .trim()
-      .toLowerCase();
-
-    const exposeDeterministicTestOtp = exposeDeterministicTestOtpRaw === 'true';
-    if (fCfg.nodeEnv === 'production' && exposeDeterministicTestOtp) {
-      throw new FoundationConfigError(
-        'ERR_FATAL_MOCK_ADAPTER_IN_PRODUCTION',
-        'SAFE-01 Violation: MOCK_OTP_EXPOSE_IN_RESPONSE="true" is strictly prohibited in production.'
-      );
-    }
-
     const mockPaymentWebhookSecret = (
       rawEnv.MOCK_PAYMENT_WEBHOOK_SECRET ??
       'krishisetu_local_mock_webhook_hmac_secret_2026'
@@ -182,7 +230,10 @@ export class IntegrationsConfigService {
 
     return {
       globalAdapterMode: fCfg.adapterMode,
+      otpDeliveryMode,
       exposeDeterministicTestOtp,
+      smsProviderConfigured,
+      smsSimulateDeliveryFailure,
       mockPaymentWebhookSecret,
       maxStorageObjectBytes:
         Number.isNaN(maxStorageObjectBytes) || maxStorageObjectBytes <= 0

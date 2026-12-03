@@ -431,6 +431,7 @@ export function HomeMyCropsSection(props: HomeMyCropsSectionProps) {
               return (
                 <div
                   key={act.activityId}
+                  data-testid={`recent-activity-card-${act.activityId}`}
                   className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs"
                 >
                   <div className="flex items-start gap-2.5">
@@ -438,17 +439,26 @@ export function HomeMyCropsSection(props: HomeMyCropsSectionProps) {
                       {renderActivityTypeIcon(act.activityType)}
                     </div>
                     <div>
-                      <p className="font-semibold text-slate-900">
-                        {getActivityTypeTranslation(act.activityType, t)}
-                        {crop ? ` · ${crop.cropName}` : ''}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-semibold text-slate-900">
+                          {getActivityTypeTranslation(act.activityType, t)}
+                          {crop ? ` · ${crop.cropName}` : ''}
+                        </p>
+                        {plot && (
+                          <span
+                            data-testid={`recent-activity-plot-badge-${act.activityId}`}
+                            className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-950"
+                          >
+                            {plot.plotName}
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 text-slate-600">
-                        {plot?.plotName ?? ''}
                         {act.productOrMaterialName
-                          ? ` · ${act.productOrMaterialName}`
+                          ? `${act.productOrMaterialName}`
                           : ''}
                         {act.quantity !== null
-                          ? ` · ${act.quantity} ${act.unit ?? ''}`
+                          ? `${act.productOrMaterialName ? ' · ' : ''}${act.quantity} ${act.unit ?? ''}`
                           : ''}
                         {act.durationHours !== null
                           ? ` · ${act.durationHours} hrs`
@@ -1015,6 +1025,7 @@ export function StartCropModal(props: StartCropModalProps) {
 export interface RecordActivityModalProps {
   readonly t: FarmerTranslations;
   readonly isSubmitting: boolean;
+  readonly farms?: readonly FarmResponseDto[];
   readonly plots: readonly PlotResponseDto[];
   readonly cropCycles: readonly CropCycleResponseDto[];
   readonly initialPlotId?: string | null;
@@ -1027,6 +1038,7 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
   const {
     t,
     isSubmitting,
+    farms = [],
     plots,
     cropCycles,
     initialPlotId,
@@ -1040,15 +1052,53 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
     [cropCycles]
   );
 
-  const defaultCycle =
+  const initialCycleMatch =
     eligibleCycles.find((c) => c.cropCycleId === initialCropCycleId) ??
     eligibleCycles.find((c) => c.plotId === initialPlotId) ??
     eligibleCycles[0] ??
     null;
 
-  const [selectedCropCycleId, setSelectedCropCycleId] = useState<string>(
-    defaultCycle?.cropCycleId ?? ''
+  const initialResolvedPlotId =
+    (initialPlotId && plots.some((pl) => pl.plotId === initialPlotId)
+      ? initialPlotId
+      : initialCycleMatch?.plotId) ??
+    plots[0]?.plotId ??
+    '';
+
+  const [selectedPlotId, setSelectedPlotId] = useState<string>(
+    initialResolvedPlotId
   );
+
+  const cyclesForSelectedPlot = useMemo(
+    () =>
+      selectedPlotId
+        ? eligibleCycles.filter((c) => c.plotId === selectedPlotId)
+        : eligibleCycles,
+    [eligibleCycles, selectedPlotId]
+  );
+
+  const defaultCycleForSelectedPlot =
+    cyclesForSelectedPlot.find((c) => c.cropCycleId === initialCropCycleId) ??
+    cyclesForSelectedPlot.find((c) => c.lifecycleStatus === 'ACTIVE') ??
+    cyclesForSelectedPlot[0] ??
+    null;
+
+  const [selectedCropCycleId, setSelectedCropCycleId] = useState<string>(
+    defaultCycleForSelectedPlot?.cropCycleId ?? ''
+  );
+
+  const handlePlotSelectChange = (nextPlotId: string) => {
+    setSelectedPlotId(nextPlotId);
+    const matchingCycles = eligibleCycles.filter(
+      (c) => c.plotId === nextPlotId
+    );
+    const preferred =
+      matchingCycles.find((c) => c.lifecycleStatus === 'ACTIVE') ??
+      matchingCycles[0] ??
+      null;
+    setSelectedCropCycleId(preferred?.cropCycleId ?? '');
+  };
+
   const [activityType, setActivityType] =
     useState<FarmActivityType>('IRRIGATION');
   const [activityDate, setActivityDate] = useState<string>(() =>
@@ -1075,9 +1125,26 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
 
   const selectedCycle = useMemo(
     () =>
+      cyclesForSelectedPlot.find(
+        (c) => c.cropCycleId === selectedCropCycleId
+      ) ??
+      defaultCycleForSelectedPlot ??
       eligibleCycles.find((c) => c.cropCycleId === selectedCropCycleId) ??
-      defaultCycle,
-    [eligibleCycles, selectedCropCycleId, defaultCycle]
+      null,
+    [
+      cyclesForSelectedPlot,
+      selectedCropCycleId,
+      defaultCycleForSelectedPlot,
+      eligibleCycles,
+    ]
+  );
+
+  const selectedPlot = useMemo(
+    () =>
+      plots.find(
+        (pl) => pl.plotId === (selectedPlotId || selectedCycle?.plotId)
+      ) ?? null,
+    [plots, selectedPlotId, selectedCycle]
   );
 
   const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1091,8 +1158,15 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
     }
     setValidationError(null);
     const reader = new FileReader();
+    reader.onerror = () => {
+      setValidationError('Photo upload failed. Please retry.');
+    };
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result) {
+        setValidationError('Photo upload failed. Please retry.');
+        return;
+      }
       const mimeType: 'image/jpeg' | 'image/png' | 'image/webp' =
         file.type === 'image/png'
           ? 'image/png'
@@ -1111,7 +1185,19 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedCycle) return;
+    if (!selectedCycle) {
+      setValidationError(
+        'Please select a cultivation plot with an active or planned crop cycle.'
+      );
+      return;
+    }
+    const targetPlotId = selectedPlotId || selectedCycle.plotId;
+    if (!targetPlotId || targetPlotId !== selectedCycle.plotId) {
+      setValidationError(
+        'The selected crop cycle does not belong to the selected cultivation plot.'
+      );
+      return;
+    }
     setValidationError(null);
 
     const quantity =
@@ -1156,7 +1242,7 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
     }
 
     await onSubmit({
-      plotId: selectedCycle.plotId,
+      plotId: targetPlotId,
       cropCycleId: selectedCycle.cropCycleId,
       activityType,
       activityDate,
@@ -1185,12 +1271,23 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
     >
       <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
         <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <h2
-            id="record-activity-modal-title"
-            className="font-display text-xl font-bold text-slate-900"
-          >
-            {t.recordActivityModalTitle}
-          </h2>
+          <div>
+            <h2
+              id="record-activity-modal-title"
+              className="font-display text-xl font-bold text-slate-900"
+            >
+              {t.recordActivityModalTitle}
+            </h2>
+            {selectedPlot && (
+              <p
+                data-testid="record-activity-selected-plot-banner"
+                className="mt-1 text-xs font-semibold text-emerald-900"
+              >
+                Plot: {selectedPlot.plotName} (
+                {selectedPlot.computedAreaHectares.toFixed(2)} ha)
+              </p>
+            )}
+          </div>
           <button
             type="button"
             onClick={onCancel}
@@ -1210,8 +1307,36 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
               {validationError}
             </div>
           )}
-          {/* Select Crop Cycle & Date */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+          {/* Select Cultivation Plot, Crop Cycle & Activity Date */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label
+                htmlFor="activity-plot-select"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                {t.selectPlotLabel} *
+              </label>
+              <select
+                id="activity-plot-select"
+                data-testid="activity-plot-select"
+                required
+                value={selectedPlotId}
+                onChange={(e) => handlePlotSelectChange(e.target.value)}
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                {plots.map((pl) => {
+                  const parentFarm = farms.find((f) => f.farmId === pl.farmId);
+                  return (
+                    <option key={pl.plotId} value={pl.plotId}>
+                      {pl.plotName} ({pl.computedAreaHectares.toFixed(2)} ha
+                      {parentFarm ? ` · ${parentFarm.farmName}` : ''})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
             <div>
               <label
                 htmlFor="activity-crop-cycle-select"
@@ -1221,19 +1346,35 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
               </label>
               <select
                 id="activity-crop-cycle-select"
+                data-testid="activity-crop-cycle-select"
                 required
-                value={selectedCropCycleId}
-                onChange={(e) => setSelectedCropCycleId(e.target.value)}
+                value={selectedCycle?.cropCycleId ?? ''}
+                onChange={(e) => {
+                  const nextCycleId = e.target.value;
+                  setSelectedCropCycleId(nextCycleId);
+                  const cyc = eligibleCycles.find(
+                    (c) => c.cropCycleId === nextCycleId
+                  );
+                  if (cyc && cyc.plotId !== selectedPlotId) {
+                    setSelectedPlotId(cyc.plotId);
+                  }
+                }}
                 className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
               >
-                {eligibleCycles.map((c) => {
-                  const pl = plots.find((item) => item.plotId === c.plotId);
-                  return (
-                    <option key={c.cropCycleId} value={c.cropCycleId}>
-                      {c.cropName} — {pl?.plotName ?? 'Plot'} ({c.sowingDate})
-                    </option>
-                  );
-                })}
+                {cyclesForSelectedPlot.length > 0 ? (
+                  cyclesForSelectedPlot.map((c) => {
+                    const pl = plots.find((item) => item.plotId === c.plotId);
+                    return (
+                      <option key={c.cropCycleId} value={c.cropCycleId}>
+                        {c.cropName} — {pl?.plotName ?? 'Plot'} ({c.sowingDate})
+                      </option>
+                    );
+                  })
+                ) : (
+                  <option value="" disabled>
+                    No active crop on selected plot
+                  </option>
+                )}
               </select>
             </div>
 
@@ -1774,15 +1915,21 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
 // ============================================================================
 export interface CropActivityTimelineModalProps {
   readonly t: FarmerTranslations;
+  readonly farms?: readonly FarmResponseDto[];
   readonly plots: readonly PlotResponseDto[];
   readonly cropCycles: readonly CropCycleResponseDto[];
   readonly activities: readonly FarmActivityResponseDto[];
+  readonly initialFarmId?: string | null;
   readonly initialCropCycleId?: string | null;
   readonly initialPlotId?: string | null;
   readonly onRecordNewActivity: (
     plotId: string,
     cropCycleId: string
   ) => void;
+  readonly onUploadPhotoToActivity?: (
+    activityId: string,
+    photoInput: ActivityPhotoAttachmentInputDto
+  ) => Promise<void>;
   readonly onClose: () => void;
 }
 
@@ -1791,15 +1938,21 @@ export function CropActivityTimelineModal(
 ) {
   const {
     t,
+    farms = [],
     plots,
     cropCycles,
     activities,
+    initialFarmId,
     initialCropCycleId,
     initialPlotId,
     onRecordNewActivity,
+    onUploadPhotoToActivity,
     onClose,
   } = props;
 
+  const [filterFarmId, setFilterFarmId] = useState<string>(
+    initialFarmId ?? ''
+  );
   const [filterCropCycleId, setFilterCropCycleId] = useState<string>(
     initialCropCycleId ?? ''
   );
@@ -1809,13 +1962,44 @@ export function CropActivityTimelineModal(
   const [filterActivityType, setFilterActivityType] = useState<string>('');
   const [filterFromDate, setFilterFromDate] = useState<string>('');
   const [filterToDate, setFilterToDate] = useState<string>('');
+  const [photoUploadStateByActivity, setPhotoUploadStateByActivity] = useState<
+    Record<
+      string,
+      {
+        readonly status: 'idle' | 'uploading' | 'error' | 'success';
+        readonly message?: string;
+        readonly failedPhotoInput?: ActivityPhotoAttachmentInputDto;
+      }
+    >
+  >({});
+
+  const plotsForFilter = useMemo(
+    () =>
+      filterFarmId
+        ? plots.filter((pl) => pl.farmId === filterFarmId)
+        : plots,
+    [plots, filterFarmId]
+  );
+
+  const cropCyclesForFilter = useMemo(
+    () =>
+      cropCycles.filter((c) => {
+        if (filterFarmId && c.farmId !== filterFarmId) return false;
+        if (filterPlotId && c.plotId !== filterPlotId) return false;
+        return true;
+      }),
+    [cropCycles, filterFarmId, filterPlotId]
+  );
 
   const filteredActivities = useMemo(() => {
     return activities.filter((act) => {
-      if (filterCropCycleId && act.cropCycleId !== filterCropCycleId) {
+      if (filterFarmId && act.farmId !== filterFarmId) {
         return false;
       }
       if (filterPlotId && act.plotId !== filterPlotId) {
+        return false;
+      }
+      if (filterCropCycleId && act.cropCycleId !== filterCropCycleId) {
         return false;
       }
       if (filterActivityType && act.activityType !== filterActivityType) {
@@ -1831,8 +2015,9 @@ export function CropActivityTimelineModal(
     });
   }, [
     activities,
-    filterCropCycleId,
+    filterFarmId,
     filterPlotId,
+    filterCropCycleId,
     filterActivityType,
     filterFromDate,
     filterToDate,
@@ -1846,6 +2031,36 @@ export function CropActivityTimelineModal(
       null,
     [cropCycles, filterCropCycleId, filterPlotId]
   );
+
+  const handleTimelinePhotoUpload = async (
+    activityId: string,
+    photoInput: ActivityPhotoAttachmentInputDto
+  ) => {
+    if (!onUploadPhotoToActivity) return;
+    setPhotoUploadStateByActivity((prev) => ({
+      ...prev,
+      [activityId]: { status: 'uploading' },
+    }));
+    try {
+      await onUploadPhotoToActivity(activityId, photoInput);
+      setPhotoUploadStateByActivity((prev) => ({
+        ...prev,
+        [activityId]: {
+          status: 'success',
+          message: 'Photo uploaded successfully.',
+        },
+      }));
+    } catch {
+      setPhotoUploadStateByActivity((prev) => ({
+        ...prev,
+        [activityId]: {
+          status: 'error',
+          message: 'Photo upload failed. Please retry.',
+          failedPhotoInput: photoInput,
+        },
+      }));
+    }
+  };
 
   return (
     <div
@@ -1890,77 +2105,165 @@ export function CropActivityTimelineModal(
           </div>
         </div>
 
-        {/* Filter Bar: Activity Type + Date Range */}
-        <div className="mt-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
-          <div>
-            <label
-              htmlFor="timeline-filter-type"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              <Filter className="mr-1 inline h-3.5 w-3.5" />
-              {t.filterByActivityTypeLabel}
-            </label>
-            <select
-              id="timeline-filter-type"
-              value={filterActivityType}
-              onChange={(e) => setFilterActivityType(e.target.value)}
-              className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-            >
-              <option value="">{t.filterAllActivitiesOption}</option>
-              {ALL_FARM_ACTIVITY_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {getActivityTypeTranslation(type, t)}
-                </option>
-              ))}
-            </select>
+        {/* Filter Bar: Farm + Plot + Crop Cycle + Activity Type + Date Range */}
+        <div className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {farms.length > 1 && (
+              <div>
+                <label
+                  htmlFor="timeline-filter-farm"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Farm
+                </label>
+                <select
+                  id="timeline-filter-farm"
+                  data-testid="timeline-filter-farm"
+                  value={filterFarmId}
+                  onChange={(e) => {
+                    setFilterFarmId(e.target.value);
+                    setFilterPlotId('');
+                    setFilterCropCycleId('');
+                  }}
+                  className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                >
+                  <option value="">All Authorized Farms</option>
+                  {farms.map((f) => (
+                    <option key={f.farmId} value={f.farmId}>
+                      {f.farmName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="timeline-filter-plot"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                {t.selectPlotLabel}
+              </label>
+              <select
+                id="timeline-filter-plot"
+                data-testid="timeline-filter-plot"
+                value={filterPlotId}
+                onChange={(e) => {
+                  setFilterPlotId(e.target.value);
+                  setFilterCropCycleId('');
+                }}
+                className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              >
+                <option value="">All Plots</option>
+                {plotsForFilter.map((pl) => (
+                  <option key={pl.plotId} value={pl.plotId}>
+                    {pl.plotName} ({pl.computedAreaHectares.toFixed(2)} ha)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="timeline-filter-crop"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                {t.selectCropCycleLabel}
+              </label>
+              <select
+                id="timeline-filter-crop"
+                data-testid="timeline-filter-crop"
+                value={filterCropCycleId}
+                onChange={(e) => setFilterCropCycleId(e.target.value)}
+                className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              >
+                <option value="">All Crop Cycles</option>
+                {cropCyclesForFilter.map((c) => {
+                  const pl = plots.find((p) => p.plotId === c.plotId);
+                  return (
+                    <option key={c.cropCycleId} value={c.cropCycleId}>
+                      {c.cropName}
+                      {pl ? ` — ${pl.plotName}` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="timeline-filter-from"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              {t.filterFromDateLabel}
-            </label>
-            <input
-              id="timeline-filter-from"
-              type="date"
-              value={filterFromDate}
-              onChange={(e) => setFilterFromDate(e.target.value)}
-              className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 tabular-nums"
-            />
-          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <div>
+              <label
+                htmlFor="timeline-filter-type"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                <Filter className="mr-1 inline h-3.5 w-3.5" />
+                {t.filterByActivityTypeLabel}
+              </label>
+              <select
+                id="timeline-filter-type"
+                data-testid="timeline-filter-type"
+                value={filterActivityType}
+                onChange={(e) => setFilterActivityType(e.target.value)}
+                className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              >
+                <option value="">{t.filterAllActivitiesOption}</option>
+                {ALL_FARM_ACTIVITY_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {getActivityTypeTranslation(type, t)}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div>
-            <label
-              htmlFor="timeline-filter-to"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              {t.filterToDateLabel}
-            </label>
-            <input
-              id="timeline-filter-to"
-              type="date"
-              value={filterToDate}
-              onChange={(e) => setFilterToDate(e.target.value)}
-              className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 tabular-nums"
-            />
-          </div>
+            <div>
+              <label
+                htmlFor="timeline-filter-from"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                {t.filterFromDateLabel}
+              </label>
+              <input
+                id="timeline-filter-from"
+                type="date"
+                value={filterFromDate}
+                onChange={(e) => setFilterFromDate(e.target.value)}
+                className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 tabular-nums"
+              />
+            </div>
 
-          <div className="flex items-end">
-            <button
-              type="button"
-              onClick={() => {
-                setFilterCropCycleId('');
-                setFilterPlotId('');
-                setFilterActivityType('');
-                setFilterFromDate('');
-                setFilterToDate('');
-              }}
-              className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              {t.clearFiltersButton}
-            </button>
+            <div>
+              <label
+                htmlFor="timeline-filter-to"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                {t.filterToDateLabel}
+              </label>
+              <input
+                id="timeline-filter-to"
+                type="date"
+                value={filterToDate}
+                onChange={(e) => setFilterToDate(e.target.value)}
+                className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 tabular-nums"
+              />
+            </div>
+
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterFarmId('');
+                  setFilterCropCycleId('');
+                  setFilterPlotId('');
+                  setFilterActivityType('');
+                  setFilterFromDate('');
+                  setFilterToDate('');
+                }}
+                className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                {t.clearFiltersButton}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1982,6 +2285,8 @@ export function CropActivityTimelineModal(
                 (c) => c.cropCycleId === act.cropCycleId
               );
               const plot = plots.find((pl) => pl.plotId === act.plotId);
+              const farm = farms.find((f) => f.farmId === act.farmId);
+              const uploadState = photoUploadStateByActivity[act.activityId];
 
               return (
                 <div
@@ -1995,12 +2300,23 @@ export function CropActivityTimelineModal(
                         {renderActivityTypeIcon(act.activityType)}
                       </div>
                       <div>
-                        <h3 className="font-display text-base font-bold text-slate-900">
-                          {getActivityTypeTranslation(act.activityType, t)}
-                        </h3>
-                        <p className="text-xs font-medium text-emerald-900">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-display text-base font-bold text-slate-900">
+                            {getActivityTypeTranslation(act.activityType, t)}
+                          </h3>
+                          {plot && (
+                            <span
+                              data-testid={`activity-plot-badge-${act.activityId}`}
+                              className="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-950"
+                            >
+                              {plot.plotName}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-xs font-medium text-emerald-900">
                           {crop ? crop.cropName : ''}
                           {plot ? ` · ${plot.plotName}` : ''}
+                          {farm ? ` · ${farm.farmName}` : ''}
                         </p>
                       </div>
                     </div>
@@ -2042,18 +2358,12 @@ export function CropActivityTimelineModal(
                       </span>
                     )}
                     {act.durationHours !== null && (
-                      <span>
-                        {act.durationHours} hrs
-                      </span>
+                      <span>{act.durationHours} hrs</span>
                     )}
                     {act.labourCount !== null && (
-                      <span>
-                        {act.labourCount} workers
-                      </span>
+                      <span>{act.labourCount} workers</span>
                     )}
-                    {act.costInr !== null && (
-                      <span>₹{act.costInr}</span>
-                    )}
+                    {act.costInr !== null && <span>₹{act.costInr}</span>}
                     {act.photos.length > 0 && (
                       <span
                         data-testid={`timeline-photo-badge-${act.activityId}`}
@@ -2065,7 +2375,82 @@ export function CropActivityTimelineModal(
                         </span>
                       </span>
                     )}
+
+                    {onUploadPhotoToActivity && (
+                      <label
+                        htmlFor={`timeline-add-photo-${act.activityId}`}
+                        className="ml-auto inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950"
+                      >
+                        <Camera className="h-3.5 w-3.5 text-emerald-800" />
+                        <span>
+                          {uploadState?.status === 'uploading'
+                            ? 'Uploading...'
+                            : 'Add Photo'}
+                        </span>
+                        <input
+                          id={`timeline-add-photo-${act.activityId}`}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={uploadState?.status === 'uploading'}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              const res =
+                                typeof reader.result === 'string'
+                                  ? reader.result
+                                  : '';
+                              if (!res) return;
+                              const mimeType:
+                                | 'image/jpeg'
+                                | 'image/png'
+                                | 'image/webp' =
+                                file.type === 'image/png'
+                                  ? 'image/png'
+                                  : file.type === 'image/webp'
+                                    ? 'image/webp'
+                                    : 'image/jpeg';
+                              void handleTimelinePhotoUpload(act.activityId, {
+                                fileName: file.name,
+                                mimeType,
+                                base64Content: res,
+                                caption: `${getActivityTypeTranslation(act.activityType, t)} photo`,
+                              });
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                          className="sr-only"
+                        />
+                      </label>
+                    )}
                   </div>
+
+                  {uploadState?.status === 'error' && (
+                    <div
+                      data-testid={`timeline-photo-error-${act.activityId}`}
+                      className="mt-2 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900"
+                    >
+                      <span>
+                        {uploadState.message ??
+                          'Photo upload failed. Please retry.'}
+                      </span>
+                      {uploadState.failedPhotoInput && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleTimelinePhotoUpload(
+                              act.activityId,
+                              uploadState.failedPhotoInput!
+                            )
+                          }
+                          className="rounded-lg bg-red-800 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-900"
+                        >
+                          Retry Upload
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {act.descriptionNotes && (
                     <p className="mt-2 text-xs text-slate-600">

@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { IntegrationsConfigService } from '../../config/integrations-config.service';
 import {
   IntegrationCallOptions,
@@ -10,6 +10,7 @@ import {
 } from '../../dto/integration-contracts.dto';
 import { IAuthOtpPort } from '../../ports/integration-ports';
 import { BaseDeterministicMockAdapter } from './base-deterministic-mock.adapter';
+import { MockSmsNotificationAdapter } from './mock-messaging.adapters';
 
 interface StoredOtpChallengeState {
   readonly challengeId: string;
@@ -34,7 +35,9 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 /**
  * WU-P0-30 Category 1: Authentication and OTP Deterministic Mock Adapter (`AUTH_OTP` / `INT-01`)
  * - Deterministic 6-digit OTP calculation based on `(tenantId, phoneE164, idempotencyKey)`
- * - Explicit test-only OTP exposure controlled by `exposeDeterministicTestOtp`
+ * - Controlled OTP delivery modes:
+ *   * `MOCK`: AI Studio development/demo mode — exposes `demoOtpCode` with label `"Development Demo OTP — Not an SMS"`
+ *   * `SMS` : Production SMS delivery mode — dispatches via `ISmsNotificationPort`, never exposes OTP in responses or logs, and fails accurately if the SMS provider is not configured or delivery fails
  * - OTP expiry (5m), attempt limits (3 max -> 15m lockout), and hourly rate-limit (5/hr/phone)
  * - Generic anti-enumeration responses (`OTP_DISPATCH_ACCEPTED_IF_ELIGIBLE`)
  * - Zero real SMS charges
@@ -54,7 +57,10 @@ export class MockAuthOtpAdapter
 
   constructor(
     @Inject(IntegrationsConfigService)
-    private readonly integrationsConfig: IntegrationsConfigService
+    private readonly integrationsConfig: IntegrationsConfigService,
+    @Optional()
+    @Inject(MockSmsNotificationAdapter)
+    private readonly smsNotificationAdapter?: MockSmsNotificationAdapter
   ) {
     super(
       'AUTH_OTP',
@@ -90,6 +96,7 @@ export class MockAuthOtpAdapter
     const maskedPhone = BaseDeterministicMockAdapter.maskPhoneE164(
       request.phoneE164 ?? ''
     );
+    const otpDeliveryMode = this.integrationsConfig.config.otpDeliveryMode;
 
     return this.executeGovernedCall(
       'issueOtpChallenge',
@@ -98,9 +105,10 @@ export class MockAuthOtpAdapter
       {
         maskedPhone,
         purpose: request.purpose,
+        otpDeliveryMode,
         otpCode: '******',
       },
-      (correlationId) => {
+      async (correlationId) => {
         this.assertE164Phone(request.phoneE164, correlationId);
         this.assertNonEmptyString(
           request.clientDeviceFingerprint,
@@ -122,6 +130,28 @@ export class MockAuthOtpAdapter
           };
         }
 
+        if (otpDeliveryMode === 'SMS') {
+          if (!this.integrationsConfig.config.smsProviderConfigured) {
+            throw this.createError(
+              'ERR_SMS_PROVIDER_NOT_CONFIGURED',
+              'SMS gateway provider is not configured. Unable to send OTP via SMS right now. Please retry later or contact support.',
+              503,
+              true,
+              correlationId
+            );
+          }
+
+          if (this.integrationsConfig.config.smsSimulateDeliveryFailure) {
+            throw this.createError(
+              'ERR_SMS_DELIVERY_FAILED',
+              'SMS gateway failed to deliver the verification code. Please check your mobile network and retry.',
+              503,
+              true,
+              correlationId
+            );
+          }
+        }
+
         const nowMs = request.nowEpochMs ?? Date.now();
         const phoneKey = `${request.tenantId}:${request.phoneE164}`;
         const history = (this.issueTimestampsByPhone.get(phoneKey) ?? []).filter(
@@ -138,9 +168,6 @@ export class MockAuthOtpAdapter
           );
         }
 
-        history.push(nowMs);
-        this.issueTimestampsByPhone.set(phoneKey, history);
-
         const challengeId = this.deterministicId(
           'otp_chal',
           `${request.tenantId}:${request.phoneE164}:${request.idempotencyKey}`
@@ -150,6 +177,32 @@ export class MockAuthOtpAdapter
           request.phoneE164,
           request.idempotencyKey
         );
+
+        let smsDispatchId: string | undefined;
+        if (otpDeliveryMode === 'SMS') {
+          if (this.smsNotificationAdapter) {
+            const smsDispatch =
+              await this.smsNotificationAdapter.sendTransactionalSms(
+                {
+                  tenantId: request.tenantId,
+                  recipientPhoneE164: request.phoneE164,
+                  templateId: 'DLT_KRISHI_OTP_01',
+                  templateVariables: {
+                    expiryMinutes: '5',
+                  },
+                  locale: 'en',
+                  idempotencyKey: `sms_otp_${challengeId}`,
+                },
+                { correlationId }
+              );
+            smsDispatchId = smsDispatch.dispatchId;
+          } else {
+            smsDispatchId = this.deterministicId('sms_msg', challengeId);
+          }
+        }
+
+        history.push(nowMs);
+        this.issueTimestampsByPhone.set(phoneKey, history);
 
         const state: StoredOtpChallengeState = {
           challengeId,
@@ -167,17 +220,31 @@ export class MockAuthOtpAdapter
 
         this.challengesById.set(challengeId, state);
 
+        const isMockMode =
+          otpDeliveryMode === 'MOCK' &&
+          this.integrationsConfig.config.exposeDeterministicTestOtp;
+
         const response: IssueOtpChallengeResponse = {
           ...this.buildMockMeta(correlationId),
           challengeId,
+          otpDeliveryMode,
+          deliveryStatus: isMockMode
+            ? 'MOCK_DISPLAY_ONLY'
+            : 'SMS_ACCEPTED_BY_PROVIDER',
           genericStatus: 'OTP_DISPATCH_ACCEPTED_IF_ELIGIBLE',
           genericMessage:
             'If this phone number is eligible, a verification code has been dispatched.',
           expiresInSeconds: OTP_EXPIRY_MS / 1000,
           resendCooldownSeconds: 30,
-          ...(this.integrationsConfig.config.exposeDeterministicTestOtp
-            ? { testOnlyDeterministicOtp: deterministicOtp }
-            : {}),
+          ...(isMockMode
+            ? {
+                demoOtpLabel: 'Development Demo OTP — Not an SMS' as const,
+                demoOtpCode: deterministicOtp,
+                testOnlyDeterministicOtp: deterministicOtp,
+              }
+            : {
+                ...(smsDispatchId ? { smsDispatchId } : {}),
+              }),
         };
 
         this.challengesByIdempotency.set(idempotencyScope, response);

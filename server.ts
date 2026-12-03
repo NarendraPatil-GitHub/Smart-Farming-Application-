@@ -15,7 +15,14 @@ import { FoundationConfigService } from './src/backend/foundation/config/foundat
  *   in development or static assets in production on port 3000.
  */
 async function startServer(): Promise<void> {
-  const nestApp = await createFoundationApp();
+  const isProd = (process.env.NODE_ENV ?? 'development').trim() === 'production';
+  const nestApp = await createFoundationApp(
+    isProd
+      ? undefined
+      : {
+          OTP_DELIVERY_MODE: process.env.OTP_DELIVERY_MODE ?? 'MOCK',
+        }
+  );
   const configService = nestApp.get(FoundationConfigService);
   const nestExpressInstance = nestApp.getHttpAdapter().getInstance();
 

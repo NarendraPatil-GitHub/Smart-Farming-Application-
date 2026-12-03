@@ -83,6 +83,8 @@ export interface RequestLoginOtpResponseDto {
   readonly phoneE164: string;
   readonly maskedPhone: string;
   readonly isExistingFarmer: boolean;
+  readonly otpDeliveryMode: 'MOCK' | 'SMS';
+  readonly deliveryStatus: 'MOCK_DISPLAY_ONLY' | 'SMS_ACCEPTED_BY_PROVIDER';
   readonly genericStatus: string;
   readonly farmerFriendlyMessage: string;
   readonly feedback: FarmerFriendlyFeedback;
@@ -90,6 +92,9 @@ export interface RequestLoginOtpResponseDto {
   readonly resendCooldownSeconds: number;
   readonly resendAvailableInSeconds: number;
   readonly existingWorkspaceCount: number;
+  readonly demoOtpLabel?: 'Development Demo OTP — Not an SMS';
+  readonly demoOtpCode?: string;
+  readonly smsDispatchId?: string;
   readonly testOnlyDeterministicOtp?: string;
   readonly devTestOtpCode?: string;
 }

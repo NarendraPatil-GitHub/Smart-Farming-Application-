@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { json, urlencoded } from 'express';
 import { FoundationModule } from './foundation.module';
 import { Rfc9457ProblemDetailsFilter } from './filters/rfc9457-problem-details.filter';
 
@@ -16,9 +17,13 @@ export async function createFoundationApp(
     FoundationModule.register(envOverrides),
     {
       logger: false,
+      bodyParser: false,
     }
   );
+  app.use(json({ limit: '25mb' }));
+  app.use(urlencoded({ limit: '25mb', extended: true }));
   app.useGlobalFilters(new Rfc9457ProblemDetailsFilter());
   await app.init();
   return app;
 }
+

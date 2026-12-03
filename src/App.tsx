@@ -139,6 +139,7 @@ export type ActiveModal =
 export interface KrishiSetuAppProps {
   readonly apiClient?: KrishiSetuApiClient;
   readonly initialSession?: ActiveFarmerSession | null;
+  readonly initialAccountMenuOpen?: boolean;
 }
 
 export function App(props: KrishiSetuAppProps) {
@@ -211,19 +212,30 @@ export function App(props: KrishiSetuAppProps) {
   );
   const [heroImgBroken, setHeroImgBroken] = useState<boolean>(false);
   const [aerialImgBroken, setAerialImgBroken] = useState<boolean>(false);
-  const [showAccountMenu, setShowAccountMenu] = useState<boolean>(false);
-
-  // Sign-In & OTP Authentication Form State (GC-01.1)
-  const [signInName, setSignInName] = useState<string>('Ramesh Tukaram Patil');
-  const [signInPhone, setSignInPhone] = useState<string>('+919876543210');
-  const [signInVillageGroup, setSignInVillageGroup] = useState<string>(
-    'Pimpalgaon Baswant Krishi Kutumb'
+  const [showAccountMenu, setShowAccountMenu] = useState<boolean>(
+    () => props.initialAccountMenuOpen ?? false
   );
-  const [signInRole, setSignInRole] = useState<DomainRole>('FARM_OPERATOR');
+
+  // Sign-In & OTP Authentication Form State (GC-01.1 / GC-02 Final Remediation)
+  const [signInName, setSignInName] = useState<string>('');
+  const [signInPhone, setSignInPhone] = useState<string>('');
   const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
+  const [isExistingUserOtpFlow, setIsExistingUserOtpFlow] = useState<
+    boolean | null
+  >(null);
   const [otpCodeInput, setOtpCodeInput] = useState<string>('');
-  const [devTestOtpHint, setDevTestOtpHint] = useState<string | null>(null);
   const [otpResendCooldownSec, setOtpResendCooldownSec] = useState<number>(0);
+  const [demoOtpBanner, setDemoOtpBanner] = useState<{
+    readonly label: string;
+    readonly code: string;
+  } | null>(null);
+  const [otpDeliveryStatus, setOtpDeliveryStatus] = useState<
+    'MOCK_DISPLAY_ONLY' | 'SMS_ACCEPTED_BY_PROVIDER' | null
+  >(null);
+  const [otpDeliveryError, setOtpDeliveryError] = useState<{
+    readonly title: string;
+    readonly message: string;
+  } | null>(null);
 
   // Farm Form State
   const [farmNameInput, setFarmNameInput] = useState<string>('');
@@ -453,6 +465,7 @@ export function App(props: KrishiSetuAppProps) {
     if (e) e.preventDefault();
     setIsSubmitting(true);
     setBannerMessage(null);
+    setOtpDeliveryError(null);
     try {
       const otpRes = await apiClient.requestLoginOtp(
         {
@@ -462,29 +475,55 @@ export function App(props: KrishiSetuAppProps) {
         locale
       );
       setOtpChallengeId(otpRes.challengeId);
-      setDevTestOtpHint(otpRes.devTestOtpCode ?? null);
-      if (otpRes.devTestOtpCode) {
-        setOtpCodeInput(otpRes.devTestOtpCode);
-      } else {
-        setOtpCodeInput('');
-      }
+      setIsExistingUserOtpFlow(otpRes.isExistingFarmer);
+      // Do NOT auto-fill OTP code: farmer/tester must enter manually and verify
+      setOtpCodeInput('');
       setOtpResendCooldownSec(otpRes.resendAvailableInSeconds || 30);
+
+      if (otpRes.otpDeliveryMode === 'MOCK' && otpRes.demoOtpCode) {
+        setDemoOtpBanner({
+          label: otpRes.demoOtpLabel ?? 'Development Demo OTP — Not an SMS',
+          code: otpRes.demoOtpCode,
+        });
+        setOtpDeliveryStatus('MOCK_DISPLAY_ONLY');
+      } else if (otpRes.deliveryStatus === 'SMS_ACCEPTED_BY_PROVIDER') {
+        setDemoOtpBanner(null);
+        setOtpDeliveryStatus('SMS_ACCEPTED_BY_PROVIDER');
+      } else {
+        setDemoOtpBanner(null);
+        setOtpDeliveryStatus(otpRes.deliveryStatus ?? null);
+      }
+
       setBannerMessage({
         type: 'info',
-        title: otpRes.feedback.message,
-        detail: otpRes.feedback.nextStepHint,
+        title:
+          otpRes.deliveryStatus === 'SMS_ACCEPTED_BY_PROVIDER'
+            ? 'OTP sent to your registered mobile number'
+            : otpRes.feedback.message,
+        detail: otpRes.isExistingFarmer
+          ? otpRes.deliveryStatus === 'SMS_ACCEPTED_BY_PROVIDER'
+            ? `OTP sent to your registered mobile number (${otpRes.maskedPhone}). Enter the 6-digit code below to sign in.`
+            : `Welcome back! Enter the 6-digit code for ${otpRes.maskedPhone} to sign in to your authorized farms.`
+          : `New mobile number (${otpRes.maskedPhone}). Enter your full name and the 6-digit OTP to create your KrishiSetu account.`,
       });
     } catch (err) {
       const msg =
         err instanceof FarmerApiClientError
           ? err.farmerFriendlyMessage
           : 'Please enter a valid 10-digit Indian mobile number starting with +91.';
+      const errTitle =
+        err instanceof FarmerApiClientError
+          ? err.title
+          : 'OTP Delivery Failed';
+      setDemoOtpBanner(null);
+      setOtpDeliveryStatus(null);
+      setOtpDeliveryError({
+        title: errTitle,
+        message: msg,
+      });
       setBannerMessage({
         type: 'error',
-        title:
-          err instanceof FarmerApiClientError
-            ? err.title
-            : 'Check Mobile Number',
+        title: errTitle,
         detail: msg,
       });
     } finally {
@@ -498,6 +537,15 @@ export function App(props: KrishiSetuAppProps) {
       await handleRequestOtpSubmit();
       return;
     }
+    if (isExistingUserOtpFlow === false && signInName.trim().length < 2) {
+      setBannerMessage({
+        type: 'error',
+        title: 'Please Enter Your Full Name',
+        detail:
+          'Please enter your full name to complete your new KrishiSetu account registration.',
+      });
+      return;
+    }
     setIsSubmitting(true);
     setBannerMessage(null);
     try {
@@ -506,10 +554,12 @@ export function App(props: KrishiSetuAppProps) {
           challengeId: otpChallengeId,
           phoneE164: signInPhone.trim(),
           otpCode: otpCodeInput.trim(),
-          farmerName: signInName.trim(),
-          primaryRole: signInRole,
+          ...(isExistingUserOtpFlow === false
+            ? {
+                farmerName: signInName.trim(),
+              }
+            : {}),
           preferredLocale: locale,
-          villageOrFarmGroupName: signInVillageGroup.trim(),
         },
         locale
       );
@@ -518,8 +568,12 @@ export function App(props: KrishiSetuAppProps) {
       saveFarmerSession(newSession);
       setSession(newSession);
       setOtpChallengeId(null);
+      setIsExistingUserOtpFlow(null);
       setOtpCodeInput('');
-      setDevTestOtpHint(null);
+      setDemoOtpBanner(null);
+      setOtpDeliveryStatus(null);
+      setOtpDeliveryError(null);
+      setSignInName('');
       setBannerMessage({
         type: 'success',
         title: verifiedDto.feedback.message,
@@ -556,8 +610,13 @@ export function App(props: KrishiSetuAppProps) {
     setSession(null);
     setShowAccountMenu(false);
     setOtpChallengeId(null);
+    setIsExistingUserOtpFlow(null);
     setOtpCodeInput('');
-    setDevTestOtpHint(null);
+    setDemoOtpBanner(null);
+    setOtpDeliveryStatus(null);
+    setOtpDeliveryError(null);
+    setSignInName('');
+    setSignInPhone('');
     setFarms([]);
     setParcels([]);
     setPlots([]);
@@ -604,6 +663,38 @@ export function App(props: KrishiSetuAppProps) {
         ? plots.filter((pl) => pl.farmId === selectedFarm.farmId)
         : [],
     [plots, selectedFarm]
+  );
+
+  const cropCyclesForSelectedFarm = useMemo(
+    () =>
+      selectedFarm
+        ? cropCycles.filter((c) => c.farmId === selectedFarm.farmId)
+        : cropCycles,
+    [cropCycles, selectedFarm]
+  );
+
+  const activitiesForSelectedFarm = useMemo(
+    () =>
+      selectedFarm
+        ? activities.filter((a) => a.farmId === selectedFarm.farmId)
+        : activities,
+    [activities, selectedFarm]
+  );
+
+  const harvestsForSelectedFarm = useMemo(
+    () =>
+      selectedFarm
+        ? harvests.filter((h) => h.farmId === selectedFarm.farmId)
+        : harvests,
+    [harvests, selectedFarm]
+  );
+
+  const produceLotsForSelectedFarm = useMemo(
+    () =>
+      selectedFarm
+        ? produceLots.filter((l) => l.farmId === selectedFarm.farmId)
+        : produceLots,
+    [produceLots, selectedFarm]
   );
 
   const plotsForSelectedParcel = useMemo(
@@ -1841,35 +1932,56 @@ export function App(props: KrishiSetuAppProps) {
                   <span>Refresh</span>
                 </button>
 
-                {/* Account / Profile Menu Trigger */}
+                {/* Account / Profile Menu Trigger (Consolidated Single Account Menu) */}
                 <div className="relative">
                   <button
                     type="button"
                     data-testid="account-profile-menu-btn"
+                    aria-expanded={showAccountMenu}
                     onClick={() => setShowAccountMenu((prev) => !prev)}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-700/30 bg-emerald-50/70 px-3 py-1 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-700/30 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-950 hover:bg-emerald-100 whitespace-nowrap shrink-0"
                   >
                     <UserCheck className="h-3.5 w-3.5 text-emerald-800" />
                     <span data-testid="active-farmer-summary">
-                      {session.displayName} ({session.workspaceName})
+                      {session.displayName}
+                      {selectedFarm ? ` · ${selectedFarm.farmName}` : ''}
                     </span>
                   </button>
 
                   {showAccountMenu && (
                     <div
                       data-testid="account-profile-dropdown"
-                      className=" right-0 top-11 z-40 mt-1 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:absolute"
+                      className="right-0 top-11 z-40 mt-1 w-80 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:absolute"
                     >
                       <div className="border-b border-slate-100 pb-3">
-                        <p className="font-display text-sm font-bold text-slate-900">
+                        <p
+                          data-testid="account-menu-user-name"
+                          className="font-display text-sm font-bold text-slate-900"
+                        >
                           {session.displayName}
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
-                          {session.phoneE164} · {session.publicDisplayId}
+                        <p
+                          data-testid="account-menu-masked-phone"
+                          className="mt-0.5 text-xs text-slate-600 tabular-nums"
+                        >
+                          {session.phoneE164
+                            ? `+91 ******${session.phoneE164.slice(-4)}`
+                            : 'Verified Mobile'}{' '}
+                          · {session.publicDisplayId}
                         </p>
-                        <p className="mt-1 inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-950">
-                          {session.workspaceName} ({session.primaryRole})
-                        </p>
+                        <div className="mt-2 space-y-1">
+                          <p
+                            data-testid="account-menu-current-farm-role"
+                            className="inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-950"
+                          >
+                            {selectedFarm
+                              ? `${selectedFarm.farmName} (${selectedFarm.myFarmRoleLabel ?? 'Farm Owner'})`
+                              : `${session.workspaceName} (No Active Farm Yet)`}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Workspace: {session.workspaceName}
+                          </p>
+                        </div>
                       </div>
 
                       <div className="mt-3 space-y-2">
@@ -1880,7 +1992,7 @@ export function App(props: KrishiSetuAppProps) {
                             setShowAccountMenu(false);
                             setActiveModal('SWITCH_FARMER');
                           }}
-                          className="flex min-h-[40px] w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950"
+                          className="flex min-h-[42px] w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950"
                         >
                           {t.switchFarmerButton}
                         </button>
@@ -1889,7 +2001,7 @@ export function App(props: KrishiSetuAppProps) {
                           type="button"
                           data-testid="logout-btn"
                           onClick={() => void handleSignOut()}
-                          className="flex min-h-[40px] w-full items-center justify-center rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800 hover:bg-red-100"
+                          className="flex min-h-[42px] w-full items-center justify-center rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800 hover:bg-red-100"
                         >
                           {t.logoutButton}
                         </button>
@@ -1897,27 +2009,6 @@ export function App(props: KrishiSetuAppProps) {
                     </div>
                   )}
                 </div>
-
-                {!showAccountMenu && (
-                  <>
-                    <button
-                      type="button"
-                      data-testid="switch-farmer-btn"
-                      onClick={() => setActiveModal('SWITCH_FARMER')}
-                      className="min-h-[34px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950 whitespace-nowrap shrink-0"
-                    >
-                      {t.switchFarmerButton}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="logout-btn"
-                      onClick={() => void handleSignOut()}
-                      className="min-h-[34px] rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800 hover:bg-red-100 whitespace-nowrap shrink-0"
-                    >
-                      {t.logoutButton}
-                    </button>
-                  </>
-                )}
               </>
             )}
           </div>
@@ -2005,22 +2096,17 @@ export function App(props: KrishiSetuAppProps) {
               id="farmer-signin-card"
               className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-5"
             >
-              <div className="mb-4 flex items-center justify-between">
+              <div className="mb-4">
                 <h2 className="font-display text-xl font-bold text-slate-900">
                   {t.startUsingKrishiSetu}
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSignInName('Ramesh Tukaram Patil');
-                    setSignInPhone('+919876543210');
-                    setSignInVillageGroup('Pimpalgaon Baswant Krishi Kutumb');
-                    setSignInRole('FARM_OPERATOR');
-                  }}
-                  className="min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 whitespace-nowrap shrink-0"
-                >
-                  {t.quickFillSampleFarmer}
-                </button>
+                <p className="mt-1 text-xs text-slate-600">
+                  {otpChallengeId
+                    ? isExistingUserOtpFlow
+                      ? 'Existing farmer account found. Enter your 6-digit OTP to sign in.'
+                      : 'New farmer registration. Enter your full name and 6-digit OTP to create your account.'
+                    : 'Sign in with your Indian mobile number (+91) and 6-digit OTP.'}
+                </p>
               </div>
 
               <form
@@ -2045,7 +2131,7 @@ export function App(props: KrishiSetuAppProps) {
                     disabled={Boolean(otpChallengeId)}
                     value={signInPhone}
                     onChange={(e) => setSignInPhone(e.target.value)}
-                    placeholder="+919876543210"
+                    placeholder="+91 10-digit mobile number"
                     className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-700 focus:outline-none disabled:bg-slate-100"
                   />
                   <p className="mt-1 text-xs text-slate-500">
@@ -2053,73 +2139,102 @@ export function App(props: KrishiSetuAppProps) {
                   </p>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="signin-farmer-name"
-                    className="block text-sm font-semibold text-slate-800"
+                {otpChallengeId && isExistingUserOtpFlow === false && (
+                  <div
+                    data-testid="new-user-registration-fields"
+                    className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4"
                   >
-                    {t.farmerNameLabel} *
-                  </label>
-                  <input
-                    id="signin-farmer-name"
-                    type="text"
-                    required
-                    value={signInName}
-                    onChange={(e) => setSignInName(e.target.value)}
-                    placeholder={t.farmerNamePlaceholder}
-                    className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
-                  />
-                </div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-amber-950">
+                      New Farmer Account Registration
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      This mobile number is not yet registered. Enter your full name below. After signing in, you can create your farm or access a farm where the owner added your mobile number.
+                    </p>
+                    <div className="mt-3">
+                      <label
+                        htmlFor="signin-farmer-name"
+                        className="block text-sm font-semibold text-slate-800"
+                      >
+                        {t.farmerNameLabel} *
+                      </label>
+                      <input
+                        id="signin-farmer-name"
+                        data-testid="signin-farmer-name-input"
+                        type="text"
+                        required
+                        value={signInName}
+                        onChange={(e) => setSignInName(e.target.value)}
+                        placeholder={t.farmerNamePlaceholder}
+                        className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
 
-                <div>
-                  <label
-                    htmlFor="signin-village-group"
-                    className="block text-sm font-semibold text-slate-800"
+                {otpDeliveryError && (
+                  <div
+                    data-testid="otp-delivery-error-banner"
+                    role="alert"
+                    className="rounded-2xl border border-red-300 bg-red-50 p-4 text-red-950"
                   >
-                    {t.villageOrFarmGroupLabel}
-                  </label>
-                  <input
-                    id="signin-village-group"
-                    type="text"
-                    value={signInVillageGroup}
-                    onChange={(e) => setSignInVillageGroup(e.target.value)}
-                    placeholder={t.villageOrFarmGroupPlaceholder}
-                    className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="signin-role"
-                    className="block text-sm font-semibold text-slate-800"
-                  >
-                    {t.roleLabel}
-                  </label>
-                  <select
-                    id="signin-role"
-                    value={signInRole}
-                    onChange={(e) =>
-                      setSignInRole(e.target.value as DomainRole)
-                    }
-                    className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
-                  >
-                    <option value="FARM_OPERATOR">{t.roleFarmOperator}</option>
-                    <option value="FAMILY_MEMBER">
-                      Family Member (कुटुंब सदस्य / परिवार सदस्य)
-                    </option>
-                    <option value="FARM_MANAGER">{t.roleFarmManager}</option>
-                    <option value="WORKER">
-                      Farm Worker / Servant (शेत कामगार / सेवक)
-                    </option>
-                    <option value="LAND_OWNER">{t.roleLandOwner}</option>
-                  </select>
-                </div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-red-900">
+                      {otpDeliveryError.title}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-red-900">
+                      {otpDeliveryError.message}
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="otp-delivery-retry-btn"
+                      disabled={isSubmitting}
+                      onClick={() => void handleRequestOtpSubmit()}
+                      className="mt-3 inline-flex min-h-[40px] items-center justify-center rounded-xl border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-900 hover:bg-red-100 disabled:opacity-50"
+                    >
+                      Retry Sending OTP
+                    </button>
+                  </div>
+                )}
 
                 {otpChallengeId && (
                   <div
                     data-testid="otp-verification-panel"
                     className="space-y-3 rounded-2xl border border-emerald-300 bg-emerald-50/70 p-4"
                   >
+                    {demoOtpBanner && (
+                      <div
+                        data-testid="mock-demo-otp-banner"
+                        className="rounded-xl border border-amber-300 bg-amber-100/90 p-3 text-amber-950"
+                      >
+                        <p
+                          data-testid="mock-demo-otp-label"
+                          className="text-xs font-bold uppercase tracking-wide text-amber-900"
+                        >
+                          {demoOtpBanner.label}
+                        </p>
+                        <p className="mt-1 text-xs text-amber-900">
+                          Enter this 6-digit code manually in the box below to
+                          verify (valid for 5 minutes):
+                        </p>
+                        <p
+                          data-testid="mock-demo-otp-code"
+                          className="mt-1.5 inline-block rounded-lg border border-amber-400 bg-white px-3 py-1 font-mono text-lg font-extrabold tracking-widest text-amber-950"
+                        >
+                          {demoOtpBanner.code}
+                        </p>
+                      </div>
+                    )}
+
+                    {otpDeliveryStatus === 'SMS_ACCEPTED_BY_PROVIDER' && (
+                      <div
+                        data-testid="sms-otp-confirmed-banner"
+                        className="rounded-xl border border-emerald-300 bg-emerald-100/80 p-3 text-emerald-950"
+                      >
+                        <p className="text-xs font-bold text-emerald-950">
+                          OTP sent to your registered mobile number
+                        </p>
+                      </div>
+                    )}
+
                     <div>
                       <label
                         htmlFor="signin-otp-code"
@@ -2146,27 +2261,6 @@ export function App(props: KrishiSetuAppProps) {
                       />
                     </div>
 
-                    {devTestOtpHint && (
-                      <div
-                        data-testid="dev-test-otp-hint"
-                        className="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
-                      >
-                        <span>
-                          <strong>{t.devModeOtpHintLabel}:</strong>{' '}
-                          <code className="font-mono font-bold">
-                            {devTestOtpHint}
-                          </code>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setOtpCodeInput(devTestOtpHint)}
-                          className="rounded-lg bg-amber-200/70 px-2 py-0.5 font-semibold text-amber-950 hover:bg-amber-300"
-                        >
-                          Fill OTP
-                        </button>
-                      </div>
-                    )}
-
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <button
                         type="button"
@@ -2183,8 +2277,12 @@ export function App(props: KrishiSetuAppProps) {
                         type="button"
                         onClick={() => {
                           setOtpChallengeId(null);
+                          setIsExistingUserOtpFlow(null);
                           setOtpCodeInput('');
-                          setDevTestOtpHint(null);
+                          setDemoOtpBanner(null);
+                          setOtpDeliveryStatus(null);
+                          setOtpDeliveryError(null);
+                          setSignInName('');
                         }}
                         className="min-h-[36px] font-semibold text-slate-700 underline hover:text-slate-950"
                       >
@@ -2365,23 +2463,33 @@ export function App(props: KrishiSetuAppProps) {
                     <div>
                       <p className="text-xs font-medium text-slate-500">
                         {t.summaryParcels}
+                        {selectedFarm && farms.length > 1
+                          ? ` (${selectedFarm.farmName})`
+                          : ''}
                       </p>
                       <p
                         data-testid="home-parcel-count"
                         className="mt-1 font-display text-2xl font-bold text-slate-900 tabular-nums"
                       >
-                        {parcels.length}
+                        {selectedFarm
+                          ? parcelsForSelectedFarm.length
+                          : parcels.length}
                       </p>
                     </div>
                     <div>
                       <p className="text-xs font-medium text-slate-500">
                         {t.summaryPlots}
+                        {selectedFarm && farms.length > 1
+                          ? ` (${selectedFarm.farmName})`
+                          : ''}
                       </p>
                       <p
                         data-testid="home-plot-count"
                         className="mt-1 font-display text-2xl font-bold text-slate-900 tabular-nums"
                       >
-                        {plots.length}
+                        {selectedFarm
+                          ? plotsForSelectedFarm.length
+                          : plots.length}
                       </p>
                     </div>
                     <div>
@@ -2397,13 +2505,17 @@ export function App(props: KrishiSetuAppProps) {
                   </div>
                 </section>
 
-                {/* WU-P0-33: My Crops & Field Diary Section on Home Screen */}
+                {/* WU-P0-33: My Crops & Field Diary Section on Home Screen (Scoped to Selected Farm) */}
                 <HomeMyCropsSection
                   t={t}
-                  farms={farms}
-                  plots={plots}
-                  cropCycles={cropCycles}
-                  activities={activities}
+                  farms={selectedFarm ? [selectedFarm] : farms}
+                  plots={selectedFarm ? plotsForSelectedFarm : plots}
+                  cropCycles={
+                    selectedFarm ? cropCyclesForSelectedFarm : cropCycles
+                  }
+                  activities={
+                    selectedFarm ? activitiesForSelectedFarm : activities
+                  }
                   pendingOfflineActivities={pendingOfflineActivities}
                   onOpenStartCrop={(plotId) => openStartCropModal(plotId)}
                   onOpenRecordActivity={(plotId, cropCycleId) =>
@@ -2420,14 +2532,18 @@ export function App(props: KrishiSetuAppProps) {
                   }
                 />
 
-                {/* WU-P0-34: Harvest & Produce Lots Section on Home Screen */}
+                {/* WU-P0-34: Harvest & Produce Lots Section on Home Screen (Scoped to Selected Farm) */}
                 <HomeHarvestProduceSection
                   t={t}
-                  farms={farms}
-                  plots={plots}
-                  cropCycles={cropCycles}
-                  harvests={harvests}
-                  produceLots={produceLots}
+                  farms={selectedFarm ? [selectedFarm] : farms}
+                  plots={selectedFarm ? plotsForSelectedFarm : plots}
+                  cropCycles={
+                    selectedFarm ? cropCyclesForSelectedFarm : cropCycles
+                  }
+                  harvests={selectedFarm ? harvestsForSelectedFarm : harvests}
+                  produceLots={
+                    selectedFarm ? produceLotsForSelectedFarm : produceLots
+                  }
                   inventoryOverview={inventoryOverview}
                   pendingOfflineHarvests={pendingOfflineHarvests}
                   onOpenRecordHarvest={(plotId, cropCycleId) =>
@@ -3853,6 +3969,7 @@ export function App(props: KrishiSetuAppProps) {
         <RecordActivityModal
           t={t}
           isSubmitting={isSubmitting}
+          farms={farms}
           plots={plots}
           cropCycles={cropCycles}
           initialPlotId={selectedPlotIdForCrop}
@@ -3865,14 +3982,30 @@ export function App(props: KrishiSetuAppProps) {
       {activeModal === 'ACTIVITY_TIMELINE' && (
         <CropActivityTimelineModal
           t={t}
+          farms={farms}
           plots={plots}
           cropCycles={cropCycles}
           activities={activities}
+          initialFarmId={selectedFarm?.farmId ?? null}
           initialCropCycleId={selectedCropCycleIdForActivity}
           initialPlotId={selectedPlotIdForCrop}
           onRecordNewActivity={(plotId, cropCycleId) =>
             openRecordActivityModal(plotId, cropCycleId)
           }
+          onUploadPhotoToActivity={async (activityId, photoInput) => {
+            if (!session) return;
+            const uploaded = await apiClient.uploadActivityPhoto(
+              session,
+              activityId,
+              photoInput
+            );
+            await loadAllWorkspaceData(session);
+            setBannerMessage({
+              type: 'success',
+              title: 'Photo Uploaded Successfully',
+              detail: `Attached photo "${uploaded.fileName}" to your farming activity.`,
+            });
+          }}
           onClose={() => setActiveModal(null)}
         />
       )}

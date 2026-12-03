@@ -11,6 +11,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import App from '../../src/App';
 import { createFoundationApp } from '../../src/backend/foundation/bootstrap';
+import { FoundationConfigService } from '../../src/backend/foundation/config/foundation-config.service';
+import { IntegrationsConfigService } from '../../src/backend/integrations/config/integrations-config.service';
 import {
   ActiveFarmerSession,
   FarmerApiClientError,
@@ -99,9 +101,9 @@ describe('GC-02 — Farmer Access, Farm Staffing, Photo Persistence, Irrigation 
   }
 
   // ==========================================================================
-  // 1. LOGIN-FIRST APPLICATION EXPERIENCE & LOGOUT SESSION REVOCATION
+  // 1. LOGIN-FIRST APPLICATION EXPERIENCE & CONSOLIDATED ACCOUNT/PROFILE MENU
   // ==========================================================================
-  it('GC-02.1: renders a login-first experience without protected navigation when unauthenticated, and revokes server session on logout', async () => {
+  it('GC-02.1: renders a mobile-only login screen without prefilled sample farmer or registration fields, and places a single Logout inside the Account/Profile Menu', async () => {
     const unauthHtml = renderToStaticMarkup(
       React.createElement(App, {
         apiClient,
@@ -109,9 +111,16 @@ describe('GC-02 — Farmer Access, Farm Staffing, Photo Persistence, Irrigation 
       })
     );
 
-    // Must show login form with +91 mobile number input
+    // Must show login form with +91 mobile number input ONLY (no name, farm name, role, or sample farmer button)
     expect(unauthHtml).toContain('id="signin-phone"');
     expect(unauthHtml).toContain('+91 Mobile OTP Login');
+    expect(unauthHtml).not.toContain('id="signin-farmer-name"');
+    expect(unauthHtml).not.toContain('id="signin-village-name"');
+    expect(unauthHtml).not.toContain('id="signin-role"');
+    expect(unauthHtml).not.toContain('Ramesh Tukaram Patil');
+    expect(unauthHtml).not.toContain('+919822012345');
+    expect(unauthHtml).not.toContain('Quick Fill Sample Farmer');
+    expect(unauthHtml).not.toContain('data-testid="dev-test-otp-hint"');
     // Must NOT render protected navigation links before authentication
     expect(unauthHtml).not.toContain('href="#farms"');
     expect(unauthHtml).not.toContain('href="#parcels"');
@@ -131,15 +140,46 @@ describe('GC-02 — Farmer Access, Farm Staffing, Photo Persistence, Irrigation 
     );
     expect(restored.farmer.userId).toBe(session.userId);
 
-    // Authenticated App renders account/profile menu trigger and logout action
-    const authHtml = renderToStaticMarkup(
+    // Authenticated App with Account/Profile menu closed MUST NOT render a duplicate Logout button in the top bar
+    const authHtmlClosedMenu = renderToStaticMarkup(
       React.createElement(App, {
         apiClient,
         initialSession: session,
+        initialAccountMenuOpen: false,
       })
     );
-    expect(authHtml).toContain('data-testid="account-profile-menu-btn"');
-    expect(authHtml).toContain('data-testid="logout-btn"');
+    expect(authHtmlClosedMenu).toContain(
+      'data-testid="account-profile-menu-btn"'
+    );
+    expect(authHtmlClosedMenu).not.toContain('data-testid="logout-btn"');
+    expect(authHtmlClosedMenu).not.toContain(
+      'data-testid="account-profile-dropdown"'
+    );
+
+    // Authenticated App with Account/Profile menu open renders user name, masked mobile, farm/role, switch farm, and single logout
+    const authHtmlOpenMenu = renderToStaticMarkup(
+      React.createElement(App, {
+        apiClient,
+        initialSession: session,
+        initialAccountMenuOpen: true,
+      })
+    );
+    expect(authHtmlOpenMenu).toContain(
+      'data-testid="account-profile-dropdown"'
+    );
+    expect(authHtmlOpenMenu).toContain('data-testid="account-menu-user-name"');
+    expect(authHtmlOpenMenu).toContain(
+      'data-testid="account-menu-masked-phone"'
+    );
+    expect(authHtmlOpenMenu).toContain(
+      'data-testid="account-menu-current-farm-role"'
+    );
+    expect(authHtmlOpenMenu).toContain('data-testid="switch-farmer-btn"');
+    expect(authHtmlOpenMenu).toContain('data-testid="logout-btn"');
+    // Only ONE logout button exists in the entire rendered DOM
+    expect(
+      authHtmlOpenMenu.split('data-testid="logout-btn"').length - 1
+    ).toBe(1);
 
     // Logout revokes server-side session
     const loggedOut = await apiClient.logoutSession(session);
@@ -825,4 +865,635 @@ describe('GC-02 — Farmer Access, Farm Staffing, Photo Persistence, Irrigation 
     expect(pwaHtml).toContain('data-testid="pwa-install-button"');
     expect(pwaHtml).not.toContain('data-testid="pwa-installed-badge"');
   });
+
+  // ==========================================================================
+  // 6. SEPARATE EXISTING USER LOGIN VS. NEW USER REGISTRATION WORKFLOW
+  // ==========================================================================
+  it('GC-02.7: separates existing user login (phone + OTP only, no name/farm/role re-entry) from new user registration (requires name, does not auto-create a farm)', async () => {
+    const newFarmerPhone = '+919822008811';
+
+    // 1. Request OTP for an unregistered mobile number -> isExistingFarmer === false
+    const challengeNew = await apiClient.requestLoginOtp({
+      phoneE164: newFarmerPhone,
+      preferredLocale: 'en',
+    });
+    expect(challengeNew.isExistingFarmer).toBe(false);
+
+    // 2. Attempting to verify OTP for a brand-new mobile number WITHOUT farmerName fails with 422 ERR_REGISTRATION_NAME_REQUIRED
+    await expect(
+      apiClient.verifyLoginOtp({
+        challengeId: challengeNew.challengeId,
+        phoneE164: newFarmerPhone,
+        otpCode: challengeNew.devTestOtpCode!,
+        preferredLocale: 'en',
+      })
+    ).rejects.toMatchObject({
+      status: 422,
+      errorCode: 'ERR_REGISTRATION_NAME_REQUIRED',
+    });
+
+    // 3. Request a fresh OTP for the new user and complete registration with farmerName ONLY
+    const challengeNew2 = await apiClient.requestLoginOtp({
+      phoneE164: newFarmerPhone,
+      preferredLocale: 'en',
+    });
+    const registeredSessionDto = await apiClient.verifyLoginOtp({
+      challengeId: challengeNew2.challengeId,
+      phoneE164: newFarmerPhone,
+      otpCode: challengeNew2.devTestOtpCode!,
+      farmerName: 'Dattatray Shankar More',
+      preferredLocale: 'en',
+    });
+    const registeredSession = mapAuthSessionDtoToActiveSession(
+      registeredSessionDto,
+      'en'
+    );
+    expect(registeredSession.displayName).toBe('Dattatray Shankar More');
+
+    // Verify NO farm was automatically created during user registration
+    const initialFarms = await apiClient.listFarms(registeredSession);
+    expect(initialFarms.items).toHaveLength(0);
+
+    // Create a farm explicitly via the separate Create Farm workflow
+    const center = lookupDistrictCenter('MH', 'Nashik');
+    const poly = buildCalibratedParcelPolygon({
+      centerLat: center.lat,
+      centerLon: center.lon,
+      targetAreaHectares: 2.5,
+    });
+    const createdFarm = await apiClient.createFarm(registeredSession, {
+      farmName: 'More Family Vineyard',
+      stateCode: 'MH',
+      districtName: 'Nashik',
+      talukaName: 'Niphad',
+      villageName: 'Lasalgaon',
+      declaredAreaHectares: 2.5,
+      boundaryGeoJson: poly.polygon,
+      areaDiscrepancyAcknowledged: true,
+    });
+    expect(createdFarm.farmName).toBe('More Family Vineyard');
+
+    // Logout
+    await apiClient.logoutSession(registeredSession);
+
+    // 4. Existing user login: request OTP -> isExistingFarmer === true -> verify OTP with ONLY challengeId, phoneE164, otpCode (NO farmerName, NO farm name, NO role)
+    const challengeExisting = await apiClient.requestLoginOtp({
+      phoneE164: newFarmerPhone,
+      preferredLocale: 'en',
+    });
+    expect(challengeExisting.isExistingFarmer).toBe(true);
+
+    const existingLoginDto = await apiClient.verifyLoginOtp({
+      challengeId: challengeExisting.challengeId,
+      phoneE164: newFarmerPhone,
+      otpCode: challengeExisting.devTestOtpCode!,
+    });
+    const reloggedSession = mapAuthSessionDtoToActiveSession(
+      existingLoginDto,
+      'en'
+    );
+    expect(reloggedSession.displayName).toBe('Dattatray Shankar More');
+    expect(reloggedSession.userId).toBe(registeredSession.userId);
+    expect(reloggedSession.tenantId).toBe(registeredSession.tenantId);
+
+    const farmsAfterRelogin = await apiClient.listFarms(reloggedSession);
+    expect(farmsAfterRelogin.items).toHaveLength(1);
+    expect(farmsAfterRelogin.items[0].farmId).toBe(createdFarm.farmId);
+  });
+
+  // ==========================================================================
+  // 7. CONTROLLED OTP CONFIG & PRODUCTION FAIL-CLOSED SAFEGUARDS
+  // ==========================================================================
+  it('GC-02.8: requires explicit OTP_DELIVERY_MODE=MOCK in development, validates mode values, and fails closed if MOCK mode is enabled in production', () => {
+    // 1. Default development environment without explicit OTP_DELIVERY_MODE=MOCK defaults to SMS mode and does NOT expose test OTP
+    const devFoundationCfg = new FoundationConfigService({
+      NODE_ENV: 'development',
+      DEPLOYMENT_MODE: 'SAAS_SHARED',
+    });
+    const devIntegrationsCfg = new IntegrationsConfigService(devFoundationCfg, {
+      NODE_ENV: 'development',
+      ADAPTER_MODE: 'local_mock',
+    });
+    expect(devIntegrationsCfg.config.otpDeliveryMode).toBe('SMS');
+    expect(devIntegrationsCfg.config.exposeDeterministicTestOtp).toBe(false);
+    expect(devIntegrationsCfg.config.smsProviderConfigured).toBe(false);
+
+    // 2. Explicit OTP_DELIVERY_MODE=MOCK in development enables MOCK mode with demo OTP display
+    const devMockCfg = new IntegrationsConfigService(devFoundationCfg, {
+      NODE_ENV: 'development',
+      ADAPTER_MODE: 'local_mock',
+      OTP_DELIVERY_MODE: 'MOCK',
+    });
+    expect(devMockCfg.config.otpDeliveryMode).toBe('MOCK');
+    expect(devMockCfg.config.exposeDeterministicTestOtp).toBe(true);
+
+    // 3. Invalid OTP_DELIVERY_MODE throws ERR_INVALID_OTP_DELIVERY_MODE
+    expect(
+      () =>
+        new IntegrationsConfigService(devFoundationCfg, {
+          NODE_ENV: 'development',
+          ADAPTER_MODE: 'local_mock',
+          OTP_DELIVERY_MODE: 'INVALID_MODE',
+        })
+    ).toThrow(/OTP_DELIVERY_MODE must be "MOCK" or "SMS"/);
+
+    // 4. Production environment fails closed (SAFE-01) if OTP_DELIVERY_MODE=MOCK, EXPOSE_TEST_OTP=true, or MOCK_OTP_EXPOSE_IN_RESPONSE=true
+    const prodFoundationCfg = new FoundationConfigService({
+      NODE_ENV: 'production',
+      ADAPTER_MODE: 'cloud_live',
+      DB_ENGINE_MODE: 'postgres_native',
+      DB_MIGRATOR_URL:
+        'postgresql://argon_migrator:prod_sec_1@127.0.0.1:5432/krishisetu_prod',
+      DB_APP_USER_URL:
+        'postgresql://argon_app_user:prod_sec_2@127.0.0.1:5432/krishisetu_prod',
+      LOCAL_DEV_KMS_KEK_ID: 'arn:aws:kms:ap-south-1:123456789012:key/live-kek',
+    });
+    expect(
+      () =>
+        new IntegrationsConfigService(prodFoundationCfg, {
+          NODE_ENV: 'production',
+          ADAPTER_MODE: 'cloud_live',
+          OTP_DELIVERY_MODE: 'MOCK',
+        })
+    ).toThrow(/SAFE-01 Violation/);
+
+    expect(
+      () =>
+        new IntegrationsConfigService(prodFoundationCfg, {
+          NODE_ENV: 'production',
+          ADAPTER_MODE: 'cloud_live',
+          EXPOSE_TEST_OTP: 'true',
+        })
+    ).toThrow(/SAFE-01 Violation/);
+  });
+
+  // ==========================================================================
+  // 8. PLOT-TO-ACTIVITY ASSOCIATION & FARM/PLOT FILTERING
+  // ==========================================================================
+  it('GC-02.9: binds recorded activities to the exact selected plot, prevents plot/crop mismatches, and filters activities by farmId, plotId, and cropCycleId', async () => {
+    const farmerSession = await signInWithOtp({
+      phoneE164: '+919822008822',
+      farmerName: 'Prakash Narayan Pawar',
+    });
+
+    const center = lookupDistrictCenter('MH', 'Nashik');
+    const poly1 = buildCalibratedParcelPolygon({
+      centerLat: center.lat,
+      centerLon: center.lon,
+      targetAreaHectares: 4.0,
+      parcelIndexOffset: 0,
+    });
+    const farm1 = await apiClient.createFarm(farmerSession, {
+      farmName: 'Pawar North Farm (Farm 1)',
+      stateCode: 'MH',
+      districtName: 'Nashik',
+      talukaName: 'Niphad',
+      villageName: 'Pimpalgaon',
+      declaredAreaHectares: 4.0,
+      boundaryGeoJson: poly1.polygon,
+      areaDiscrepancyAcknowledged: true,
+    });
+    const parcel1 = await apiClient.createParcel(farmerSession, {
+      farmId: farm1.farmId,
+      parcelName: 'Gat 201 Parcel',
+      stateCode: 'MH',
+      districtName: 'Nashik',
+      talukaName: 'Niphad',
+      villageName: 'Pimpalgaon',
+      surveyOrGatNumber: '201/1',
+      declaredAreaHectares: 4.0,
+      boundaryGeoJson: poly1.polygon,
+      areaDiscrepancyAcknowledged: true,
+      initialStatus: 'PROVISIONAL',
+      landownerDisplayName: 'Prakash Narayan Pawar',
+      relationshipType: 'OWNER',
+      grantLandownerOperationalAccess: true,
+      grantLandownerFinancialAccess: true,
+    });
+
+    const plot1Poly = buildSubdividedPlotPolygon({
+      parentBoundary: parcel1.boundaryGeoJson,
+      preset: 'WEST_HALF',
+    });
+    const plot1 = await apiClient.createPlot(farmerSession, {
+      farmId: farm1.farmId,
+      parcelId: parcel1.parcelId,
+      plotName: 'Plot 1 — Onion',
+      declaredAreaHectares: plot1Poly.computedAreaHectares,
+      boundaryGeoJson: plot1Poly.polygon,
+      areaDiscrepancyAcknowledged: true,
+      soilType: 'BLACK_COTTON_REGUR',
+      irrigationSource: 'DRIP_IRRIGATION',
+      initialStatus: 'ACTIVE',
+    });
+
+    const plot2Poly = buildSubdividedPlotPolygon({
+      parentBoundary: parcel1.boundaryGeoJson,
+      preset: 'EAST_HALF',
+    });
+    const plot2 = await apiClient.createPlot(farmerSession, {
+      farmId: farm1.farmId,
+      parcelId: parcel1.parcelId,
+      plotName: 'Plot 2 — Soybean',
+      declaredAreaHectares: plot2Poly.computedAreaHectares,
+      boundaryGeoJson: plot2Poly.polygon,
+      areaDiscrepancyAcknowledged: true,
+      soilType: 'BLACK_COTTON_REGUR',
+      irrigationSource: 'SPRINKLER',
+      initialStatus: 'ACTIVE',
+    });
+
+    const cropPlot1 = await apiClient.createCropCycle(farmerSession, {
+      farmId: farm1.farmId,
+      plotId: plot1.plotId,
+      cropName: 'Onion',
+      varietyOrSeedName: 'N-53 Red',
+      season: 'RABI',
+      sowingDate: '2026-10-01',
+      initialStatus: 'ACTIVE',
+    });
+
+    const cropPlot2 = await apiClient.createCropCycle(farmerSession, {
+      farmId: farm1.farmId,
+      plotId: plot2.plotId,
+      cropName: 'Soybean',
+      varietyOrSeedName: 'JS-335',
+      season: 'KHARIF',
+      sowingDate: '2026-07-01',
+      initialStatus: 'ACTIVE',
+    });
+
+    // Attempting to submit Plot 1 with Plot 2's crop cycle MUST fail with 404 ERR_CROP_CYCLE_NOT_FOUND_ON_PLOT
+    await expect(
+      apiClient.recordActivity(farmerSession, {
+        plotId: plot1.plotId,
+        cropCycleId: cropPlot2.cropCycleId,
+        activityType: 'IRRIGATION',
+        activityDate: '2026-10-10',
+        durationHours: 2,
+      })
+    ).rejects.toMatchObject({
+      status: 404,
+      errorCode: 'ERR_CROP_CYCLE_NOT_FOUND_ON_PLOT',
+    });
+
+    // Record activity specifically on Plot 2
+    const actPlot2 = await apiClient.recordActivity(farmerSession, {
+      plotId: plot2.plotId,
+      cropCycleId: cropPlot2.cropCycleId,
+      activityType: 'WEED_CONTROL',
+      activityDate: '2026-08-05',
+      labourCount: 3,
+      durationHours: 4,
+      descriptionNotes: 'Weeding completed specifically on Plot 2 Soybean',
+    });
+    expect(actPlot2.plotId).toBe(plot2.plotId);
+    expect(actPlot2.cropCycleId).toBe(cropPlot2.cropCycleId);
+
+    // Filter activities by Plot 1 -> MUST be empty (Plot 1 does NOT show Plot 2's activity)
+    const plot1Activities = await apiClient.listActivities(farmerSession, {
+      plotId: plot1.plotId,
+    });
+    expect(plot1Activities.items).toHaveLength(0);
+
+    // Filter activities by Plot 2 -> MUST contain Plot 2's activity
+    const plot2Activities = await apiClient.listActivities(farmerSession, {
+      plotId: plot2.plotId,
+    });
+    expect(plot2Activities.items).toHaveLength(1);
+    expect(plot2Activities.items[0].activityId).toBe(actPlot2.activityId);
+    expect(plot2Activities.items[0].plotId).toBe(plot2.plotId);
+
+    // Verify RecordActivityModal renders explicit Plot selector and selected plot header badge
+    const recordModalHtml = renderToStaticMarkup(
+      React.createElement(RecordActivityModal, {
+        t: FARMER_TRANSLATIONS.en,
+        isSubmitting: false,
+        plots: [plot1, plot2],
+        cropCycles: [cropPlot1, cropPlot2],
+        initialPlotId: plot2.plotId,
+        initialCropCycleId: cropPlot2.cropCycleId,
+        onSubmit: async () => {},
+        onCancel: () => {},
+      })
+    );
+    expect(recordModalHtml).toContain('data-testid="activity-plot-select"');
+    expect(recordModalHtml).toContain(
+      'data-testid="record-activity-selected-plot-banner"'
+    );
+    expect(recordModalHtml).toContain('Plot 2 — Soybean');
+
+    // Verify CropActivityTimelineModal renders plot filter and prominent plot badge on timeline entry
+    const timelineHtml = renderToStaticMarkup(
+      React.createElement(CropActivityTimelineModal, {
+        t: FARMER_TRANSLATIONS.en,
+        farms: [farm1],
+        plots: [plot1, plot2],
+        cropCycles: [cropPlot1, cropPlot2],
+        activities: [actPlot2],
+        initialPlotId: plot2.plotId,
+        onRecordNewActivity: () => {},
+        onClose: () => {},
+      })
+    );
+    expect(timelineHtml).toContain('data-testid="timeline-filter-plot"');
+    expect(timelineHtml).toContain(
+      `data-testid="activity-plot-badge-${actPlot2.activityId}"`
+    );
+    expect(timelineHtml).toContain('Plot 2 — Soybean');
+  });
+
+  // ==========================================================================
+  // 9. REAL DEVICE-SIZE PHOTO UPLOAD (>250 KB) & ?token= IMAGE CONTENT RETRIEVAL
+  // ==========================================================================
+  it('GC-02.10: accepts realistic multi-hundred-KB camera/gallery photo uploads (>250 KB) without HTTP 413 and serves binary image via ?token= query parameter', async () => {
+    const farmerSession = await signInWithOtp({
+      phoneE164: '+919822008833',
+      farmerName: 'Babanrao Madhav Gaikwad',
+    });
+
+    const center = lookupDistrictCenter('MH', 'Pune');
+    const poly = buildCalibratedParcelPolygon({
+      centerLat: center.lat,
+      centerLon: center.lon,
+      targetAreaHectares: 2.0,
+    });
+    const farm = await apiClient.createFarm(farmerSession, {
+      farmName: 'Gaikwad Pomegranate Orchard',
+      stateCode: 'MH',
+      districtName: 'Pune',
+      talukaName: 'Junnar',
+      villageName: 'Alephata',
+      declaredAreaHectares: 2.0,
+      boundaryGeoJson: poly.polygon,
+      areaDiscrepancyAcknowledged: true,
+    });
+    const parcel = await apiClient.createParcel(farmerSession, {
+      farmId: farm.farmId,
+      parcelName: 'Gat 309 Alephata',
+      stateCode: 'MH',
+      districtName: 'Pune',
+      talukaName: 'Junnar',
+      villageName: 'Alephata',
+      surveyOrGatNumber: '309/A',
+      declaredAreaHectares: 2.0,
+      boundaryGeoJson: poly.polygon,
+      areaDiscrepancyAcknowledged: true,
+      initialStatus: 'PROVISIONAL',
+      landownerDisplayName: 'Babanrao Madhav Gaikwad',
+      relationshipType: 'OWNER',
+      grantLandownerOperationalAccess: true,
+      grantLandownerFinancialAccess: true,
+    });
+    const plotPoly = buildSubdividedPlotPolygon({
+      parentBoundary: parcel.boundaryGeoJson,
+      preset: 'WEST_HALF',
+    });
+    const plot = await apiClient.createPlot(farmerSession, {
+      farmId: farm.farmId,
+      parcelId: parcel.parcelId,
+      plotName: 'Plot G1 — Bhagwa Pomegranate',
+      declaredAreaHectares: plotPoly.computedAreaHectares,
+      boundaryGeoJson: plotPoly.polygon,
+      areaDiscrepancyAcknowledged: true,
+      soilType: 'RED_LOAMY',
+      irrigationSource: 'DRIP_IRRIGATION',
+      initialStatus: 'ACTIVE',
+    });
+    const crop = await apiClient.createCropCycle(farmerSession, {
+      farmId: farm.farmId,
+      plotId: plot.plotId,
+      cropName: 'Pomegranate',
+      varietyOrSeedName: 'Bhagwa',
+      season: 'ANNUAL',
+      sowingDate: '2026-06-01',
+      initialStatus: 'ACTIVE',
+    });
+
+    // Construct a realistic 280 KB valid JPEG buffer (starts with FF D8 FF E0 and ends with FF D9)
+    // This exceeds Express's default 100 KB body limit and proves the 25 MB limit works end-to-end
+    const rawJpegBytes = Buffer.alloc(280 * 1024, 0x42);
+    rawJpegBytes[0] = 0xff;
+    rawJpegBytes[1] = 0xd8;
+    rawJpegBytes[2] = 0xff;
+    rawJpegBytes[3] = 0xe0;
+    rawJpegBytes[rawJpegBytes.length - 2] = 0xff;
+    rawJpegBytes[rawJpegBytes.length - 1] = 0xd9;
+    const largeJpegBase64 = rawJpegBytes.toString('base64');
+    expect(largeJpegBase64.length).toBeGreaterThan(350 * 1024);
+
+    const activity = await apiClient.recordActivity(farmerSession, {
+      plotId: plot.plotId,
+      cropCycleId: crop.cropCycleId,
+      activityType: 'FERTILIZER_APPLICATION',
+      activityDate: '2026-09-14',
+      productOrMaterialName: 'Micronutrient Foliar Spray',
+      quantity: 5,
+      unit: 'kg',
+      descriptionNotes: 'High-resolution Android camera field observation photo',
+      photos: [
+        {
+          fileName: 'IMG_20260914_ANDROID_CAMERA.jpg',
+          mimeType: 'image/jpeg',
+          base64Content: largeJpegBase64,
+          caption: 'Fruit setting stage camera photo (280 KB)',
+        },
+      ],
+    });
+
+    expect(activity.photos).toHaveLength(1);
+    const uploadedPhoto = activity.photos[0];
+    expect(uploadedPhoto.fileSizeBytes).toBe(280 * 1024);
+    expect(uploadedPhoto.mimeType).toBe('image/jpeg');
+
+    // Verify browser <img> tag retrieval using ?token=<sessionToken> query parameter (no Authorization header needed)
+    const imgQueryRes = await request(app.getHttpServer()).get(
+      `/api/v1/activities/${activity.activityId}/photos/${uploadedPhoto.photoId}/content?token=${encodeURIComponent(
+        farmerSession.sessionToken!
+      )}`
+    );
+    expect(imgQueryRes.status).toBe(200);
+    expect(imgQueryRes.headers['content-type']).toContain('image/jpeg');
+    expect(Buffer.from(imgQueryRes.body).length).toBe(280 * 1024);
+    expect(Buffer.from(imgQueryRes.body).equals(rawJpegBytes)).toBe(true);
+  });
+
+  // ==========================================================================
+  // 10. CONTROLLED OTP DELIVERY STRATEGY — MOCK MODE (DEMO LABEL, ATTEMPTS, RATE LIMIT)
+  // ==========================================================================
+  it('GC-02.11: in MOCK mode, returns Development Demo OTP — Not an SMS label, requires manual verification, and enforces attempt lockout and rate limits', async () => {
+    const testPhone = '+919822008855';
+
+    // 1. Request OTP in MOCK mode
+    const challenge = await apiClient.requestLoginOtp({
+      phoneE164: testPhone,
+      preferredLocale: 'en',
+    });
+    expect(challenge.otpDeliveryMode).toBe('MOCK');
+    expect(challenge.deliveryStatus).toBe('MOCK_DISPLAY_ONLY');
+    expect(challenge.demoOtpLabel).toBe('Development Demo OTP — Not an SMS');
+    expect(challenge.demoOtpCode).toMatch(/^\d{6}$/);
+    expect(challenge.resendAvailableInSeconds).toBe(30);
+    expect(challenge.expiresInSeconds).toBe(300);
+
+    // 2. Enforce 3-attempt limit -> 3 wrong OTP attempts lock the challenge with 429
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await expect(
+        apiClient.verifyLoginOtp({
+          challengeId: challenge.challengeId,
+          phoneE164: testPhone,
+          otpCode: '000000',
+          farmerName: 'Mock Attempt Tester',
+        })
+      ).rejects.toMatchObject({
+        status: 401,
+      });
+    }
+
+    // 3rd wrong attempt triggers lockout (429 Too Many Requests)
+    await expect(
+      apiClient.verifyLoginOtp({
+        challengeId: challenge.challengeId,
+        phoneE164: testPhone,
+        otpCode: '000000',
+        farmerName: 'Mock Attempt Tester',
+      })
+    ).rejects.toMatchObject({
+      status: 429,
+    });
+
+    // 3. Enforce hourly rate limit (5 OTP requests per hour per phone; 1 already sent above -> send 4 more, 6th must fail with 429)
+    for (let i = 2; i <= 5; i++) {
+      const nextReq = await apiClient.requestLoginOtp({
+        phoneE164: testPhone,
+        preferredLocale: 'en',
+      });
+      expect(nextReq.otpDeliveryMode).toBe('MOCK');
+    }
+
+    await expect(
+      apiClient.requestLoginOtp({
+        phoneE164: testPhone,
+        preferredLocale: 'en',
+      })
+    ).rejects.toMatchObject({
+      status: 429,
+    });
+  });
+
+  // ==========================================================================
+  // 11. CONTROLLED OTP DELIVERY STRATEGY — SMS MODE (UNCONFIGURED, FAILURE, ACCEPTED)
+  // ==========================================================================
+  it('GC-02.12: in SMS mode, rejects when provider is unconfigured or fails delivery, and when configured dispatches via SMS adapter without exposing OTP values', async () => {
+    const smsTempDir = mkdtempSync(join(tmpdir(), 'krishisetu-sms-mode-test-'));
+    let smsApp: INestApplication | null = null;
+
+    try {
+      // CASE A: SMS mode with unconfigured provider (default when no SMS gateway subscription is active)
+      smsApp = await createFoundationApp({
+        NODE_ENV: 'development',
+        DEPLOYMENT_MODE: 'SAAS_SHARED',
+        ADAPTER_MODE: 'local_mock',
+        DB_ENGINE_MODE: 'pglite_wasm',
+        PGLITE_DATA_DIR: join(smsTempDir, 'pglite-unconfigured'),
+        LOCAL_STORAGE_PERSIST_DIR: smsTempDir,
+        OTP_DELIVERY_MODE: 'SMS',
+        SMS_GATEWAY_PROVIDER_CONFIGURED: 'false',
+      });
+      await smsApp.init();
+
+      const unconfiguredRes = await request(smsApp.getHttpServer())
+        .post('/api/v1/auth/otp/request')
+        .send({
+          phoneE164: '+919822008866',
+          preferredLocale: 'en',
+        });
+      expect(unconfiguredRes.status).toBe(503);
+      expect(unconfiguredRes.body.errorCode).toBe(
+        'ERR_SMS_PROVIDER_NOT_CONFIGURED'
+      );
+      expect(unconfiguredRes.body.detail).toContain(
+        'SMS gateway provider is not configured'
+      );
+      // Must NOT expose any OTP field
+      expect(unconfiguredRes.body.demoOtpCode).toBeUndefined();
+      expect(unconfiguredRes.body.devTestOtpCode).toBeUndefined();
+
+      await smsApp.close();
+      smsApp = null;
+
+      // CASE B: SMS mode with configured provider but simulated upstream delivery failure
+      smsApp = await createFoundationApp({
+        NODE_ENV: 'development',
+        DEPLOYMENT_MODE: 'SAAS_SHARED',
+        ADAPTER_MODE: 'local_mock',
+        DB_ENGINE_MODE: 'pglite_wasm',
+        PGLITE_DATA_DIR: join(smsTempDir, 'pglite-failure'),
+        LOCAL_STORAGE_PERSIST_DIR: smsTempDir,
+        OTP_DELIVERY_MODE: 'SMS',
+        SMS_GATEWAY_PROVIDER_CONFIGURED: 'true',
+        SMS_GATEWAY_SIMULATE_FAILURE: 'true',
+      });
+      await smsApp.init();
+
+      const failedDeliveryRes = await request(smsApp.getHttpServer())
+        .post('/api/v1/auth/otp/request')
+        .send({
+          phoneE164: '+919822008877',
+          preferredLocale: 'en',
+        });
+      expect(failedDeliveryRes.status).toBe(503);
+      expect(failedDeliveryRes.body.errorCode).toBe('ERR_SMS_DELIVERY_FAILED');
+      expect(failedDeliveryRes.body.detail).toContain(
+        'SMS gateway failed to deliver the verification code'
+      );
+      expect(failedDeliveryRes.body.demoOtpCode).toBeUndefined();
+      expect(failedDeliveryRes.body.devTestOtpCode).toBeUndefined();
+
+      await smsApp.close();
+      smsApp = null;
+
+      // CASE C: SMS mode with configured provider acceptance — dispatches via SMS adapter and NEVER exposes OTP in API response
+      smsApp = await createFoundationApp({
+        NODE_ENV: 'development',
+        DEPLOYMENT_MODE: 'SAAS_SHARED',
+        ADAPTER_MODE: 'local_mock',
+        DB_ENGINE_MODE: 'pglite_wasm',
+        PGLITE_DATA_DIR: join(smsTempDir, 'pglite-accepted'),
+        LOCAL_STORAGE_PERSIST_DIR: smsTempDir,
+        OTP_DELIVERY_MODE: 'SMS',
+        SMS_GATEWAY_PROVIDER_CONFIGURED: 'true',
+        SMS_GATEWAY_SIMULATE_FAILURE: 'false',
+      });
+      await smsApp.init();
+
+      const acceptedRes = await request(smsApp.getHttpServer())
+        .post('/api/v1/auth/otp/request')
+        .send({
+          phoneE164: '+919822008899',
+          preferredLocale: 'en',
+        });
+      expect(acceptedRes.status).toBe(200);
+      expect(acceptedRes.body.otpDeliveryMode).toBe('SMS');
+      expect(acceptedRes.body.deliveryStatus).toBe('SMS_ACCEPTED_BY_PROVIDER');
+      expect(acceptedRes.body.smsDispatchId).toBeDefined();
+      expect(acceptedRes.body.feedback.message).toBe(
+        'OTP sent to your registered mobile number'
+      );
+      // Strict zero-OTP exposure check in SMS mode
+      expect(acceptedRes.body.demoOtpCode).toBeUndefined();
+      expect(acceptedRes.body.demoOtpLabel).toBeUndefined();
+      expect(acceptedRes.body.devTestOtpCode).toBeUndefined();
+      expect(acceptedRes.body.testOnlyDeterministicOtp).toBeUndefined();
+      expect(JSON.stringify(acceptedRes.body)).not.toMatch(/\b\d{6}\b/);
+    } finally {
+      if (smsApp) {
+        await smsApp.close();
+      }
+      if (existsSync(smsTempDir)) {
+        rmSync(smsTempDir, { recursive: true, force: true });
+      }
+    }
+  }, 30_000);
 });
+

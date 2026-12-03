@@ -367,43 +367,72 @@ export class CoreDomainService {
         null
       );
 
-      const feedback = buildFarmerFeedback('AUTH_OTP_SENT_SUCCESS', locale);
+      const otpDeliveryMode = challenge.otpDeliveryMode ?? 'SMS';
+      const isMockMode =
+        otpDeliveryMode === 'MOCK' &&
+        Boolean(challenge.demoOtpCode || challenge.testOnlyDeterministicOtp);
+      const deliveryStatus =
+        challenge.deliveryStatus ??
+        (isMockMode ? 'MOCK_DISPLAY_ONLY' : 'SMS_ACCEPTED_BY_PROVIDER');
+
+      const baseFeedback = buildFarmerFeedback('AUTH_OTP_SENT_SUCCESS', locale);
+      const farmerFriendlyMessage = isMockMode
+        ? 'Development Demo OTP — Not an SMS. Enter the 6-digit code below to verify.'
+        : 'OTP sent to your registered mobile number';
+      const feedback = {
+        ...baseFeedback,
+        message: farmerFriendlyMessage,
+      };
       const maskedPhone = `+91 ******${phoneE164.slice(-4)}`;
+      const demoCode =
+        challenge.demoOtpCode ?? challenge.testOnlyDeterministicOtp;
+
       return {
         challengeId: challenge.challengeId,
         phoneE164,
         maskedPhone,
         isExistingFarmer: existingWorkspaces.length > 0,
+        otpDeliveryMode,
+        deliveryStatus,
         genericStatus: challenge.genericStatus,
-        farmerFriendlyMessage: feedback.message,
+        farmerFriendlyMessage,
         feedback,
         expiresInSeconds: challenge.expiresInSeconds,
         resendCooldownSeconds: challenge.resendCooldownSeconds,
         resendAvailableInSeconds: challenge.resendCooldownSeconds,
         existingWorkspaceCount: existingWorkspaces.length,
-        ...(challenge.testOnlyDeterministicOtp
+        ...(isMockMode && demoCode
           ? {
-              testOnlyDeterministicOtp: challenge.testOnlyDeterministicOtp,
-              devTestOtpCode: challenge.testOnlyDeterministicOtp,
+              demoOtpLabel: 'Development Demo OTP — Not an SMS' as const,
+              demoOtpCode: demoCode,
+              testOnlyDeterministicOtp: demoCode,
+              devTestOtpCode: demoCode,
             }
-          : {}),
+          : {
+              ...(challenge.smsDispatchId
+                ? { smsDispatchId: challenge.smsDispatchId }
+                : {}),
+            }),
       };
     } catch (err) {
       if (err instanceof IntegrationAdapterError) {
+        const isRateLimit = err.httpStatusEquivalent === 429;
+        const isServiceUnavailable = err.httpStatusEquivalent === 503;
         throwFarmerDomainError({
-          status:
-            err.httpStatusEquivalent === 429
-              ? HttpStatus.TOO_MANY_REQUESTS
+          status: isRateLimit
+            ? HttpStatus.TOO_MANY_REQUESTS
+            : isServiceUnavailable
+              ? HttpStatus.SERVICE_UNAVAILABLE
               : HttpStatus.BAD_REQUEST,
           errorCode: err.errorCode,
-          title:
-            err.httpStatusEquivalent === 429
-              ? 'Too Many OTP Requests'
+          title: isRateLimit
+            ? 'Too Many OTP Requests'
+            : isServiceUnavailable
+              ? 'SMS OTP Delivery Unavailable'
               : 'Could Not Send Verification Code',
-          farmerFriendlyDetail:
-            err.httpStatusEquivalent === 429
-              ? 'You have requested too many verification codes recently. Please wait before requesting a new code.'
-              : err.message,
+          farmerFriendlyDetail: isRateLimit
+            ? 'You have requested too many verification codes recently. Please wait before requesting a new code.'
+            : err.message,
         });
       }
       throw err;
@@ -484,15 +513,23 @@ export class CoreDomainService {
     );
 
     if (workspaces.length === 0) {
-      // First-time farmer sign-in: bootstrap their workspace automatically
-      const defaultName =
-        dto.farmerName?.trim() || `Farmer (${phoneE164.slice(-4)})`;
+      // New user registration: require explicit full name (do not silently create an unnamed account or auto-create a farm)
+      const trimmedName = dto.farmerName?.trim() ?? '';
+      if (trimmedName.length < 2) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_REGISTRATION_NAME_REQUIRED',
+          title: 'Please Enter Your Full Name',
+          farmerFriendlyDetail:
+            'This mobile number is not yet registered. Please enter your full name to complete your new KrishiSetu account registration.',
+        });
+      }
       await this.bootstrapFarmerWorkspace({
-        farmerName: defaultName,
+        farmerName: trimmedName,
         phoneE164,
         primaryRole: dto.primaryRole ?? 'FARM_OPERATOR',
         preferredLocale: locale,
-        villageOrFarmGroupName: dto.villageOrFarmGroupName?.trim(),
+        villageOrFarmGroupName: dto.villageOrFarmGroupName,
       });
       workspaces = await this.queryAuthorizedWorkspacesForPhone(
         phoneE164,
@@ -500,7 +537,8 @@ export class CoreDomainService {
       );
     }
 
-    let selectedWorkspace = workspaces[0];
+    let selectedWorkspace =
+      workspaces.find((w) => w.associatedFarmCount > 0) ?? workspaces[0];
     if (dto.targetTenantId) {
       const requested = workspaces.find(
         (w) => w.tenantId === dto.targetTenantId?.trim()
