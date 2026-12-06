@@ -43,6 +43,9 @@ import {
 import { PendingOfflineHarvestItem } from '../api/krishisetu-api.client';
 import { FarmerTranslations } from '../i18n/farmer-translations';
 import { FarmerVoiceInputButton } from './FarmerVoiceAndPwa';
+import {
+  validateKrishiSetuNumericField,
+} from '../../shared/validation/krishisetu-numeric-validation';
 
 const SAMPLE_HARVEST_PHOTO_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -1175,6 +1178,8 @@ export function RecordHarvestModal(props: RecordHarvestModalProps) {
   );
   const [attachSamplePhoto, setAttachSamplePhoto] = useState<boolean>(false);
 
+  const [validationError, setValidationError] = useState<string | null>(null);
+
   // Step 6: Post-save prompt to create produce lot immediately
   const [savedHarvestForNextStep, setSavedHarvestForNextStep] =
     useState<HarvestRecordResponseDto | null>(null);
@@ -1189,6 +1194,50 @@ export function RecordHarvestModal(props: RecordHarvestModalProps) {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCycle) return;
+    setValidationError(null);
+
+    const qtyCheck = validateKrishiSetuNumericField(
+      'HARVEST_QUANTITY',
+      quantityInput
+    );
+    if (!qtyCheck.isValid || qtyCheck.value === null) {
+      setValidationError(
+        qtyCheck.errorMessage ?? 'Please enter a valid positive harvest quantity.'
+      );
+      return;
+    }
+
+    let labourCount: number | null = null;
+    if (labourCountInput.trim() !== '') {
+      const labCheck = validateKrishiSetuNumericField(
+        'LABOUR_WORKER_COUNT',
+        labourCountInput
+      );
+      if (!labCheck.isValid || labCheck.value === null) {
+        setValidationError(
+          labCheck.errorMessage ??
+            'Please enter a valid whole number of farm workers between 1 and 1000.'
+        );
+        return;
+      }
+      labourCount = labCheck.value;
+    }
+
+    let harvestCostInr: number | null = null;
+    if (harvestCostInput.trim() !== '') {
+      const costCheck = validateKrishiSetuNumericField(
+        'COST_INR',
+        harvestCostInput
+      );
+      if (!costCheck.isValid || costCheck.value === null) {
+        setValidationError(
+          costCheck.errorMessage ??
+            'Please enter a valid harvest cost in INR (₹0 to ₹1,00,00,000).'
+        );
+        return;
+      }
+      harvestCostInr = costCheck.value;
+    }
 
     const photos: ActivityPhotoAttachmentInputDto[] = attachSamplePhoto
       ? [
@@ -1209,16 +1258,12 @@ export function RecordHarvestModal(props: RecordHarvestModalProps) {
       varietyOrSeedName: selectedCycle.varietyOrSeedName,
       harvestDate,
       harvestType,
-      quantity: Number.parseFloat(quantityInput) || 0,
+      quantity: qtyCheck.value,
       unit,
       estimatedQualityGrade,
       harvestingMethod,
-      labourCount: labourCountInput
-        ? Number.parseInt(labourCountInput, 10)
-        : null,
-      harvestCostInr: harvestCostInput
-        ? Number.parseFloat(harvestCostInput)
-        : null,
+      labourCount,
+      harvestCostInr,
       harvestNotes:
         harvestNotes.trim() || `${selectedCycle.cropName} harvest recorded`,
       photos,
@@ -1294,6 +1339,16 @@ export function RecordHarvestModal(props: RecordHarvestModalProps) {
           </div>
         ) : (
           <form onSubmit={handleFormSubmit} className="mt-5 space-y-4">
+            {validationError && (
+              <div
+                role="alert"
+                data-testid="harvest-form-validation-error"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900"
+              >
+                {validationError}
+              </div>
+            )}
+
             {/* Step 1: Select Plot & Crop Cycle */}
             <div>
               <label
@@ -1380,6 +1435,7 @@ export function RecordHarvestModal(props: RecordHarvestModalProps) {
                   type="number"
                   step="0.001"
                   min="0.001"
+                  max="1000000"
                   required
                   value={quantityInput}
                   onChange={(e) => setQuantityInput(e.target.value)}
@@ -1531,7 +1587,8 @@ export function RecordHarvestModal(props: RecordHarvestModalProps) {
                       <input
                         id="harvest-labour-input"
                         type="number"
-                        min="0"
+                        min="1"
+                        max="1000"
                         step="1"
                         value={labourCountInput}
                         onChange={(e) => setLabourCountInput(e.target.value)}
@@ -1549,7 +1606,8 @@ export function RecordHarvestModal(props: RecordHarvestModalProps) {
                         id="harvest-cost-input"
                         type="number"
                         min="0"
-                        step="1"
+                        max="10000000"
+                        step="0.01"
                         value={harvestCostInput}
                         onChange={(e) => setHarvestCostInput(e.target.value)}
                         className="mt-1 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 tabular-nums"
@@ -1704,6 +1762,10 @@ export function CreateOrEditProduceLotModal(
   );
   const [attachPhoto, setAttachPhoto] = useState<boolean>(false);
 
+  const [lotValidationError, setLotValidationError] = useState<string | null>(
+    null
+  );
+
   const handleHarvestChange = (newHarvestId: string) => {
     setSelectedHarvestId(newHarvestId);
     const hrv = harvests.find((h) => h.harvestId === newHarvestId);
@@ -1717,6 +1779,35 @@ export function CreateOrEditProduceLotModal(
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedHarvest) return;
+    setLotValidationError(null);
+
+    const qtyCheck = validateKrishiSetuNumericField(
+      'PRODUCE_LOT_QUANTITY',
+      quantityInput
+    );
+    if (!qtyCheck.isValid || qtyCheck.value === null) {
+      setLotValidationError(
+        qtyCheck.errorMessage ??
+          'Please enter a valid positive produce lot quantity.'
+      );
+      return;
+    }
+
+    let bagOrCrateCount: number | null = null;
+    if (bagCountInput.trim() !== '') {
+      const bagCheck = validateKrishiSetuNumericField(
+        'BAG_CRATE_PACKAGE_COUNT',
+        bagCountInput
+      );
+      if (!bagCheck.isValid || bagCheck.value === null) {
+        setLotValidationError(
+          bagCheck.errorMessage ??
+            'Please enter a valid whole number of bags, crates, or packages between 1 and 100,000.'
+        );
+        return;
+      }
+      bagOrCrateCount = bagCheck.value;
+    }
 
     const photos: ActivityPhotoAttachmentInputDto[] = attachPhoto
       ? [
@@ -1731,7 +1822,7 @@ export function CreateOrEditProduceLotModal(
 
     if (editingLot) {
       await onSubmitUpdate(editingLot.lotId, {
-        quantity: Number.parseFloat(quantityInput) || 0,
+        quantity: qtyCheck.value,
         unit,
         separationBasis,
         qualityGrade,
@@ -1743,7 +1834,7 @@ export function CreateOrEditProduceLotModal(
     } else {
       await onSubmitCreate({
         harvestId: selectedHarvest.harvestId,
-        quantity: Number.parseFloat(quantityInput) || 0,
+        quantity: qtyCheck.value,
         unit,
         separationBasis,
         qualityGrade,
@@ -1752,9 +1843,7 @@ export function CreateOrEditProduceLotModal(
         storageType: storageType ? (storageType as ProduceStorageType) : null,
         storageLocationName: storageLocationName.trim() || null,
         packagingType: packagingType.trim() || null,
-        bagOrCrateCount: bagCountInput
-          ? Number.parseInt(bagCountInput, 10)
-          : null,
+        bagOrCrateCount,
         photos: photos.length > 0 ? photos : undefined,
       });
     }
@@ -1783,6 +1872,16 @@ export function CreateOrEditProduceLotModal(
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          {lotValidationError && (
+            <div
+              role="alert"
+              data-testid="lot-form-validation-error"
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900"
+            >
+              {lotValidationError}
+            </div>
+          )}
+
           <div>
             <label
               htmlFor="lot-harvest-select"
@@ -1832,6 +1931,7 @@ export function CreateOrEditProduceLotModal(
                 type="number"
                 step="0.001"
                 min="0.001"
+                max="1000000"
                 required
                 value={quantityInput}
                 onChange={(e) => setQuantityInput(e.target.value)}
@@ -2032,7 +2132,8 @@ export function CreateOrEditProduceLotModal(
                     <input
                       id="lot-bag-count-input"
                       type="number"
-                      min="0"
+                      min="1"
+                      max="100000"
                       step="1"
                       value={bagCountInput}
                       onChange={(e) => setBagCountInput(e.target.value)}
@@ -2141,16 +2242,35 @@ export function UpdateProduceLotStorageModal(
     lot.lotStatus === 'CLOSED' ? 'CLOSED' : 'STORED'
   );
 
+  const [storageValidationError, setStorageValidationError] = useState<
+    string | null
+  >(null);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setStorageValidationError(null);
+    let bagOrCrateCount: number | null = null;
+    if (bagCountInput.trim() !== '') {
+      const bagCheck = validateKrishiSetuNumericField(
+        'BAG_CRATE_PACKAGE_COUNT',
+        bagCountInput
+      );
+      if (!bagCheck.isValid || bagCheck.value === null) {
+        setStorageValidationError(
+          bagCheck.errorMessage ??
+            'Please enter a valid whole number of bags, crates, or packages between 1 and 100,000.'
+        );
+        return;
+      }
+      bagOrCrateCount = bagCheck.value;
+    }
+
     await onSubmit(lot.lotId, {
       storageType,
       storageLocationName: storageLocationName.trim() || null,
       storageDate: storageDate || null,
       packagingType: packagingType.trim() || null,
-      bagOrCrateCount: bagCountInput
-        ? Number.parseInt(bagCountInput, 10)
-        : null,
+      bagOrCrateCount,
       storageNotes: storageNotes.trim() || null,
       lotStatus,
     });
@@ -2183,6 +2303,16 @@ export function UpdateProduceLotStorageModal(
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          {storageValidationError && (
+            <div
+              role="alert"
+              data-testid="storage-form-validation-error"
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900"
+            >
+              {storageValidationError}
+            </div>
+          )}
+
           <div>
             <label
               htmlFor="storage-type-select"
@@ -2268,7 +2398,8 @@ export function UpdateProduceLotStorageModal(
               <input
                 id="storage-bag-count-input"
                 type="number"
-                min="0"
+                min="1"
+                max="100000"
                 step="1"
                 value={bagCountInput}
                 onChange={(e) => setBagCountInput(e.target.value)}

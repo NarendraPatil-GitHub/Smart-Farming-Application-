@@ -20,6 +20,7 @@ import {
   AddLandRelationshipRequestDto,
   AssignFarmManagementRequestDto,
   AuthenticatedFarmerSessionResponseDto,
+  AuthorizedFarmSummaryDto,
   AuthorizedWorkspaceSummaryDto,
   BootstrapFarmerWorkspaceRequestDto,
   CreateAdditionalWorkspaceRequestDto,
@@ -39,6 +40,7 @@ import {
   RequestActorContext,
   RequestLoginOtpDto,
   RequestLoginOtpResponseDto,
+  SelectActiveFarmRequestDto,
   SwitchWorkspaceRequestDto,
   UpdateFarmRequestDto,
   UpdateFarmStaffAssignmentRequestDto,
@@ -181,6 +183,53 @@ export class CoreDomainController {
       authorization
     );
     return this.domainService.listAuthorizedWorkspaces(actor);
+  }
+
+  @Get('auth/authorized-farms')
+  public async listAuthorizedFarms(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Query('activeFarmId') activeFarmId?: string
+  ): Promise<{
+    activeTenantId: string;
+    activeFarmId: string | null;
+    requiresFarmSelection: boolean;
+    authorizedFarms: readonly AuthorizedFarmSummaryDto[];
+  }> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.listAuthorizedFarmsForAuthenticatedUser(
+      actor,
+      activeFarmId
+    );
+  }
+
+  @Post('auth/select-farm')
+  @HttpCode(HttpStatus.OK)
+  public async selectActiveFarm(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() dto?: SelectActiveFarmRequestDto
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.selectActiveFarmForSession(
+      actor,
+      dto ?? ({} as SelectActiveFarmRequestDto),
+      authorization
+    );
   }
 
   @Post('auth/workspaces/switch')

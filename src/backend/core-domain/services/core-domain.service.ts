@@ -20,6 +20,7 @@ import {
   AddLandRelationshipRequestDto,
   AssignFarmManagementRequestDto,
   AuthenticatedFarmerSessionResponseDto,
+  AuthorizedFarmSummaryDto,
   AuthorizedWorkspaceSummaryDto,
   BootstrapFarmerWorkspaceRequestDto,
   CreateAdditionalWorkspaceRequestDto,
@@ -45,6 +46,7 @@ import {
   RequestActorContext,
   RequestLoginOtpDto,
   RequestLoginOtpResponseDto,
+  SelectActiveFarmRequestDto,
   SwitchWorkspaceRequestDto,
   UpdateFarmRequestDto,
   UpdateFarmStaffAssignmentRequestDto,
@@ -60,6 +62,7 @@ import {
   GeospatialValidationService,
   SupportedAreaUnit,
 } from '../spatial/geospatial-validation.service';
+import { validateKrishiSetuNumericField } from '../../../shared/validation/krishisetu-numeric-validation';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -159,6 +162,51 @@ function formatParcelFarmerBadge(
   return badges[status]?.[locale] ?? badges[status]?.en ?? status;
 }
 
+export function normalizeIndianMobilePhoneE164(
+  phoneRaw: string | undefined | null
+): string {
+  if (!phoneRaw || typeof phoneRaw !== 'string') {
+    throwFarmerDomainError({
+      status: HttpStatus.BAD_REQUEST,
+      errorCode: 'ERR_INVALID_PHONE_NUMBER',
+      title: 'Invalid Mobile Number',
+      farmerFriendlyDetail:
+        'Please enter a valid 10-digit Indian mobile number starting with +91.',
+    });
+  }
+  const trimmed = phoneRaw.trim();
+  // Reject any input containing letters or unexpected symbols outside digits, spaces, hyphens, or leading '+'
+  if (!/^\+?[\d\s-]+$/.test(trimmed)) {
+    throwFarmerDomainError({
+      status: HttpStatus.BAD_REQUEST,
+      errorCode: 'ERR_INVALID_PHONE_NUMBER',
+      title: 'Invalid Mobile Number',
+      farmerFriendlyDetail:
+        'Please enter a valid 10-digit Indian mobile number starting with +91 (digits 6-9).',
+    });
+  }
+  const digitsOnly = trimmed.replace(/[\s+-]/g, '');
+  const normalized =
+    digitsOnly.length === 10
+      ? `+91${digitsOnly}`
+      : digitsOnly.length === 11 && digitsOnly.startsWith('0')
+        ? `+91${digitsOnly.slice(1)}`
+        : digitsOnly.length === 12 && digitsOnly.startsWith('91')
+          ? `+${digitsOnly}`
+          : trimmed;
+
+  if (!E164_INDIA_PHONE_REGEX.test(normalized)) {
+    throwFarmerDomainError({
+      status: HttpStatus.BAD_REQUEST,
+      errorCode: 'ERR_INVALID_PHONE_NUMBER',
+      title: 'Invalid Mobile Number',
+      farmerFriendlyDetail:
+        'Please enter a valid 10-digit Indian mobile number starting with +91 (digits 6-9).',
+    });
+  }
+  return normalized;
+}
+
 /**
  * WU-P0-31 & GC-01 Core Domain & Persistence Service
  * - Executes all queries inside `DatabaseFoundationService.withTenantTransaction(tenantId)`
@@ -215,33 +263,7 @@ export class CoreDomainService {
   }
 
   private normalizePhoneE164(phoneRaw: string | undefined | null): string {
-    if (!phoneRaw || typeof phoneRaw !== 'string') {
-      throwFarmerDomainError({
-        status: HttpStatus.BAD_REQUEST,
-        errorCode: 'ERR_INVALID_PHONE_NUMBER',
-        title: 'Invalid Mobile Number',
-        farmerFriendlyDetail:
-          'Please enter a valid 10-digit Indian mobile number starting with +91.',
-      });
-    }
-    const digitsOnly = phoneRaw.replace(/\D/g, '');
-    const normalized =
-      digitsOnly.length === 10
-        ? `+91${digitsOnly}`
-        : digitsOnly.length === 12 && digitsOnly.startsWith('91')
-          ? `+${digitsOnly}`
-          : phoneRaw.trim();
-
-    if (!E164_INDIA_PHONE_REGEX.test(normalized)) {
-      throwFarmerDomainError({
-        status: HttpStatus.BAD_REQUEST,
-        errorCode: 'ERR_INVALID_PHONE_NUMBER',
-        title: 'Invalid Mobile Number',
-        farmerFriendlyDetail:
-          'Please enter a valid 10-digit Indian mobile number starting with +91 (digits 6-9).',
-      });
-    }
-    return normalized;
+    return normalizeIndianMobilePhoneE164(phoneRaw);
   }
 
   private async queryAuthorizedWorkspacesForPhone(
@@ -301,15 +323,174 @@ export class CoreDomainService {
     });
   }
 
+  private async resolveOrCreateCanonicalUserIdentity(params: {
+    phoneE164: string;
+    displayName: string;
+    preferredLocale: SupportedFarmerLocale;
+    allowCreate: boolean;
+    preferredUserId?: string;
+    tenantCode?: string;
+  }): Promise<{
+    userId: string;
+    publicDisplayId: string;
+    displayName: string;
+    preferredLocale: SupportedFarmerLocale;
+    wasCreated: boolean;
+  } | null> {
+    const preferredUuid =
+      params.preferredUserId && UUID_REGEX.test(params.preferredUserId.trim())
+        ? params.preferredUserId.trim()
+        : generateUuidV7();
+    const fallbackDisplayId = buildPublicDisplayId(
+      params.tenantCode ?? 'KRS',
+      'IN',
+      'USR',
+      preferredUuid
+    );
+
+    const res = await this.db.queryAsAppUser<{
+      user_id: string;
+      public_display_id: string;
+      display_name: string;
+      preferred_locale: string;
+      was_created: boolean;
+    }>(
+      `SELECT * FROM public.app_resolve_or_create_user_identity(
+         $1::VARCHAR,
+         $2::VARCHAR,
+         $3::VARCHAR,
+         $4::BOOLEAN,
+         $5::UUID,
+         $6::VARCHAR
+       )`,
+      [
+        params.phoneE164,
+        params.displayName,
+        params.preferredLocale,
+        params.allowCreate,
+        preferredUuid,
+        fallbackDisplayId,
+      ]
+    );
+
+    const row = res.rows[0];
+    if (!row) {
+      return null;
+    }
+    const rawLoc = (row.preferred_locale ?? 'en').toLowerCase();
+    const loc: SupportedFarmerLocale =
+      rawLoc === 'hi' || rawLoc === 'mr' ? rawLoc : 'en';
+    return {
+      userId: row.user_id,
+      publicDisplayId: row.public_display_id,
+      displayName: row.display_name,
+      preferredLocale: loc,
+      wasCreated: Boolean(row.was_created),
+    };
+  }
+
+  private async queryAuthorizedFarmsForPhone(
+    phoneE164: string,
+    activeTenantId: string | null,
+    activeFarmId: string | null,
+    locale: SupportedFarmerLocale = 'en'
+  ): Promise<AuthorizedFarmSummaryDto[]> {
+    const res = await this.db.queryAsAppUser<{
+      farm_id: string;
+      tenant_id: string;
+      tenant_code: string;
+      workspace_name: string;
+      user_id: string;
+      public_display_id: string;
+      farm_code: string;
+      farm_public_display_id: string;
+      farm_name: string;
+      owner_user_id: string;
+      owner_display_name: string;
+      village_name: string;
+      taluka_name: string;
+      district_name: string;
+      state_code: string;
+      declared_area_hectares: string;
+      computed_area_hectares: string | null;
+      my_farm_role: string;
+      can_access_operational_data: boolean;
+      can_manage_staff: boolean;
+      can_modify_parcels_and_plots: boolean;
+      can_record_activities: boolean;
+      can_view_financials: boolean;
+    }>(
+      `SELECT * FROM public.app_lookup_authorized_farms_for_phone($1::VARCHAR)`,
+      [phoneE164]
+    );
+
+    const rows = res.rows;
+    const defaultFarmInActiveTenant =
+      rows.find((r) => r.tenant_id === activeTenantId)?.farm_id ??
+      rows[0]?.farm_id ??
+      null;
+    const effectiveCurrentFarmId = activeFarmId ?? defaultFarmInActiveTenant;
+
+    return rows.map((r) => ({
+      farmId: r.farm_id,
+      tenantId: r.tenant_id,
+      tenantCode: r.tenant_code,
+      workspaceName: r.workspace_name,
+      userId: r.user_id,
+      publicDisplayId: r.public_display_id,
+      farmCode: r.farm_code,
+      farmPublicDisplayId: r.farm_public_display_id,
+      farmName: r.farm_name,
+      ownerUserId: r.owner_user_id,
+      ownerDisplayName: r.owner_display_name,
+      villageName: r.village_name,
+      talukaName: r.taluka_name,
+      districtName: r.district_name,
+      stateCode: r.state_code,
+      declaredAreaHectares: Number(r.declared_area_hectares),
+      computedAreaHectares:
+        r.computed_area_hectares !== null
+          ? Number(r.computed_area_hectares)
+          : null,
+      myFarmRole: r.my_farm_role,
+      myFarmRoleLabel: formatFarmRoleLabel(r.my_farm_role, locale),
+      roleLabel: formatFarmRoleLabel(r.my_farm_role, locale),
+      myPermissions: {
+        canAccessOperationalData: Boolean(r.can_access_operational_data),
+        canManageStaff: Boolean(r.can_manage_staff),
+        canModifyParcelsAndPlots: Boolean(r.can_modify_parcels_and_plots),
+        canRecordActivities: Boolean(r.can_record_activities),
+        canViewFinancials: Boolean(r.can_view_financials),
+      },
+      isCurrentFarm: r.farm_id === effectiveCurrentFarmId,
+    }));
+  }
+
   private buildAuthenticatedSessionResponse(params: {
     sessionId: string;
     sessionToken: string;
     expiresAtIso: string;
     activeWorkspace: AuthorizedWorkspaceSummaryDto;
     availableWorkspaces: readonly AuthorizedWorkspaceSummaryDto[];
+    authorizedFarms: readonly AuthorizedFarmSummaryDto[];
+    activeFarmId?: string | null;
+    requiresFarmSelection?: boolean;
     feedback: ReturnType<typeof buildFarmerFeedback>;
   }): AuthenticatedFarmerSessionResponseDto {
-    const { activeWorkspace, availableWorkspaces } = params;
+    const { activeWorkspace, availableWorkspaces, authorizedFarms } = params;
+    const resolvedActiveFarmId =
+      params.activeFarmId !== undefined
+        ? params.activeFarmId
+        : (authorizedFarms.find((f) => f.isCurrentFarm)?.farmId ??
+          authorizedFarms.find((f) => f.tenantId === activeWorkspace.tenantId)
+            ?.farmId ??
+          authorizedFarms[0]?.farmId ??
+          null);
+    const requiresFarmSelection =
+      params.requiresFarmSelection !== undefined
+        ? params.requiresFarmSelection
+        : authorizedFarms.length > 1;
+
     return {
       sessionId: params.sessionId,
       sessionToken: params.sessionToken,
@@ -334,6 +515,9 @@ export class CoreDomainService {
       activeWorkspace,
       availableWorkspaces,
       workspaces: availableWorkspaces,
+      authorizedFarms,
+      activeFarmId: resolvedActiveFarmId,
+      requiresFarmSelection,
       feedback: params.feedback,
     };
   }
@@ -593,12 +777,20 @@ export class CoreDomainService {
       updatedWorkspaces.find((w) => w.isCurrentWorkspace) ??
       updatedWorkspaces[0];
 
+    const authorizedFarms = await this.queryAuthorizedFarmsForPhone(
+      phoneE164,
+      activeWorkspace.tenantId,
+      null,
+      locale
+    );
+
     return this.buildAuthenticatedSessionResponse({
       sessionId,
       sessionToken: rawSessionToken,
       expiresAtIso: expiresAt.toISOString(),
       activeWorkspace,
       availableWorkspaces: updatedWorkspaces,
+      authorizedFarms,
       feedback: buildFarmerFeedback('AUTH_LOGIN_VERIFIED_SUCCESS', locale),
     });
   }
@@ -720,12 +912,20 @@ export class CoreDomainService {
       });
     }
 
+    const authorizedFarms = await this.queryAuthorizedFarmsForPhone(
+      actor.phoneE164!,
+      activeWorkspace.tenantId,
+      null,
+      actor.locale
+    );
+
     return this.buildAuthenticatedSessionResponse({
       sessionId: actor.sessionId!,
       sessionToken: rawToken,
       expiresAtIso: new Date(sessRes.rows[0].expires_at).toISOString(),
       activeWorkspace,
       availableWorkspaces: workspaces,
+      authorizedFarms,
       feedback: buildFarmerFeedback('AUTH_LOGIN_VERIFIED_SUCCESS', actor.locale),
     });
   }
@@ -796,6 +996,104 @@ export class CoreDomainService {
     };
   }
 
+  public async listAuthorizedFarmsForAuthenticatedUser(
+    actor: RequestActorContext,
+    activeFarmId?: string | null
+  ): Promise<{
+    activeTenantId: string;
+    activeFarmId: string | null;
+    requiresFarmSelection: boolean;
+    farms: readonly AuthorizedFarmSummaryDto[];
+    authorizedFarms: readonly AuthorizedFarmSummaryDto[];
+  }> {
+    let phoneE164 = actor.phoneE164;
+    if (!phoneE164) {
+      const phoneRes = await this.db.withTenantTransaction(
+        actor.tenantId,
+        async (tx) => {
+          await this.verifyActiveTenantMembership(tx, actor);
+          return tx.query<{ phone_e164: string | null }>(
+            `SELECT phone_e164 FROM public.user_accounts
+             WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+            [actor.tenantId, actor.userId]
+          );
+        }
+      );
+      phoneE164 = phoneRes.rows[0]?.phone_e164 ?? undefined;
+    }
+
+    if (!phoneE164) {
+      return {
+        activeTenantId: actor.tenantId,
+        activeFarmId: null,
+        requiresFarmSelection: false,
+        farms: [],
+        authorizedFarms: [],
+      };
+    }
+
+    const farms = await this.queryAuthorizedFarmsForPhone(
+      phoneE164,
+      actor.tenantId,
+      activeFarmId ?? null,
+      actor.locale
+    );
+    const currentFarm =
+      farms.find((f) => f.isCurrentFarm) ??
+      farms.find((f) => f.tenantId === actor.tenantId) ??
+      farms[0] ??
+      null;
+
+    return {
+      activeTenantId: actor.tenantId,
+      activeFarmId: currentFarm?.farmId ?? null,
+      requiresFarmSelection: farms.length > 1,
+      farms,
+      authorizedFarms: farms,
+    };
+  }
+
+  public async selectActiveFarmForSession(
+    actor: RequestActorContext,
+    dto: SelectActiveFarmRequestDto,
+    authorizationHeader?: string
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const targetFarmId = this.assertUuid(dto.farmId, 'farm');
+    const { farms } = await this.listAuthorizedFarmsForAuthenticatedUser(
+      actor,
+      targetFarmId
+    );
+    const targetFarm = farms.find((f) => f.farmId === targetFarmId);
+
+    if (!targetFarm) {
+      throwFarmerDomainError({
+        status: HttpStatus.FORBIDDEN,
+        errorCode: 'ERR_FARM_ACCESS_REVOKED_OR_UNAUTHORIZED',
+        title: 'Farm Access Not Authorized',
+        farmerFriendlyDetail:
+          'You do not have active permission to access the selected farm, or your assignment has been revoked.',
+      });
+    }
+
+    const sessionResp = await this.switchActiveWorkspace(
+      actor,
+      { targetTenantId: targetFarm.tenantId },
+      authorizationHeader
+    );
+
+    const updatedFarms = sessionResp.authorizedFarms.map((f) => ({
+      ...f,
+      isCurrentFarm: f.farmId === targetFarm.farmId,
+    }));
+
+    return {
+      ...sessionResp,
+      authorizedFarms: updatedFarms,
+      activeFarmId: targetFarm.farmId,
+      requiresFarmSelection: false,
+    };
+  }
+
   public async switchActiveWorkspace(
     actor: RequestActorContext,
     dto: SwitchWorkspaceRequestDto,
@@ -861,12 +1159,20 @@ export class CoreDomainService {
     const activeWorkspace =
       updatedWorkspaces.find((w) => w.isCurrentWorkspace) ?? targetWorkspace;
 
+    const authorizedFarms = await this.queryAuthorizedFarmsForPhone(
+      activeWorkspace.phoneE164,
+      activeWorkspace.tenantId,
+      null,
+      actor.locale
+    );
+
     return this.buildAuthenticatedSessionResponse({
       sessionId,
       sessionToken: rawToken,
       expiresAtIso,
       activeWorkspace,
       availableWorkspaces: updatedWorkspaces,
+      authorizedFarms,
       feedback: buildFarmerFeedback('WORKSPACE_SWITCHED_SUCCESS', actor.locale),
     });
   }
@@ -906,6 +1212,7 @@ export class CoreDomainService {
       primaryRole: dto.primaryRole ?? 'FARM_OPERATOR',
       preferredLocale: dto.preferredLocale ?? actor.locale,
       villageOrFarmGroupName: workspaceName,
+      allowExistingIdentity: true,
     });
 
     return this.switchActiveWorkspace(
@@ -1406,20 +1713,12 @@ export class CoreDomainService {
     dto: BootstrapFarmerWorkspaceRequestDto
   ): Promise<FarmerWorkspaceBootstrapResponseDto> {
     const farmerName = this.assertNonEmptyText(dto.farmerName, 'farmer name');
-    if (!dto.phoneE164 || !E164_INDIA_PHONE_REGEX.test(dto.phoneE164.trim())) {
-      throwFarmerDomainError({
-        status: HttpStatus.BAD_REQUEST,
-        errorCode: 'ERR_INVALID_PHONE_NUMBER',
-        title: 'Invalid Mobile Number',
-        farmerFriendlyDetail:
-          'Please enter a valid 10-digit Indian mobile number starting with +91.',
-      });
-    }
+    const phoneE164 = this.normalizePhoneE164(dto.phoneE164);
 
     const tenantId = dto.tenantId
       ? this.assertUuid(dto.tenantId, 'workspace ID')
       : generateUuidV7();
-    const userId = dto.userId
+    const requestedUserId = dto.userId
       ? this.assertUuid(dto.userId, 'farmer ID')
       : generateUuidV7();
     const locale: SupportedFarmerLocale = dto.preferredLocale ?? 'en';
@@ -1427,12 +1726,52 @@ export class CoreDomainService {
     const tenantCode = `KRS${tenantId.replace(/-/g, '').slice(-6).toUpperCase()}`;
     const workspaceName =
       dto.villageOrFarmGroupName?.trim() || `${farmerName} Krishi Workspace`;
-    const publicDisplayId = buildPublicDisplayId(
+
+    const existingIdentity = await this.resolveOrCreateCanonicalUserIdentity({
+      phoneE164,
+      displayName: farmerName,
+      preferredLocale: locale,
+      allowCreate: false,
+      preferredUserId: requestedUserId,
       tenantCode,
-      'IN',
-      'USR',
-      userId
-    );
+    });
+
+    if (existingIdentity && !dto.allowExistingIdentity) {
+      // Allow idempotent retry only if the caller explicitly specified the same tenantId and userId that already exist
+      let isIdempotentSameWorkspace = false;
+      if (dto.tenantId) {
+        const existingWorkspaces = await this.queryAuthorizedWorkspacesForPhone(
+          phoneE164,
+          tenantId
+        );
+        if (existingWorkspaces.some((w) => w.tenantId === tenantId)) {
+          isIdempotentSameWorkspace = true;
+        }
+      }
+      if (!isIdempotentSameWorkspace) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_USER_MOBILE_NUMBER',
+          title: 'Mobile Number Already Registered',
+          farmerFriendlyDetail:
+            'An account with this mobile number already exists. Please sign in with OTP instead of registering a duplicate account.',
+        });
+      }
+    }
+
+    const canonicalIdentity =
+      existingIdentity ??
+      (await this.resolveOrCreateCanonicalUserIdentity({
+        phoneE164,
+        displayName: farmerName,
+        preferredLocale: locale,
+        allowCreate: true,
+        preferredUserId: requestedUserId,
+        tenantCode,
+      }))!;
+
+    const userId = canonicalIdentity.userId;
+    const publicDisplayId = canonicalIdentity.publicDisplayId;
 
     return this.db.withTenantTransaction(tenantId, async (tx) => {
       await tx.query(
@@ -1453,14 +1792,14 @@ export class CoreDomainService {
         `INSERT INTO public.user_accounts (
           id, tenant_id, public_display_id, account_lifecycle_status, phone_e164, display_name, preferred_locale, primary_role
         ) VALUES ($1::UUID, $2::UUID, $3, 'ACTIVE', $4, $5, $6, $7)
-        ON CONFLICT (id) DO UPDATE
+        ON CONFLICT (tenant_id, id) DO UPDATE
           SET display_name = EXCLUDED.display_name,
               preferred_locale = EXCLUDED.preferred_locale`,
         [
           userId,
           tenantId,
           publicDisplayId,
-          dto.phoneE164.trim(),
+          phoneE164,
           farmerName,
           locale,
           primaryRole,
@@ -1505,7 +1844,7 @@ export class CoreDomainService {
           userId,
           publicDisplayId,
           displayName: farmerName,
-          phoneE164: dto.phoneE164.trim(),
+          phoneE164,
           primaryRole,
           preferredLocale: locale,
           status: 'ACTIVE',
@@ -1520,15 +1859,7 @@ export class CoreDomainService {
     dto: RegisterTenantMemberRequestDto
   ): Promise<FarmerUserAccountResponseDto> {
     const displayName = this.assertNonEmptyText(dto.displayName, 'member name');
-    if (!dto.phoneE164 || !E164_INDIA_PHONE_REGEX.test(dto.phoneE164.trim())) {
-      throwFarmerDomainError({
-        status: HttpStatus.BAD_REQUEST,
-        errorCode: 'ERR_INVALID_PHONE_NUMBER',
-        title: 'Invalid Mobile Number',
-        farmerFriendlyDetail:
-          'Please enter a valid 10-digit Indian mobile number starting with +91.',
-      });
-    }
+    const phoneE164 = this.normalizePhoneE164(dto.phoneE164);
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const actorMembership = await this.verifyActiveTenantMembership(
@@ -1545,22 +1876,46 @@ export class CoreDomainService {
         });
       }
 
+      const duplicatePhoneRes = await tx.query<{ id: string }>(
+        `SELECT id FROM public.user_accounts
+         WHERE tenant_id = $1::UUID AND phone_e164 = $2
+         LIMIT 1`,
+        [actor.tenantId, phoneE164]
+      );
+      if (duplicatePhoneRes.rows[0]) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_TENANT_MEMBER',
+          title: 'Member Already Exists in Workspace',
+          farmerFriendlyDetail:
+            'A team member with this mobile number is already registered in this farm workspace.',
+        });
+      }
+
       const tenantRes = await tx.query<{ tenant_code: string }>(
         'SELECT tenant_code FROM public.tenants WHERE id = $1::UUID',
         [actor.tenantId]
       );
       const tenantCode = tenantRes.rows[0]?.tenant_code ?? 'KRS';
 
-      const newUserId = dto.userId
+      const requestedUserId = dto.userId
         ? this.assertUuid(dto.userId, 'member ID')
         : generateUuidV7();
-      const publicDisplayId = buildPublicDisplayId(
-        tenantCode,
-        'IN',
-        'USR',
-        newUserId
-      );
       const locale = dto.preferredLocale ?? actor.locale;
+
+      const canonicalIdentity = (await this.resolveOrCreateCanonicalUserIdentity(
+        {
+          phoneE164,
+          displayName,
+          preferredLocale: locale,
+          allowCreate: true,
+          preferredUserId: requestedUserId,
+          tenantCode,
+        }
+      ))!;
+
+      const newUserId = canonicalIdentity.userId;
+      const publicDisplayId = canonicalIdentity.publicDisplayId;
 
       await tx.query(
         `INSERT INTO public.user_accounts (
@@ -1570,7 +1925,7 @@ export class CoreDomainService {
           newUserId,
           actor.tenantId,
           publicDisplayId,
-          dto.phoneE164.trim(),
+          phoneE164,
           displayName,
           locale,
           dto.role,
@@ -1610,7 +1965,7 @@ export class CoreDomainService {
         userId: newUserId,
         publicDisplayId,
         displayName,
-        phoneE164: dto.phoneE164.trim(),
+        phoneE164,
         primaryRole: dto.role,
         preferredLocale: locale,
         status: 'ACTIVE',
@@ -2152,6 +2507,26 @@ export class CoreDomainService {
         'MODIFY_OPERATIONAL'
       );
 
+      const existingActiveAssign = await tx.query<{ id: string }>(
+        `SELECT id FROM public.farm_management_assignments
+         WHERE tenant_id = $1::UUID
+           AND farm_id = $2::UUID
+           AND assigned_user_id = $3::UUID
+           AND status = 'ACTIVE'
+           AND revoked_at IS NULL
+         LIMIT 1`,
+        [actor.tenantId, cleanFarmId, assignedUserId]
+      );
+      if (existingActiveAssign.rows[0]) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_FARM_WORKER_ASSIGNMENT',
+          title: 'Worker Already Assigned to Farm',
+          farmerFriendlyDetail:
+            'This person already has an active role assignment on this farm. Use the edit option to update their role or permissions.',
+        });
+      }
+
       const assignmentId = generateUuidV7();
       const canAccessOperational = dto.canAccessOperationalData ?? true;
       const canAccessFinancial =
@@ -2411,7 +2786,18 @@ export class CoreDomainService {
       );
       const tenantCode = tenantRes.rows[0]?.tenant_code ?? 'KRS';
 
-      // 1. Find or create user account by phoneE164 in this workspace
+      // Resolve or create the single canonical user identity for this phoneE164 across all farms/tenants
+      const canonicalIdentity = (await this.resolveOrCreateCanonicalUserIdentity(
+        {
+          phoneE164,
+          displayName,
+          preferredLocale: actor.locale,
+          allowCreate: true,
+          tenantCode,
+        }
+      ))!;
+
+      // 1. Find or create user account by phoneE164 in this workspace using the canonical userId
       const existingUserRes = await tx.query<{
         id: string;
         public_display_id: string;
@@ -2427,7 +2813,7 @@ export class CoreDomainService {
 
       let targetUserId: string;
       let targetPublicDisplayId: string;
-      let targetDisplayName = displayName;
+      const targetDisplayName = displayName;
 
       if (existingUserRes.rows[0]) {
         targetUserId = existingUserRes.rows[0].id;
@@ -2441,13 +2827,8 @@ export class CoreDomainService {
           [actor.tenantId, targetUserId, displayName]
         );
       } else {
-        targetUserId = generateUuidV7();
-        targetPublicDisplayId = buildPublicDisplayId(
-          tenantCode,
-          'IN',
-          'USR',
-          targetUserId
-        );
+        targetUserId = canonicalIdentity.userId;
+        targetPublicDisplayId = canonicalIdentity.publicDisplayId;
         await tx.query(
           `INSERT INTO public.user_accounts (
             id, tenant_id, public_display_id, account_lifecycle_status,
@@ -2506,17 +2887,34 @@ export class CoreDomainService {
 
       const existingAssignRes = await tx.query<{
         id: string;
+        status: string;
+        revoked_at: Date | string | null;
         created_at: Date | string;
       }>(
-        `SELECT id, created_at
+        `SELECT id, status, revoked_at, created_at
          FROM public.farm_management_assignments
          WHERE tenant_id = $1::UUID
            AND farm_id = $2::UUID
            AND assigned_user_id = $3::UUID
-         ORDER BY created_at DESC
+         ORDER BY (CASE WHEN status = 'ACTIVE' AND revoked_at IS NULL THEN 0 ELSE 1 END) ASC,
+                  created_at DESC
          LIMIT 1`,
         [actor.tenantId, cleanFarmId, targetUserId]
       );
+
+      if (
+        existingAssignRes.rows[0] &&
+        existingAssignRes.rows[0].status === 'ACTIVE' &&
+        !existingAssignRes.rows[0].revoked_at
+      ) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_FARM_WORKER_ASSIGNMENT',
+          title: 'Worker Already Assigned to Farm',
+          farmerFriendlyDetail:
+            'This person already has an active role assignment on this farm. Use the edit option to update their role or permissions.',
+        });
+      }
 
       let assignmentId: string;
       let createdAtIso: string;
@@ -2879,6 +3277,27 @@ export class CoreDomainService {
       64
     );
 
+    let validatedOwnershipSharePct = 100.0;
+    if (dto.ownershipSharePct !== undefined && dto.ownershipSharePct !== null) {
+      const shareValidation = validateKrishiSetuNumericField(
+        'OWNERSHIP_SHARE_PCT',
+        dto.ownershipSharePct,
+        { customErrorCode: 'ERR_INVALID_OWNERSHIP_SHARE_PCT' }
+      );
+      if (!shareValidation.valid || shareValidation.value === null) {
+        throwFarmerDomainError({
+          status: HttpStatus.BAD_REQUEST,
+          errorCode:
+            shareValidation.errorCode ?? 'ERR_INVALID_OWNERSHIP_SHARE_PCT',
+          title: 'Invalid Ownership Share',
+          farmerFriendlyDetail:
+            shareValidation.farmerFriendlyMessage ??
+            'Please enter an ownership share percentage between 0.01% and 100%.',
+        });
+      }
+      validatedOwnershipSharePct = shareValidation.value;
+    }
+
     const normalizedDeclaredAreaHa = this.normalizeDeclaredAreaHectares({
       declaredAreaHectares: dto.declaredAreaHectares,
       declaredAreaValue: dto.declaredAreaValue,
@@ -2904,6 +3323,30 @@ export class CoreDomainService {
         cleanFarmId,
         'MODIFY_OPERATIONAL'
       );
+
+      // Duplicate Survey / Gat Number guard within the same farm and village
+      const duplicateSurveyRes = await tx.query<{
+        id: string;
+        display_alias: string;
+      }>(
+        `SELECT id, display_alias
+         FROM public.land_parcels
+         WHERE tenant_id = $1::UUID
+           AND farm_id = $2::UUID
+           AND UPPER(BTRIM(village_name)) = UPPER(BTRIM($3))
+           AND UPPER(BTRIM(survey_gat_number)) = UPPER(BTRIM($4))
+           AND lifecycle_status <> 'ARCHIVED'
+         LIMIT 1`,
+        [actor.tenantId, cleanFarmId, villageName, surveyOrGatNumber]
+      );
+      if (duplicateSurveyRes.rows[0]) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_PARCEL_SURVEY_NUMBER',
+          title: 'Duplicate Survey / Gat Number',
+          farmerFriendlyDetail: `An active land parcel with Survey / Gat number "${surveyOrGatNumber}" already exists in ${villageName} ("${duplicateSurveyRes.rows[0].display_alias}").`,
+        });
+      }
 
       // Parcel-in-Farm Area Reconciliation
       const farmAreaRes = await tx.query<{
@@ -3022,7 +3465,7 @@ export class CoreDomainService {
       const landownerName =
         dto.landownerDisplayName?.trim() || 'Recorded Landholder';
       const relType = dto.relationshipType ?? 'OWNER';
-      const sharePct = dto.ownershipSharePct ?? 100.0;
+      const sharePct = validatedOwnershipSharePct;
 
       // Crucial Domain Rule: A landowner does NOT automatically gain operational or financial access unless explicitly authorized
       const grantsOperationalAccess =
@@ -3313,6 +3756,7 @@ export class CoreDomainService {
         id: string;
         farm_id: string;
         display_alias: string;
+        village_name: string;
         survey_gat_number: string;
         lifecycle_status: ParcelLifecycleStatus;
         registry_verification_level: LandParcelResponseDto['registryVerificationLevel'];
@@ -3383,6 +3827,46 @@ export class CoreDomainService {
           farmerFriendlyDetail:
             'When marking a land parcel as disputed, please provide a short note explaining the boundary or ownership concern.',
         });
+      }
+
+      const nextSurveyNumber = dto.surveyOrGatNumber
+        ? this.assertNonEmptyText(
+            dto.surveyOrGatNumber,
+            'survey/gat number',
+            64
+          )
+        : curr.survey_gat_number;
+
+      if (nextLifecycle !== 'ARCHIVED') {
+        const duplicateSurveyRes = await tx.query<{
+          id: string;
+          display_alias: string;
+        }>(
+          `SELECT id, display_alias
+           FROM public.land_parcels
+           WHERE tenant_id = $1::UUID
+             AND farm_id = $2::UUID
+             AND id <> $3::UUID
+             AND UPPER(BTRIM(village_name)) = UPPER(BTRIM($4))
+             AND UPPER(BTRIM(survey_gat_number)) = UPPER(BTRIM($5))
+             AND lifecycle_status <> 'ARCHIVED'
+           LIMIT 1`,
+          [
+            actor.tenantId,
+            curr.farm_id,
+            cleanParcelId,
+            curr.village_name,
+            nextSurveyNumber,
+          ]
+        );
+        if (duplicateSurveyRes.rows[0]) {
+          throwFarmerDomainError({
+            status: HttpStatus.CONFLICT,
+            errorCode: 'ERR_DUPLICATE_PARCEL_SURVEY_NUMBER',
+            title: 'Duplicate Survey / Gat Number',
+            farmerFriendlyDetail: `An active land parcel with Survey / Gat number "${nextSurveyNumber}" already exists in ${curr.village_name} ("${duplicateSurveyRes.rows[0].display_alias}").`,
+          });
+        }
       }
 
       const hasAreaInput =
@@ -3555,13 +4039,7 @@ export class CoreDomainService {
           dto.parcelName
             ? this.assertNonEmptyText(dto.parcelName, 'parcel name')
             : curr.display_alias,
-          dto.surveyOrGatNumber
-            ? this.assertNonEmptyText(
-                dto.surveyOrGatNumber,
-                'survey/gat number',
-                64
-              )
-            : curr.survey_gat_number,
+          nextSurveyNumber,
           nextLifecycle,
           nextRegistryLevel,
           nextDeclaredArea,
@@ -3678,19 +4156,23 @@ export class CoreDomainService {
       'landholder name'
     );
 
-    if (
-      !Number.isFinite(dto.ownershipSharePct) ||
-      dto.ownershipSharePct <= 0 ||
-      dto.ownershipSharePct > 100
-    ) {
+    const shareValidation = validateKrishiSetuNumericField(
+      'OWNERSHIP_SHARE_PCT',
+      dto.ownershipSharePct,
+      { customErrorCode: 'ERR_INVALID_OWNERSHIP_SHARE_PCT' }
+    );
+    if (!shareValidation.valid || shareValidation.value === null) {
       throwFarmerDomainError({
         status: HttpStatus.BAD_REQUEST,
-        errorCode: 'ERR_INVALID_OWNERSHIP_SHARE_PCT',
+        errorCode:
+          shareValidation.errorCode ?? 'ERR_INVALID_OWNERSHIP_SHARE_PCT',
         title: 'Invalid Ownership Share',
         farmerFriendlyDetail:
+          shareValidation.farmerFriendlyMessage ??
           'Please enter an ownership share percentage between 0.01% and 100%.',
       });
     }
+    const validatedOwnershipSharePct = shareValidation.value;
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const parcelRes = await tx.query<{ farm_id: string }>(
@@ -3733,7 +4215,7 @@ export class CoreDomainService {
           holderUserId,
           holderDisplayName,
           dto.relationshipType,
-          Number(dto.ownershipSharePct.toFixed(2)),
+          Number(validatedOwnershipSharePct.toFixed(2)),
           grantsOperational,
           grantsFinancial,
         ]
@@ -3745,7 +4227,7 @@ export class CoreDomainService {
         entityType: 'RELATIONSHIP',
         entityId: relationshipId,
         actionType: 'LAND_RELATIONSHIP_ADDED',
-        summaryText: `Added ${dto.relationshipType} (${dto.ownershipSharePct}%) for ${holderDisplayName}`,
+        summaryText: `Added ${dto.relationshipType} (${validatedOwnershipSharePct}%) for ${holderDisplayName}`,
         payload: {
           parcelId: cleanParcelId,
           holderUserId,
@@ -3760,7 +4242,7 @@ export class CoreDomainService {
         holderUserId,
         holderDisplayName,
         relationshipType: dto.relationshipType,
-        ownershipSharePct: Number(dto.ownershipSharePct.toFixed(2)),
+        ownershipSharePct: Number(validatedOwnershipSharePct.toFixed(2)),
         grantsOperationalAccess: grantsOperational,
         grantsFinancialAccess: grantsFinancial,
         verificationStatus: 'PENDING_DOCS',
@@ -3850,6 +4332,21 @@ export class CoreDomainService {
          WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND plot_status <> 'ARCHIVED'`,
         [actor.tenantId, cleanFarmId]
       );
+
+      // Duplicate plot name guard within the same parcel
+      const duplicatePlotByName = siblingRes.rows.find(
+        (s) =>
+          s.land_parcel_id === cleanParcelId &&
+          s.display_alias.trim().toUpperCase() === plotName.trim().toUpperCase()
+      );
+      if (duplicatePlotByName) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_PLOT_IN_PARCEL',
+          title: 'Duplicate Plot Name in Parcel',
+          farmerFriendlyDetail: `An active cultivation plot named "${plotName}" already exists in "${parcel.display_alias}". Please choose a distinct plot name.`,
+        });
+      }
 
       const spatial = this.spatialValidator.validatePlotBoundary({
         boundary: dto.boundaryGeoJson,
@@ -4191,6 +4688,33 @@ export class CoreDomainService {
         'MODIFY_OPERATIONAL'
       );
 
+      const nextPlotName = dto.plotName
+        ? this.assertNonEmptyText(dto.plotName, 'plot name')
+        : curr.display_alias;
+      const nextStatus: PlotLifecycleStatus =
+        dto.plotStatus ?? curr.plot_status;
+
+      if (nextStatus !== 'ARCHIVED') {
+        const dupPlotRes = await tx.query<{ id: string }>(
+          `SELECT id FROM public.plots
+           WHERE tenant_id = $1::UUID
+             AND land_parcel_id = $2::UUID
+             AND id <> $3::UUID
+             AND UPPER(BTRIM(display_alias)) = UPPER(BTRIM($4))
+             AND plot_status <> 'ARCHIVED'
+           LIMIT 1`,
+          [actor.tenantId, curr.land_parcel_id, cleanPlotId, nextPlotName]
+        );
+        if (dupPlotRes.rows[0]) {
+          throwFarmerDomainError({
+            status: HttpStatus.CONFLICT,
+            errorCode: 'ERR_DUPLICATE_PLOT_IN_PARCEL',
+            title: 'Duplicate Plot Name in Parcel',
+            farmerFriendlyDetail: `An active cultivation plot named "${nextPlotName}" already exists in this land parcel.`,
+          });
+        }
+      }
+
       const hasAreaInput =
         dto.declaredAreaHectares !== undefined ||
         (dto.declaredAreaValue !== undefined &&
@@ -4286,9 +4810,6 @@ export class CoreDomainService {
         }
       }
 
-      const nextStatus: PlotLifecycleStatus =
-        dto.plotStatus ?? curr.plot_status;
-
       const updateRes = await tx.query<{
         id: string;
         farm_id: string;
@@ -4331,9 +4852,7 @@ export class CoreDomainService {
         [
           actor.tenantId,
           cleanPlotId,
-          dto.plotName
-            ? this.assertNonEmptyText(dto.plotName, 'plot name')
-            : curr.display_alias,
+          nextPlotName,
           nextStatus,
           dto.soilType?.trim() || curr.soil_type,
           dto.irrigationSource?.trim() || curr.irrigation_source,

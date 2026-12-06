@@ -129,7 +129,27 @@
    - `MOCK` mode must be explicitly enabled (`OTP_DELIVERY_MODE="MOCK"`).
    - Production startup (`NODE_ENV="production"`) fails closed (`FoundationConfigError: SAFE-01 Violation`) if `OTP_DELIVERY_MODE="MOCK"`, `EXPOSE_TEST_OTP="true"`, or `MOCK_OTP_EXPOSE_IN_RESPONSE="true"` is configured.
 
+---
 
+## 6. GC-03 — KrishiSetu Production Data Integrity, Identity, Multi-Farm Worker Access & Numeric Validation (`v2.0.0`)
 
-
-
+1. **Permanent Data Persistence & Root-Cause Resolution (5–10 Minute Data Loss Defect)**:
+   - **Root Cause Identified**: In the Cloud Run container runtime, `/data/KrishiSetu` resides on an ephemeral container overlay filesystem that is wiped whenever the container scales to zero after ~5–10 minutes of inactivity or is redeployed.
+   - **Durable Server-Side Persistence Architecture**:
+     - Added automatic durable workspace mirroring (`/app/applet/.krishisetu-storage/pglite` and `/app/applet/.krishisetu-storage/objects`), PostgreSQL binary blob persistence (`public.storage_object_blobs` in migration `0008`), and atomic checksummed ledger snapshots (`/app/applet/.krishisetu-storage/durable-ledger-snapshot.json`) in `DatabaseFoundationService`, `MigrationRunnerService`, and `MockFileObjectStorageAdapter`.
+     - On startup, if `/data/KrishiSetu/pglite` is empty after container hibernation, `DatabaseFoundationService` restores from `/app/applet/.krishisetu-storage/pglite` prior to opening PGlite, and `MigrationRunnerService` reconciles all 11 business tables and binary object blobs from `durable-ledger-snapshot.json`.
+     - Verified in `tests/gc03/gc03-production-integrity.spec.ts` (Test 1) by creating all 11 business record types + binary photos, wiping the primary `/data` directory completely, rebooting the server, and confirming 100% survival of records and SHA-256-verified binary photographs.
+2. **Canonical User Identity & Indian Mobile-Number Validation (`+91`)**:
+   - Implemented `normalizeIndianMobilePhoneE164` enforcing strict `+91[6-9]\d{9}` normalization (supporting `+919876543210`, `9876543210`, `09876543210`, `+91 98765 43210`, `+91-98765-43210` and rejecting 9-digit, 11-digit non-trunk, non-numeric, or invalid prefixes).
+   - Added `public.user_identities` and `public.app_resolve_or_create_user_identity` in migration `0008_gc03_identity_uniqueness_constraints_and_durable_blobs.sql` so each mobile number maps to **one canonical `userId` and `publicDisplayId`** across all tenants and farms, rejecting duplicate registrations with `409 ERR_DUPLICATE_USER_MOBILE_NUMBER`.
+3. **Worker & Servant Multi-Farm Login, Farm Selection Screen & Cross-Tenant Switching**:
+   - Added `public.app_lookup_authorized_farms_for_phone`, `GET /api/v1/auth/authorized-farms`, and `POST /api/v1/auth/select-farm` so a single worker/servant mobile number assigned to farms owned by different farm owners/tenants (`Owner 1 -> Farm 1`, `Owner 2 -> Farm 2`) sees all authorized farms upon OTP login.
+   - Added the post-login **Multi-Farm Selection Screen** (`data-testid="multi-farm-selection-screen"`) in `/src/App.tsx` whenever `authorizedFarms.length > 1 && requiresFarmSelection`, and cross-tenant farm switching in the active farm banner and Account/Profile menu.
+   - Revoking a worker's assignment immediately blocks access (`403 ERR_FARM_ACCESS_REVOKED_OR_UNAUTHORIZED`).
+4. **Systematic Numeric Validation Matrix (`/src/shared/validation/krishisetu-numeric-validation.ts`)**:
+   - Enforced shared min, max, decimal precision, integer-only, zero/negative rejection, and `HECTARE`/`ACRE`/`GUNTHA`/`SQ_METER` conversion across all frontend forms (`App.tsx`, `CropActivitySection.tsx`, `HarvestProduceSection.tsx`) and backend services (`CoreDomainService`, `CropActivityService`, `HarvestProduceService`).
+5. **Database & Application Duplicate Record Prevention**:
+   - Enforced partial unique indexes and `409 Conflict` guards for active worker assignments (`ERR_DUPLICATE_FARM_WORKER_ASSIGNMENT`), parcel survey/gat numbers (`ERR_DUPLICATE_PARCEL_SURVEY_NUMBER`), plot names within a parcel (`ERR_DUPLICATE_PLOT_IN_PARCEL`), crop cycles (`ERR_DUPLICATE_CROP_CYCLE`), rapid duplicate activity/harvest/produce-lot submissions (`ERR_DUPLICATE_ACTIVITY_SUBMISSION`, `ERR_DUPLICATE_HARVEST_SUBMISSION`, `ERR_DUPLICATE_PRODUCE_LOT_SUBMISSION`), and SHA-256 photo deduplication.
+6. **KrishiSetu Brand Android Application Icons & Safe Persistence Diagnostics**:
+   - Generated custom high-resolution KrishiSetu agricultural-technology brand icons (`pwa-192x192.png`, `pwa-512x512.png`, `pwa-maskable-192x192.png`, `pwa-maskable-512x512.png`, `apple-touch-icon.png`, `favicon-32x32.png`, `icon.svg`), updated `/public/manifest.webmanifest`, `/index.html`, and `/public/sw.js` (`krishisetu-farmer-pwa-v2`).
+   - Added `GET /api/v1/health/persistence` returning safe operational persistence diagnostics without exposing secrets, OTP values, or farmer PII.

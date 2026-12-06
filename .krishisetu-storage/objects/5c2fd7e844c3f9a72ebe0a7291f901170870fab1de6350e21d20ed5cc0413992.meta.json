@@ -1,0 +1,21 @@
+{
+  "isMock": true,
+  "providerMode": "DETERMINISTIC_MOCK",
+  "liveConnected": false,
+  "correlationId": "corr_9851c10a841cbcf525d583f3",
+  "tenantId": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a2495e-ccc3-705d-80fd-c59b4d35a384/activities/01a24964-8344-74a8-a846-0054ed93e177/01a24964-8413-76a6-a7ca-655dad34d39d-drip-valve-check.png",
+  "sizeBytes": 68,
+  "mimeType": "image/png",
+  "sha256Checksum": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
+  "eTag": "\"431ced6916a2a21a156e38701afe55bb\"",
+  "createdAtIso": "2026-12-06T03:27:33.909Z",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "activityId": "01a24964-8344-74a8-a846-0054ed93e177",
+    "uploadedByUserId": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
+  }
+}

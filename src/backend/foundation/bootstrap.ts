@@ -3,7 +3,10 @@ import { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { json, urlencoded } from 'express';
 import { FoundationModule } from './foundation.module';
+import { FoundationConfigService } from './config/foundation-config.service';
 import { Rfc9457ProblemDetailsFilter } from './filters/rfc9457-problem-details.filter';
+
+export { FoundationConfigService };
 
 /**
  * WU-P0-29 NestJS Modular Monolith Foundation Bootstrap Factory
@@ -18,6 +21,7 @@ export async function createFoundationApp(
     {
       logger: false,
       bodyParser: false,
+      abortOnError: false,
     }
   );
   app.use(json({ limit: '25mb' }));

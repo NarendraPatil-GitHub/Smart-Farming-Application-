@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { SupportedFarmerLocale } from './backend/core-domain/common/farmer-ux-feedback';
 import {
+  AuthorizedFarmSummaryDto,
   DomainRole,
   FarmLifecycleStatus,
   FarmResponseDto,
@@ -102,6 +103,9 @@ import {
   lookupDistrictCenter,
   PlotSubdivisionPreset,
 } from './frontend/spatial/farmer-boundary-helper';
+import {
+  validateKrishiSetuNumericField,
+} from './shared/validation/krishisetu-numeric-validation';
 
 const HERO_SUNRISE_IMAGE =
   '/src/assets/images/krishisetu_indian_farm_sunrise_1796069864475.jpg';
@@ -156,7 +160,16 @@ export function App(props: KrishiSetuAppProps) {
   // Navigation & Workflow state
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('HOME');
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
-  const [selectedFarmId, setSelectedFarmId] = useState<string | null>(null);
+  const [selectedFarmId, setSelectedFarmId] = useState<string | null>(
+    () => session?.activeFarmId ?? null
+  );
+  const [showFarmSelectionScreen, setShowFarmSelectionScreen] =
+    useState<boolean>(() =>
+      Boolean(
+        initialSession?.requiresFarmSelection &&
+          (initialSession?.authorizedFarms?.length ?? 0) > 1
+      )
+    );
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [editingPlotId, setEditingPlotId] = useState<string | null>(null);
   const [selectedPlotIdForCrop, setSelectedPlotIdForCrop] = useState<
@@ -374,6 +387,12 @@ export function App(props: KrishiSetuAppProps) {
         setFarms(farmsRes.items);
         setSelectedFarmId((prevSelected) => {
           if (
+            activeSession.activeFarmId &&
+            farmsRes.items.some((f) => f.farmId === activeSession.activeFarmId)
+          ) {
+            return activeSession.activeFarmId;
+          }
+          if (
             prevSelected &&
             farmsRes.items.some((f) => f.farmId === prevSelected)
           ) {
@@ -567,6 +586,15 @@ export function App(props: KrishiSetuAppProps) {
       const newSession = mapAuthSessionDtoToActiveSession(verifiedDto, locale);
       saveFarmerSession(newSession);
       setSession(newSession);
+      if (newSession.activeFarmId) {
+        setSelectedFarmId(newSession.activeFarmId);
+      }
+      setShowFarmSelectionScreen(
+        Boolean(
+          newSession.requiresFarmSelection &&
+            (newSession.authorizedFarms?.length ?? 0) > 1
+        )
+      );
       setOtpChallengeId(null);
       setIsExistingUserOtpFlow(null);
       setOtpCodeInput('');
@@ -597,6 +625,60 @@ export function App(props: KrishiSetuAppProps) {
     }
   };
 
+  const handleSelectAuthorizedFarm = async (
+    farm: AuthorizedFarmSummaryDto
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      let nextSession: ActiveFarmerSession;
+      if (session.sessionToken) {
+        const dto = await apiClient.selectActiveFarm(session, farm.farmId);
+        nextSession =
+          'locale' in dto
+            ? (dto as unknown as ActiveFarmerSession)
+            : mapAuthSessionDtoToActiveSession(dto, session.locale);
+      } else {
+        nextSession = {
+          ...session,
+          tenantId: farm.tenantId,
+          workspaceName: farm.workspaceName,
+          activeFarmId: farm.farmId,
+          requiresFarmSelection: false,
+        };
+      }
+      saveFarmerSession(nextSession);
+      setSession(nextSession);
+      setSelectedFarmId(farm.farmId);
+      setSelectedParcelId(null);
+      setShowFarmSelectionScreen(false);
+      setShowAccountMenu(false);
+      if (nextSession.tenantId !== session.tenantId || session.sessionToken) {
+        await loadAllWorkspaceData(nextSession);
+      }
+      setBannerMessage({
+        type: 'success',
+        title: 'Active Farm Selected',
+        detail: `Now working on "${farm.farmName}" (${farm.roleLabel ?? farm.myFarmRoleLabel}) owned by ${farm.ownerDisplayName}.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Could Not Switch Farm',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Your farm access may have changed. Please refresh or sign in again.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSignOut = async () => {
     const active = session;
     if (active && active.sessionToken) {
@@ -609,6 +691,7 @@ export function App(props: KrishiSetuAppProps) {
     saveFarmerSession(null);
     setSession(null);
     setShowAccountMenu(false);
+    setShowFarmSelectionScreen(false);
     setOtpChallengeId(null);
     setIsExistingUserOtpFlow(null);
     setOtpCodeInput('');
@@ -631,6 +714,45 @@ export function App(props: KrishiSetuAppProps) {
     setActiveModal(null);
     setBannerMessage(null);
   };
+
+  const switchableAuthorizedFarms = useMemo<readonly AuthorizedFarmSummaryDto[]>(
+    () => {
+      if (session?.authorizedFarms && session.authorizedFarms.length > 0) {
+        return session.authorizedFarms;
+      }
+      return farms.map((f) => ({
+        farmId: f.farmId,
+        tenantId: session?.tenantId ?? '',
+        tenantCode: session?.tenantCode ?? 'KRS',
+        workspaceName: session?.workspaceName ?? 'KrishiSetu Workspace',
+        userId: session?.userId ?? '',
+        publicDisplayId: f.publicDisplayId,
+        farmCode: f.farmCode,
+        farmPublicDisplayId: f.publicDisplayId,
+        farmName: f.farmName,
+        ownerUserId: f.primaryOwnerUserId ?? f.primaryOperatorUserId,
+        ownerDisplayName: session?.displayName ?? 'Farm Owner',
+        villageName: f.location.villageName,
+        talukaName: f.location.talukaName,
+        districtName: f.location.districtName,
+        stateCode: f.location.stateCode,
+        declaredAreaHectares: f.declaredAreaHectares,
+        computedAreaHectares: f.computedAreaHectares,
+        myFarmRole: f.myFarmRole ?? 'FARM_OWNER',
+        myFarmRoleLabel: f.myFarmRoleLabel ?? 'Farm Owner',
+        roleLabel: f.myFarmRoleLabel ?? 'Farm Owner',
+        myPermissions: f.myPermissions ?? {
+          canAccessOperationalData: true,
+          canManageStaff: true,
+          canModifyParcelsAndPlots: true,
+          canRecordActivities: true,
+          canViewFinancials: true,
+        },
+        isCurrentFarm: f.farmId === (selectedFarmId ?? farms[0]?.farmId),
+      }));
+    },
+    [session, farms, selectedFarmId]
+  );
 
   const selectedFarm = useMemo(
     () =>
@@ -865,10 +987,24 @@ export function App(props: KrishiSetuAppProps) {
   const handleCreateFarmSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session) return;
+    const areaValidation = validateKrishiSetuNumericField(
+      'FARM_AREA_HECTARES',
+      farmAreaHaInput
+    );
+    if (!areaValidation.isValid || areaValidation.value === null) {
+      setBannerMessage({
+        type: 'error',
+        title: 'Invalid Farm Area',
+        detail:
+          areaValidation.errorMessage ??
+          'Please enter a valid farm area in hectares.',
+      });
+      return;
+    }
     setIsSubmitting(true);
     setBannerMessage(null);
     try {
-      const areaHa = Number.parseFloat(farmAreaHaInput);
+      const areaHa = areaValidation.value;
       const center = lookupDistrictCenter(farmStateCode, farmDistrictName);
       const calibrated = buildCalibratedParcelPolygon({
         centerLat: center.lat,
@@ -920,6 +1056,20 @@ export function App(props: KrishiSetuAppProps) {
   const handleEditFarmSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session || !selectedFarm) return;
+    const areaValidation = validateKrishiSetuNumericField(
+      'FARM_AREA_HECTARES',
+      farmAreaHaInput
+    );
+    if (!areaValidation.isValid || areaValidation.value === null) {
+      setBannerMessage({
+        type: 'error',
+        title: 'Invalid Farm Area',
+        detail:
+          areaValidation.errorMessage ??
+          'Please enter a valid farm area in hectares.',
+      });
+      return;
+    }
     setIsSubmitting(true);
     setBannerMessage(null);
     try {
@@ -928,7 +1078,7 @@ export function App(props: KrishiSetuAppProps) {
         districtName: farmDistrictName,
         talukaName: farmTalukaName,
         villageName: farmVillageName,
-        declaredAreaHectares: Number.parseFloat(farmAreaHaInput),
+        declaredAreaHectares: areaValidation.value,
         farmStatus: farmStatusInput,
         notes: farmNotesInput.trim(),
       });
@@ -966,10 +1116,25 @@ export function App(props: KrishiSetuAppProps) {
       farms.find((f) => f.farmId === parcelFarmIdInput) ?? selectedFarm;
     if (!parentFarm) return;
 
+    const areaValidation = validateKrishiSetuNumericField(
+      'PARCEL_AREA_HECTARES',
+      parcelAreaHaInput
+    );
+    if (!areaValidation.isValid || areaValidation.value === null) {
+      setBannerMessage({
+        type: 'error',
+        title: 'Invalid Land Parcel Area',
+        detail:
+          areaValidation.errorMessage ??
+          'Please enter a valid land parcel area in hectares.',
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     setBannerMessage(null);
     try {
-      const areaHa = Number.parseFloat(parcelAreaHaInput);
+      const areaHa = areaValidation.value;
       const created = await apiClient.createParcel(session, {
         farmId: parentFarm.farmId,
         parcelName: parcelNameInput.trim(),
@@ -1021,10 +1186,24 @@ export function App(props: KrishiSetuAppProps) {
   const handleEditParcelSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session || !selectedParcel) return;
+    const areaValidation = validateKrishiSetuNumericField(
+      'PARCEL_AREA_HECTARES',
+      parcelAreaHaInput
+    );
+    if (!areaValidation.isValid || areaValidation.value === null) {
+      setBannerMessage({
+        type: 'error',
+        title: 'Invalid Land Parcel Area',
+        detail:
+          areaValidation.errorMessage ??
+          'Please enter a valid land parcel area in hectares.',
+      });
+      return;
+    }
     setIsSubmitting(true);
     setBannerMessage(null);
     try {
-      const areaHa = Number.parseFloat(parcelAreaHaInput);
+      const areaHa = areaValidation.value;
       const center = lookupDistrictCenter(
         selectedParcel.location.stateCode,
         selectedParcel.location.districtName
@@ -1985,6 +2164,20 @@ export function App(props: KrishiSetuAppProps) {
                       </div>
 
                       <div className="mt-3 space-y-2">
+                        {switchableAuthorizedFarms.length > 1 && (
+                          <button
+                            type="button"
+                            data-testid="open-farm-selection-screen-btn"
+                            onClick={() => {
+                              setShowAccountMenu(false);
+                              setShowFarmSelectionScreen(true);
+                            }}
+                            className="flex min-h-[42px] w-full items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100"
+                          >
+                            Switch Active Farm ({switchableAuthorizedFarms.length} Farms)
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           data-testid="switch-farmer-btn"
@@ -2307,6 +2500,94 @@ export function App(props: KrishiSetuAppProps) {
               </form>
             </div>
           </div>
+        ) : showFarmSelectionScreen && switchableAuthorizedFarms.length > 1 ? (
+          /* ==================================================================
+             GC-03: MULTI-FARM WORKER / SERVANT FARM SELECTION SCREEN
+             ================================================================== */
+          <section
+            data-testid="multi-farm-selection-screen"
+            className="mx-auto max-w-3xl rounded-3xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-8"
+          >
+            <div className="border-b border-slate-100 pb-4">
+              <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">
+                {session.displayName} · {session.publicDisplayId}
+              </p>
+              <h1 className="mt-1 font-display text-2xl font-bold text-slate-900">
+                Select Which Farm You Are Working On Today
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                Your mobile account is authorized on {switchableAuthorizedFarms.length} farms. Tap a farm below to open its plots, crops, daily activities, and harvest records. You can switch between farms at any time.
+              </p>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {switchableAuthorizedFarms.map((farm) => {
+                const isActive =
+                  selectedFarm?.farmId === farm.farmId ||
+                  session.activeFarmId === farm.farmId;
+                return (
+                  <div
+                    key={farm.farmId}
+                    data-testid={`authorized-farm-card-${farm.farmId}`}
+                    className={`flex flex-col justify-between rounded-2xl border p-5 transition-colors ${
+                      isActive
+                        ? 'border-emerald-800 bg-emerald-50/60'
+                        : 'border-slate-200 bg-slate-50/40 hover:border-emerald-300 hover:bg-white'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h2
+                          data-testid={`authorized-farm-name-${farm.farmId}`}
+                          className="font-display text-lg font-bold text-slate-900"
+                        >
+                          {farm.farmName}
+                        </h2>
+                        <span
+                          data-testid={`authorized-farm-role-${farm.farmId}`}
+                          className="rounded-lg bg-emerald-800 px-2.5 py-0.5 text-xs font-semibold text-white shrink-0"
+                        >
+                          {farm.roleLabel ?? farm.myFarmRoleLabel}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 space-y-1 text-xs text-slate-700">
+                        <p data-testid={`authorized-farm-owner-${farm.farmId}`}>
+                          <span className="font-semibold text-slate-900">
+                            Farm Owner:
+                          </span>{' '}
+                          {farm.ownerDisplayName}
+                        </p>
+                        <p
+                          data-testid={`authorized-farm-location-${farm.farmId}`}
+                        >
+                          <span className="font-semibold text-slate-900">
+                            Location:
+                          </span>{' '}
+                          {farm.villageName}, {farm.talukaName},{' '}
+                          {farm.districtName}
+                        </p>
+                        <p className="text-slate-500 tabular-nums">
+                          {farm.publicDisplayId} ·{' '}
+                          {farm.declaredAreaHectares.toFixed(2)} ha
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      data-testid={`choose-authorized-farm-btn-${farm.farmId}`}
+                      onClick={() => void handleSelectAuthorizedFarm(farm)}
+                      className="mt-4 inline-flex min-h-[46px] w-full items-center justify-center rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-60"
+                    >
+                      Open {farm.farmName}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         ) : (
           /* ==================================================================
              AUTHENTICATED FARMER APPLICATION SCREENS
@@ -2317,8 +2598,8 @@ export function App(props: KrishiSetuAppProps) {
                 ============================================================== */}
             {activeScreen === 'HOME' && (
               <div className="space-y-8">
-                {/* GC-02.2: Post-Login Farm Selection Bar when user has multiple authorized farms */}
-                {farms.length > 1 && (
+                {/* GC-02.2 / GC-03: Post-Login Farm Selection Bar when user has multiple authorized farms */}
+                {switchableAuthorizedFarms.length > 1 && (
                   <section
                     data-testid="active-farm-selector-banner"
                     className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-4 sm:p-5"
@@ -2326,10 +2607,10 @@ export function App(props: KrishiSetuAppProps) {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
-                          Select Active Farm ({farms.length} Authorized Farms)
+                          Select Active Farm ({switchableAuthorizedFarms.length} Authorized Farms)
                         </p>
                         <p className="text-xs text-slate-600">
-                          Choose the farm you want to work on right now. Each farm shows its location and your assigned role.
+                          Choose the farm you want to work on right now. Each farm shows its owner, village location, and your assigned role.
                         </p>
                       </div>
                       {selectedFarm && (
@@ -2341,7 +2622,7 @@ export function App(props: KrishiSetuAppProps) {
                     </div>
 
                     <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                      {farms.map((farm) => {
+                      {switchableAuthorizedFarms.map((farm) => {
                         const isSelected =
                           selectedFarm?.farmId === farm.farmId;
                         return (
@@ -2349,7 +2630,16 @@ export function App(props: KrishiSetuAppProps) {
                             key={farm.farmId}
                             type="button"
                             data-testid={`select-active-farm-btn-${farm.farmId}`}
-                            onClick={() => setSelectedFarmId(farm.farmId)}
+                            onClick={() => {
+                              if (
+                                farm.tenantId !== session.tenantId ||
+                                session.sessionToken
+                              ) {
+                                void handleSelectAuthorizedFarm(farm);
+                              } else {
+                                setSelectedFarmId(farm.farmId);
+                              }
+                            }}
                             className={`flex flex-col items-start justify-between rounded-2xl border p-3.5 text-left transition-colors ${
                               isSelected
                                 ? 'border-emerald-800 bg-white shadow-xs'
@@ -2361,12 +2651,12 @@ export function App(props: KrishiSetuAppProps) {
                                 {farm.farmName}
                               </span>
                               <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-950">
-                                {farm.myFarmRoleLabel ?? 'Farm Owner'}
+                                {farm.roleLabel}
                               </span>
                             </div>
                             <span className="mt-1 text-xs text-slate-600">
-                              {farm.location.villageName},{' '}
-                              {farm.location.districtName}
+                              Owner: {farm.ownerDisplayName} · {farm.villageName},{' '}
+                              {farm.districtName}
                             </span>
                           </button>
                         );

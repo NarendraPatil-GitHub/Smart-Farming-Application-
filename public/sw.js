@@ -1,11 +1,14 @@
-const CACHE_NAME = 'krishisetu-farmer-pwa-v1';
+const LEGACY_CACHE_NAME = 'krishisetu-farmer-pwa-v1';
+const CACHE_NAME = 'krishisetu-farmer-pwa-v2';
 const APP_SHELL_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
   '/icon.svg',
+  '/favicon-32x32.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
+  '/pwa-maskable-192x192.png',
   '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png',
 ];

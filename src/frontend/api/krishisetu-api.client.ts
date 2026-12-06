@@ -2,6 +2,7 @@ import { SupportedFarmerLocale } from '../../backend/core-domain/common/farmer-u
 import {
   AddFarmStaffMemberRequestDto,
   AuthenticatedFarmerSessionResponseDto,
+  AuthorizedFarmSummaryDto,
   AuthorizedWorkspaceSummaryDto,
   BootstrapFarmerWorkspaceRequestDto,
   CreateAdditionalWorkspaceRequestDto,
@@ -68,6 +69,9 @@ export interface ActiveFarmerSession {
   readonly canManagePlots?: boolean;
   readonly canViewFinancials?: boolean;
   readonly availableWorkspaces?: readonly AuthorizedWorkspaceSummaryDto[];
+  readonly authorizedFarms?: readonly AuthorizedFarmSummaryDto[];
+  readonly activeFarmId?: string | null;
+  readonly requiresFarmSelection?: boolean;
 }
 
 export function mapAuthSessionDtoToActiveSession(
@@ -92,6 +96,9 @@ export function mapAuthSessionDtoToActiveSession(
     canManagePlots: dto.activeWorkspace.canManagePlots,
     canViewFinancials: dto.activeWorkspace.canViewFinancials,
     availableWorkspaces: dto.availableWorkspaces,
+    authorizedFarms: dto.authorizedFarms ?? [],
+    activeFarmId: dto.activeFarmId ?? null,
+    requiresFarmSelection: dto.requiresFarmSelection ?? false,
   };
 }
 
@@ -500,6 +507,45 @@ export class KrishiSetuApiClient {
         body: JSON.stringify(dto),
       }
     );
+    return parseApiResponse<AuthenticatedFarmerSessionResponseDto>(res);
+  }
+
+  public async listAuthorizedFarms(
+    session: ActiveFarmerSession,
+    activeFarmId?: string | null
+  ): Promise<{
+    activeTenantId: string;
+    activeFarmId: string | null;
+    requiresFarmSelection: boolean;
+    authorizedFarms: readonly AuthorizedFarmSummaryDto[];
+  }> {
+    const query = activeFarmId
+      ? `?activeFarmId=${encodeURIComponent(activeFarmId)}`
+      : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/auth/authorized-farms${query}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<{
+      activeTenantId: string;
+      activeFarmId: string | null;
+      requiresFarmSelection: boolean;
+      authorizedFarms: readonly AuthorizedFarmSummaryDto[];
+    }>(res);
+  }
+
+  public async selectActiveFarm(
+    session: ActiveFarmerSession,
+    farmId: string
+  ): Promise<AuthenticatedFarmerSessionResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/auth/select-farm`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify({ farmId }),
+    });
     return parseApiResponse<AuthenticatedFarmerSessionResponseDto>(res);
   }
 

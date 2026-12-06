@@ -209,6 +209,10 @@ export class MigrationRunnerService implements OnModuleInit {
       records,
     };
 
+    if (!customMigrationsDir) {
+      await this.databaseService.reconcileDurableSnapshotIfNeeded();
+    }
+
     return this.lastReport;
   }
 

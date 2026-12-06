@@ -72,9 +72,11 @@ describe.skipIf(!isNativePostgisMode)(
       expect(spatialRes.rows[0]?.area_sqm).toBeGreaterThan(25.0);
     });
 
-    it('3. [Level D Native TCP Role Separation (REQ-P0-DB-002)] verifies runtime pool connects directly as non-superuser argon_app_user with NOBYPASSRLS', async () => {
+    it('3. [Level D Native TCP/Socket Role Separation (REQ-P0-DB-002)] verifies runtime pool connects directly as non-superuser argon_app_user / ai_studio_app_user with NOBYPASSRLS', async () => {
       const capabilities = await dbService.probeCapabilities();
-      expect(capabilities.currentUser).toBe('argon_app_user');
+      expect(['argon_app_user', 'ai_studio_app_user']).toContain(
+        capabilities.currentUser
+      );
       expect(capabilities.isSuperuser).toBe(false);
       expect(capabilities.canBypassRls).toBe(false);
     });

@@ -36,6 +36,9 @@ import {
 import { PendingOfflineActivityItem } from '../api/krishisetu-api.client';
 import { FarmerTranslations } from '../i18n/farmer-translations';
 import { FarmerVoiceInputButton } from './FarmerVoiceAndPwa';
+import {
+  validateKrishiSetuNumericField,
+} from '../../shared/validation/krishisetu-numeric-validation';
 
 // Small 1x1 valid PNG base64 for quick field photo attachment when camera file picker isn't used
 const SAMPLE_FIELD_PHOTO_PNG_BASE64 =
@@ -1200,45 +1203,72 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
     }
     setValidationError(null);
 
-    const quantity =
-      quantityInput.trim() !== '' ? Number.parseFloat(quantityInput) : undefined;
-    const durationHours =
-      durationHoursInput.trim() !== ''
-        ? Number.parseFloat(durationHoursInput)
-        : undefined;
-    const labourCount =
-      labourCountInput.trim() !== ''
-        ? Number.parseInt(labourCountInput, 10)
-        : undefined;
-    const costInr =
-      costInrInput.trim() !== '' ? Number.parseFloat(costInrInput) : undefined;
-
-    if (durationHours !== undefined) {
-      if (
-        !Number.isFinite(durationHours) ||
-        durationHours < 0.1 ||
-        durationHours > 720
-      ) {
+    let durationHours: number | undefined;
+    if (durationHoursInput.trim() !== '') {
+      const durVal = validateKrishiSetuNumericField(
+        'IRRIGATION_DURATION_HOURS',
+        durationHoursInput
+      );
+      if (!durVal.isValid || durVal.value === null) {
         setValidationError(
-          'Please enter a valid duration in hours between 0.1 and 720 (for example: 0.5, 1.25, 2.5, or 4 hours).'
+          durVal.errorMessage ??
+            'Please enter a valid duration in hours between 0.1 and 720 (for example: 0.5, 1.25, 2.5, or 4 hours).'
         );
         return;
       }
-      const scaled = Math.round(durationHours * 100);
-      if (Math.abs(scaled - durationHours * 100) > 1e-6) {
-        setValidationError(
-          'Duration in hours can have at most 2 decimal places (for example: 0.5, 1.25, 2.5, or 4).'
-        );
-        return;
-      }
+      durationHours = durVal.value;
     }
 
-    if (
-      quantity !== undefined &&
-      (!Number.isFinite(quantity) || quantity <= 0)
-    ) {
-      setValidationError('Please enter a valid positive quantity.');
-      return;
+    let quantity: number | undefined;
+    if (quantityInput.trim() !== '') {
+      const qtyFieldKey =
+        activityType === 'IRRIGATION'
+          ? 'WATER_QUANTITY'
+          : activityType === 'FERTILIZER_APPLICATION' ||
+              activityType === 'ORGANIC_MANURE_APPLICATION'
+            ? 'FERTILIZER_QUANTITY'
+            : activityType === 'PEST_CONTROL' ||
+                activityType === 'DISEASE_MANAGEMENT' ||
+                activityType === 'WEED_CONTROL'
+              ? 'PESTICIDE_QUANTITY'
+              : 'SEED_PLANTING_QUANTITY';
+      const qtyVal = validateKrishiSetuNumericField(qtyFieldKey, quantityInput);
+      if (!qtyVal.isValid || qtyVal.value === null) {
+        setValidationError(
+          qtyVal.errorMessage ?? 'Please enter a valid positive quantity.'
+        );
+        return;
+      }
+      quantity = qtyVal.value;
+    }
+
+    let labourCount: number | undefined;
+    if (labourCountInput.trim() !== '') {
+      const labVal = validateKrishiSetuNumericField(
+        'LABOUR_WORKER_COUNT',
+        labourCountInput
+      );
+      if (!labVal.isValid || labVal.value === null) {
+        setValidationError(
+          labVal.errorMessage ??
+            'Please enter a valid whole number of farm workers between 1 and 1000.'
+        );
+        return;
+      }
+      labourCount = labVal.value;
+    }
+
+    let costInr: number | undefined;
+    if (costInrInput.trim() !== '') {
+      const costVal = validateKrishiSetuNumericField('COST_INR', costInrInput);
+      if (!costVal.isValid || costVal.value === null) {
+        setValidationError(
+          costVal.errorMessage ??
+            'Please enter a valid cost amount in INR (₹0 to ₹1,00,00,000).'
+        );
+        return;
+      }
+      costInr = costVal.value;
     }
 
     await onSubmit({
@@ -1481,8 +1511,9 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                 <input
                   id="act-water-qty"
                   type="number"
-                  step="0.1"
-                  min="0"
+                  step="0.001"
+                  min="0.001"
+                  max="100000000"
                   value={quantityInput}
                   onChange={(e) => {
                     setQuantityInput(e.target.value);
@@ -1546,8 +1577,9 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                   <input
                     id="act-fert-qty"
                     type="number"
-                    step="0.1"
-                    min="0"
+                    step="0.001"
+                    min="0.001"
+                    max="500000"
                     value={quantityInput}
                     onChange={(e) => setQuantityInput(e.target.value)}
                     placeholder="25"
@@ -1633,8 +1665,9 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                   <input
                     id="act-pest-qty"
                     type="number"
-                    step="0.1"
-                    min="0"
+                    step="0.001"
+                    min="0.001"
+                    max="100000"
                     value={quantityInput}
                     onChange={(e) => setQuantityInput(e.target.value)}
                     placeholder="1.5"
@@ -1685,6 +1718,7 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                 <input
                   id="act-labour-count"
                   type="number"
+                  step="1"
                   min="1"
                   max="1000"
                   required
@@ -1726,8 +1760,9 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                 <input
                   id="act-labour-cost"
                   type="number"
-                  step="10"
+                  step="0.01"
                   min="0"
+                  max="10000000"
                   value={costInrInput}
                   onChange={(e) => setCostInrInput(e.target.value)}
                   placeholder="2400"
@@ -1754,8 +1789,9 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                 <input
                   id="act-harvest-qty"
                   type="number"
-                  step="0.1"
-                  min="0"
+                  step="0.001"
+                  min="0.001"
+                  max="500000"
                   value={quantityInput}
                   onChange={(e) => setQuantityInput(e.target.value)}
                   placeholder={

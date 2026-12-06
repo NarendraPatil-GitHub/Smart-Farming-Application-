@@ -40,6 +40,7 @@ import {
   UpdateProduceLotRequestDto,
   UpdateProduceLotStorageRequestDto,
 } from '../dto/harvest-produce.dto';
+import { validateKrishiSetuNumericField } from '../../../shared/validation/krishisetu-numeric-validation';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -458,30 +459,21 @@ export class HarvestProduceService {
     value: number | undefined | null,
     fieldLabel: string
   ): number {
-    if (
-      value === undefined ||
-      value === null ||
-      typeof value !== 'number' ||
-      !Number.isFinite(value) ||
-      value <= 0
-    ) {
+    const validation = validateKrishiSetuNumericField(
+      'HARVEST_QUANTITY_KG',
+      value
+    );
+    if (!validation.valid || validation.normalizedValue === null) {
       throwFarmerDomainError({
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         errorCode: 'ERR_INVALID_HARVEST_QUANTITY',
         title: 'Invalid Quantity',
-        farmerFriendlyDetail: `Please enter a valid positive number for ${fieldLabel} (greater than 0).`,
+        farmerFriendlyDetail:
+          validation.farmerFriendlyMessage ??
+          `Please enter a valid positive number for ${fieldLabel} (greater than 0).`,
       });
     }
-    const milli = Math.round(value * 1000);
-    if (milli <= 0) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_HARVEST_QUANTITY',
-        title: 'Quantity Too Small',
-        farmerFriendlyDetail: `Please enter at least 0.001 for ${fieldLabel}.`,
-      });
-    }
-    return milli / 1000;
+    return validation.normalizedValue;
   }
 
   private assertValidUnit(
@@ -791,6 +783,48 @@ export class HarvestProduceService {
       .update(contentBuffer)
       .digest('hex');
 
+    const storagePort =
+      this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
+
+    // GC-03 Idempotency / Deduplication Check: prevent duplicate photo rows on the same harvest or produce lot
+    const existingPhotoRes =
+      parentType === 'HARVEST'
+        ? await tx.query<PhotoRow>(
+            `SELECT * FROM public.harvest_record_photos
+             WHERE tenant_id = $1::UUID AND harvest_id = $2::UUID AND sha256_checksum = $3
+             LIMIT 1`,
+            [actor.tenantId, parentId, sha256Checksum]
+          )
+        : await tx.query<PhotoRow>(
+            `SELECT * FROM public.produce_lot_photos
+             WHERE tenant_id = $1::UUID AND produce_lot_id = $2::UUID AND sha256_checksum = $3
+             LIMIT 1`,
+            [actor.tenantId, parentId, sha256Checksum]
+          );
+
+    if (existingPhotoRes.rows[0]) {
+      const existingRow = existingPhotoRes.rows[0];
+      const presigned = await storagePort.createPresignedUrl({
+        tenantId: actor.tenantId,
+        bucketPurpose: 'MEDIA_EVIDENCE',
+        objectKey: existingRow.storage_object_key,
+        operation: 'GET',
+        expiresInSeconds: 900,
+      });
+      return {
+        photoId: existingRow.id,
+        parentId,
+        fileName: existingRow.file_name,
+        mimeType: existingRow.mime_type,
+        sizeBytes: Number(existingRow.size_bytes),
+        sha256Checksum: existingRow.sha256_checksum,
+        caption: existingRow.caption,
+        presignedDownloadUrl: presigned.presignedUrl,
+        presignedExpiresInSeconds: presigned.expiresInSeconds,
+        createdAtIso: new Date(existingRow.created_at).toISOString(),
+      };
+    }
+
     const photoId = generateUuidV7();
     const safeFileName = photoInput.fileName
       .trim()
@@ -798,9 +832,6 @@ export class HarvestProduceService {
       .slice(0, 120);
     const folder = parentType === 'HARVEST' ? 'harvests' : 'produce-lots';
     const objectKey = `${folder}/${parentId}/${photoId}_${safeFileName}`;
-
-    const storagePort =
-      this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
 
     try {
       const storageMeta = await storagePort.putObject({
@@ -1216,33 +1247,38 @@ export class HarvestProduceService {
       });
     }
 
-    if (
-      dto.labourCount !== undefined &&
-      dto.labourCount !== null &&
-      (!Number.isInteger(dto.labourCount) || dto.labourCount < 0)
-    ) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_LABOUR_COUNT',
-        title: 'Invalid Worker Count',
-        farmerFriendlyDetail:
-          'Number of workers must be a whole number (0 or more).',
-      });
+    if (dto.labourCount !== undefined && dto.labourCount !== null) {
+      const labourValidation = validateKrishiSetuNumericField(
+        'LABOUR_WORKER_COUNT',
+        dto.labourCount
+      );
+      if (!labourValidation.valid) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_INVALID_LABOUR_COUNT',
+          title: 'Invalid Worker Count',
+          farmerFriendlyDetail:
+            labourValidation.farmerFriendlyMessage ??
+            'Number of workers must be a whole number between 1 and 1,000.',
+        });
+      }
     }
 
-    if (
-      dto.harvestCostInr !== undefined &&
-      dto.harvestCostInr !== null &&
-      (typeof dto.harvestCostInr !== 'number' ||
-        !Number.isFinite(dto.harvestCostInr) ||
-        dto.harvestCostInr < 0)
-    ) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_HARVEST_COST',
-        title: 'Invalid Harvest Cost',
-        farmerFriendlyDetail: 'Harvest cost cannot be negative.',
-      });
+    if (dto.harvestCostInr !== undefined && dto.harvestCostInr !== null) {
+      const costValidation = validateKrishiSetuNumericField(
+        'ACTIVITY_COST_INR',
+        dto.harvestCostInr
+      );
+      if (!costValidation.valid) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_INVALID_HARVEST_COST',
+          title: 'Invalid Harvest Cost',
+          farmerFriendlyDetail:
+            costValidation.farmerFriendlyMessage ??
+            'Harvest cost must be between ₹0 and ₹1,00,00,000 with at most 2 decimal places.',
+        });
+      }
     }
 
     const { normalizedQuantity, unitDimension, normalizedBaseMilli } =
@@ -1318,6 +1354,41 @@ export class HarvestProduceService {
           true,
           'HARVEST_RECORDED_SUCCESS'
         );
+      }
+
+      // GC-03 Rapid Duplicate Harvest Submission Guard (within 60 seconds with identical payload)
+      const rapidDupHarvestRes = await tx.query<{ id: string }>(
+        `SELECT id
+         FROM public.harvest_records
+         WHERE tenant_id = $1::UUID
+           AND plot_id = $2::UUID
+           AND crop_cycle_id = $3::UUID
+           AND harvest_date = $4::DATE
+           AND harvest_type = $5
+           AND normalized_base_milli = $6::BIGINT
+           AND unit = $7
+           AND UPPER(BTRIM(harvest_notes)) = UPPER(BTRIM($8))
+           AND created_at >= clock_timestamp() - INTERVAL '60 seconds'
+         LIMIT 1`,
+        [
+          actor.tenantId,
+          cycleInfo.plotId,
+          cycleInfo.cropCycleId,
+          harvestDate,
+          harvestType,
+          normalizedBaseMilli,
+          unit,
+          dto.harvestNotes.trim(),
+        ]
+      );
+      if (rapidDupHarvestRes.rows[0]) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_HARVEST_SUBMISSION',
+          title: 'Duplicate Harvest Already Recorded',
+          farmerFriendlyDetail:
+            'This exact harvest entry was just recorded moments ago on this plot and crop cycle. Duplicate submission prevented.',
+        });
       }
 
       const harvestId = generateUuidV7();
@@ -1432,7 +1503,9 @@ export class HarvestProduceService {
             harvestId,
             photoInput
           );
-          savedPhotos.push(saved);
+          if (!savedPhotos.some((p) => p.photoId === saved.photoId)) {
+            savedPhotos.push(saved);
+          }
         }
       }
 
@@ -1903,18 +1976,43 @@ export class HarvestProduceService {
         ? this.assertIsoDate(dto.storageDate, 'storage date')
         : null;
 
-    if (
-      dto.bagOrCrateCount !== undefined &&
-      dto.bagOrCrateCount !== null &&
-      (!Number.isInteger(dto.bagOrCrateCount) || dto.bagOrCrateCount < 0)
-    ) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_BAG_OR_CRATE_COUNT',
-        title: 'Invalid Bag or Crate Count',
-        farmerFriendlyDetail:
-          'Number of bags or crates must be a whole number (0 or more).',
-      });
+    if (dto.bagOrCrateCount !== undefined && dto.bagOrCrateCount !== null) {
+      const bagValidation = validateKrishiSetuNumericField(
+        'BAG_CRATE_COUNT',
+        dto.bagOrCrateCount
+      );
+      if (!bagValidation.valid) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_INVALID_BAG_OR_CRATE_COUNT',
+          title: 'Invalid Bag or Crate Count',
+          farmerFriendlyDetail:
+            bagValidation.farmerFriendlyMessage ??
+            'Number of bags or crates must be a whole number between 1 and 1,00,000.',
+        });
+      }
+    }
+
+    if (dto.cropSpecificQualityAttributes) {
+      const rawMoisture =
+        dto.cropSpecificQualityAttributes.moisturePercentage ??
+        dto.cropSpecificQualityAttributes.moisturePercent;
+      if (rawMoisture !== undefined && rawMoisture !== null && rawMoisture !== '') {
+        const moistureValidation = validateKrishiSetuNumericField(
+          'PRODUCE_MOISTURE_PERCENTAGE',
+          rawMoisture
+        );
+        if (!moistureValidation.valid) {
+          throwFarmerDomainError({
+            status: HttpStatus.UNPROCESSABLE_ENTITY,
+            errorCode: 'ERR_INVALID_PRODUCE_MOISTURE_PERCENTAGE',
+            title: 'Invalid Moisture Percentage',
+            farmerFriendlyDetail:
+              moistureValidation.farmerFriendlyMessage ??
+              'Moisture percentage must be between 0% and 100% with at most 2 decimal places.',
+          });
+        }
+      }
     }
 
     const { normalizedQuantity, unitDimension, normalizedBaseMilli } =
@@ -1971,6 +2069,39 @@ export class HarvestProduceService {
           true,
           'PRODUCE_LOT_CREATED_SUCCESS'
         );
+      }
+
+      // GC-03 Rapid Duplicate Produce Lot Submission Guard (within 60 seconds with identical payload)
+      const rapidDupLotRes = await tx.query<{ id: string }>(
+        `SELECT id
+         FROM public.produce_lots
+         WHERE tenant_id = $1::UUID
+           AND harvest_id = $2::UUID
+           AND normalized_base_milli = $3::BIGINT
+           AND unit = $4
+           AND separation_basis = $5
+           AND quality_grade = $6
+           AND UPPER(BTRIM(COALESCE(quality_notes, ''))) = UPPER(BTRIM($7))
+           AND created_at >= clock_timestamp() - INTERVAL '60 seconds'
+         LIMIT 1`,
+        [
+          actor.tenantId,
+          harvest.id,
+          normalizedBaseMilli,
+          unit,
+          separationBasis,
+          qualityGrade,
+          dto.qualityNotes?.trim() || '',
+        ]
+      );
+      if (rapidDupLotRes.rows[0]) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_PRODUCE_LOT_SUBMISSION',
+          title: 'Duplicate Produce Lot Already Created',
+          farmerFriendlyDetail:
+            'This exact produce lot was just created moments ago from this harvest. Duplicate submission prevented.',
+        });
       }
 
       this.assertCompatibleLotUnit(
@@ -2108,7 +2239,9 @@ export class HarvestProduceService {
             lotId,
             photoInput
           );
-          savedPhotos.push(saved);
+          if (!savedPhotos.some((p) => p.photoId === saved.photoId)) {
+            savedPhotos.push(saved);
+          }
         }
       }
 
@@ -2546,18 +2679,21 @@ export class HarvestProduceService {
       });
     }
 
-    if (
-      dto.bagOrCrateCount !== undefined &&
-      dto.bagOrCrateCount !== null &&
-      (!Number.isInteger(dto.bagOrCrateCount) || dto.bagOrCrateCount < 0)
-    ) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_BAG_OR_CRATE_COUNT',
-        title: 'Invalid Bag or Crate Count',
-        farmerFriendlyDetail:
-          'Number of bags or crates must be a whole number (0 or more).',
-      });
+    if (dto.bagOrCrateCount !== undefined && dto.bagOrCrateCount !== null) {
+      const bagValidation = validateKrishiSetuNumericField(
+        'BAG_CRATE_COUNT',
+        dto.bagOrCrateCount
+      );
+      if (!bagValidation.valid) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_INVALID_BAG_OR_CRATE_COUNT',
+          title: 'Invalid Bag or Crate Count',
+          farmerFriendlyDetail:
+            bagValidation.farmerFriendlyMessage ??
+            'Number of bags or crates must be a whole number between 1 and 1,00,000.',
+        });
+      }
     }
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {

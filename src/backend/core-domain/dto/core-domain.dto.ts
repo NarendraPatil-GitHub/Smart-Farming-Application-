@@ -136,6 +136,35 @@ export interface AuthorizedWorkspaceSummaryDto {
   readonly isCurrent: boolean;
 }
 
+export interface AuthorizedFarmSummaryDto {
+  readonly farmId: string;
+  readonly tenantId: string;
+  readonly tenantCode: string;
+  readonly workspaceName: string;
+  readonly userId: string;
+  readonly publicDisplayId: string;
+  readonly farmCode: string;
+  readonly farmPublicDisplayId: string;
+  readonly farmName: string;
+  readonly ownerUserId: string;
+  readonly ownerDisplayName: string;
+  readonly villageName: string;
+  readonly talukaName: string;
+  readonly districtName: string;
+  readonly stateCode: string;
+  readonly declaredAreaHectares: number;
+  readonly computedAreaHectares: number | null;
+  readonly myFarmRole: string;
+  readonly myFarmRoleLabel: string;
+  readonly roleLabel?: string;
+  readonly myPermissions: FarmUserPermissionsDto;
+  readonly isCurrentFarm: boolean;
+}
+
+export interface SelectActiveFarmRequestDto {
+  readonly farmId: string;
+}
+
 export interface AuthenticatedFarmerSessionResponseDto {
   readonly sessionId: string;
   readonly sessionToken: string;
@@ -152,6 +181,9 @@ export interface AuthenticatedFarmerSessionResponseDto {
   readonly activeWorkspace: AuthorizedWorkspaceSummaryDto;
   readonly availableWorkspaces: readonly AuthorizedWorkspaceSummaryDto[];
   readonly workspaces: readonly AuthorizedWorkspaceSummaryDto[];
+  readonly authorizedFarms: readonly AuthorizedFarmSummaryDto[];
+  readonly activeFarmId: string | null;
+  readonly requiresFarmSelection: boolean;
   readonly feedback: FarmerFriendlyFeedback;
 }
 
@@ -203,6 +235,7 @@ export interface BootstrapFarmerWorkspaceRequestDto {
   readonly primaryRole?: DomainRole;
   readonly preferredLocale?: SupportedFarmerLocale;
   readonly villageOrFarmGroupName?: string;
+  readonly allowExistingIdentity?: boolean;
 }
 
 export interface RegisterTenantMemberRequestDto {

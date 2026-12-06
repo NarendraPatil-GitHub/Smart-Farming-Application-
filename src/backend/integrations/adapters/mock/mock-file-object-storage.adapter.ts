@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -44,14 +45,17 @@ const ALLOWED_STORAGE_MIME_TYPES: ReadonlySet<string> = new Set([
 const MAX_PRESIGNED_TTL_SECONDS = 15 * 60; // 15 minutes per INT-11
 
 /**
- * WU-P0-30 / GC-01 Category 4: File / Object Storage Deterministic Mock Adapter (`FILE_OBJECT_STORAGE` / `INT-11`)
+ * WU-P0-30 / GC-01 / GC-03 Category 4: File / Object Storage Deterministic Mock Adapter (`FILE_OBJECT_STORAGE` / `INT-11`)
  * - Upload, retrieve, head, delete, and presigned URL generation compatible with S3/MinIO
  * - Strict SHA-256 content checksum verification
  * - MIME type and max object size validation
  * - Tenant-scoped object paths (`tenantId/objectKey`)
- * - Optional filesystem persistence (`LOCAL_STORAGE_PERSIST_DIR`) with strict path-confinement so
- *   uploaded farmer photographs survive backend server restarts
- * - WORM compliance retention lock protection for `AUDIT_WORM_WITNESS` bucket objects
+ * - Durable filesystem persistence (`LOCAL_STORAGE_PERSIST_DIR`) + automatic durable workspace
+ *   mirroring (`/app/applet/.krishisetu-storage/objects`) with strict path-confinement so
+ *   uploaded farmer photographs survive 5-10 minute container scale-to-zero hibernation,
+ *   backend restarts, and Cloud Run redeployments.
+ * - Never silently falls back to volatile `/tmp`.
+ * - WORM compliance retention lock protection for `AUDIT_WORM_WITNESS` bucket objects.
  */
 @Injectable()
 export class MockFileObjectStorageAdapter
@@ -87,48 +91,127 @@ export class MockFileObjectStorageAdapter
     return baseDir;
   }
 
-  private resolvePersistedPaths(scopedObjectKey: string): {
-    metaPath: string;
-    binPath: string;
-  } | null {
+  public getDurableMirrorObjectsDir(): string | null {
+    const explicitMirror = process.env.KRISHISETU_DURABLE_MIRROR_DIR?.trim();
+    if (explicitMirror) {
+      if (explicitMirror === 'disabled' || explicitMirror === 'memory://') {
+        return null;
+      }
+      const dir = resolve(process.cwd(), explicitMirror, 'objects');
+      mkdirSync(dir, { recursive: true });
+      return dir;
+    }
+
     const baseDir = this.getPersistBaseDir();
-    if (!baseDir) {
+    if (!baseDir || baseDir.startsWith('/tmp/')) {
+      return null;
+    }
+    const mirrorDir = resolve(process.cwd(), '.krishisetu-storage', 'objects');
+    mkdirSync(mirrorDir, { recursive: true });
+    return mirrorDir;
+  }
+
+  private resolvePathsInDir(
+    dir: string | null,
+    scopedObjectKey: string
+  ): { metaPath: string; binPath: string } | null {
+    if (!dir) {
       return null;
     }
     const keyHash = createHash('sha256')
       .update(scopedObjectKey, 'utf8')
       .digest('hex');
-    const metaPath = resolve(baseDir, `${keyHash}.meta.json`);
-    const binPath = resolve(baseDir, `${keyHash}.bin`);
-    if (
-      !metaPath.startsWith(baseDir + sep) ||
-      !binPath.startsWith(baseDir + sep)
-    ) {
+    const metaPath = resolve(dir, `${keyHash}.meta.json`);
+    const binPath = resolve(dir, `${keyHash}.bin`);
+    if (!metaPath.startsWith(dir + sep) || !binPath.startsWith(dir + sep)) {
       return null;
     }
     return { metaPath, binPath };
   }
 
+  private resolvePersistedPaths(scopedObjectKey: string): {
+    metaPath: string;
+    binPath: string;
+  } | null {
+    return this.resolvePathsInDir(this.getPersistBaseDir(), scopedObjectKey);
+  }
+
+  private resolveMirrorPaths(scopedObjectKey: string): {
+    metaPath: string;
+    binPath: string;
+  } | null {
+    return this.resolvePathsInDir(
+      this.getDurableMirrorObjectsDir(),
+      scopedObjectKey
+    );
+  }
+
   private loadStoredObject(scopedObjectKey: string): StoredMockObject | undefined {
+    const primaryPaths = this.resolvePersistedPaths(scopedObjectKey);
+    const mirrorPaths = this.resolveMirrorPaths(scopedObjectKey);
+
     const inMemory = this.objectsByKey.get(scopedObjectKey);
     if (inMemory) {
+      // Ensure primary disk still has the object if primary dir is configured
+      if (
+        primaryPaths &&
+        (!existsSync(primaryPaths.metaPath) || !existsSync(primaryPaths.binPath))
+      ) {
+        try {
+          writeFileSync(
+            primaryPaths.metaPath,
+            JSON.stringify(inMemory.metadata, null, 2),
+            'utf8'
+          );
+          writeFileSync(primaryPaths.binPath, Buffer.from(inMemory.content));
+        } catch {
+          // Ignore re-materialization error
+        }
+      }
       return inMemory;
     }
-    const paths = this.resolvePersistedPaths(scopedObjectKey);
-    if (!paths || !existsSync(paths.metaPath) || !existsSync(paths.binPath)) {
-      return undefined;
+
+    if (
+      primaryPaths &&
+      existsSync(primaryPaths.metaPath) &&
+      existsSync(primaryPaths.binPath)
+    ) {
+      try {
+        const metadata = JSON.parse(
+          readFileSync(primaryPaths.metaPath, 'utf8')
+        ) as ObjectStorageMetadata;
+        const content = new Uint8Array(readFileSync(primaryPaths.binPath));
+        const loaded: StoredMockObject = { metadata, content };
+        this.objectsByKey.set(scopedObjectKey, loaded);
+        return loaded;
+      } catch {
+        // Fall through to durable workspace mirror
+      }
     }
-    try {
-      const metadata = JSON.parse(
-        readFileSync(paths.metaPath, 'utf8')
-      ) as ObjectStorageMetadata;
-      const content = new Uint8Array(readFileSync(paths.binPath));
-      const loaded: StoredMockObject = { metadata, content };
-      this.objectsByKey.set(scopedObjectKey, loaded);
-      return loaded;
-    } catch {
-      return undefined;
+
+    if (
+      mirrorPaths &&
+      existsSync(mirrorPaths.metaPath) &&
+      existsSync(mirrorPaths.binPath)
+    ) {
+      try {
+        const metadata = JSON.parse(
+          readFileSync(mirrorPaths.metaPath, 'utf8')
+        ) as ObjectStorageMetadata;
+        const content = new Uint8Array(readFileSync(mirrorPaths.binPath));
+        if (primaryPaths) {
+          cpSync(mirrorPaths.metaPath, primaryPaths.metaPath, { force: true });
+          cpSync(mirrorPaths.binPath, primaryPaths.binPath, { force: true });
+        }
+        const loaded: StoredMockObject = { metadata, content };
+        this.objectsByKey.set(scopedObjectKey, loaded);
+        return loaded;
+      } catch {
+        return undefined;
+      }
     }
+
+    return undefined;
   }
 
   private persistStoredObject(
@@ -136,25 +219,38 @@ export class MockFileObjectStorageAdapter
     obj: StoredMockObject
   ): void {
     this.objectsByKey.set(scopedObjectKey, obj);
-    const paths = this.resolvePersistedPaths(scopedObjectKey);
-    if (!paths) {
-      return;
+    const metaJson = JSON.stringify(obj.metadata, null, 2);
+    const binaryBuf = Buffer.from(obj.content);
+
+    const primaryPaths = this.resolvePersistedPaths(scopedObjectKey);
+    if (primaryPaths) {
+      writeFileSync(primaryPaths.metaPath, metaJson, 'utf8');
+      writeFileSync(primaryPaths.binPath, binaryBuf);
     }
-    writeFileSync(paths.metaPath, JSON.stringify(obj.metadata, null, 2), 'utf8');
-    writeFileSync(paths.binPath, Buffer.from(obj.content));
+
+    const mirrorPaths = this.resolveMirrorPaths(scopedObjectKey);
+    if (
+      mirrorPaths &&
+      (!primaryPaths || mirrorPaths.binPath !== primaryPaths.binPath)
+    ) {
+      writeFileSync(mirrorPaths.metaPath, metaJson, 'utf8');
+      writeFileSync(mirrorPaths.binPath, binaryBuf);
+    }
   }
 
   private removeStoredObject(scopedObjectKey: string): void {
     this.objectsByKey.delete(scopedObjectKey);
-    const paths = this.resolvePersistedPaths(scopedObjectKey);
-    if (!paths) {
-      return;
-    }
-    try {
-      if (existsSync(paths.metaPath)) unlinkSync(paths.metaPath);
-      if (existsSync(paths.binPath)) unlinkSync(paths.binPath);
-    } catch {
-      // Ignore file removal issues
+    for (const paths of [
+      this.resolvePersistedPaths(scopedObjectKey),
+      this.resolveMirrorPaths(scopedObjectKey),
+    ]) {
+      if (!paths) continue;
+      try {
+        if (existsSync(paths.metaPath)) unlinkSync(paths.metaPath);
+        if (existsSync(paths.binPath)) unlinkSync(paths.binPath);
+      } catch {
+        // Ignore file removal issues
+      }
     }
   }
 

@@ -1,32 +1,59 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="krsBg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#065f46" />
-      <stop offset="100%" stop-color="#047857" />
+    <linearGradient id="ksBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#044e38" />
+      <stop offset="100%" stop-color="#062e22" />
     </linearGradient>
-    <linearGradient id="krsLeaf" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#a7f3d0" />
+    <linearGradient id="ksSun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+    <linearGradient id="ksField1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="ksField2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#064e3b" />
+    </linearGradient>
+    <linearGradient id="ksLeaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ecfdf5" />
       <stop offset="100%" stop-color="#34d399" />
     </linearGradient>
+    <linearGradient id="ksBridge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d97706" />
+      <stop offset="50%" stop-color="#fde047" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#krsBg)" />
-  <circle cx="256" cy="240" r="138" fill="#064e3b" opacity="0.35" />
-  <path
-    d="M256 116C188 146 154 206 164 278C174 344 226 376 256 384C286 376 338 344 348 278C358 206 324 146 256 116Z"
-    fill="url(#krsLeaf)"
-  />
-  <path
-    d="M256 162V396M256 236L208 198M256 278L308 234M256 318L204 282"
-    stroke="#064e3b"
-    stroke-width="20"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <path
-    d="M128 398C172 372 214 364 256 364C298 364 340 372 384 398"
-    stroke="#fbbf24"
-    stroke-width="18"
-    stroke-linecap="round"
-    fill="none"
-  />
+
+  <!-- Rounded Squircle Background -->
+  <rect width="512" height="512" rx="112" fill="url(#ksBg)" />
+
+  <!-- Rising Golden Sun & Solar Halo -->
+  <circle cx="256" cy="210" r="108" fill="none" stroke="#fde047" stroke-width="6" opacity="0.45" />
+  <circle cx="256" cy="210" r="88" fill="url(#ksSun)" />
+
+  <!-- Terraced Agricultural Fields (7/12 Parcels & Plots) -->
+  <path d="M36 332 Q156 296 256 318 T476 332 L476 468 Q476 476 468 476 L44 476 Q36 476 36 468 Z" fill="url(#ksField1)" />
+  <path d="M36 382 Q176 346 256 368 T476 382 L476 464 Q476 476 464 476 L48 476 Q36 476 36 464 Z" fill="url(#ksField2)" />
+
+  <!-- "Setu" Digital Bridge Arch & Pillars -->
+  <line x1="138" y1="336" x2="138" y2="400" stroke="#fbbf24" stroke-width="11" stroke-linecap="round" />
+  <line x1="197" y1="325" x2="197" y2="394" stroke="#fbbf24" stroke-width="11" stroke-linecap="round" />
+  <line x1="315" y1="325" x2="315" y2="394" stroke="#fbbf24" stroke-width="11" stroke-linecap="round" />
+  <line x1="374" y1="336" x2="374" y2="400" stroke="#fbbf24" stroke-width="11" stroke-linecap="round" />
+  <path d="M72 362 Q256 284 440 362" fill="none" stroke="url(#ksBridge)" stroke-width="22" stroke-linecap="round" />
+
+  <!-- Crop Sprout & Twin Leaves -->
+  <line x1="256" y1="342" x2="256" y2="164" stroke="#ecfdf5" stroke-width="18" stroke-linecap="round" />
+  <ellipse cx="200" cy="230" rx="62" ry="27" transform="rotate(-32 200 230)" fill="url(#ksLeaf)" />
+  <ellipse cx="312" cy="220" rx="62" ry="27" transform="rotate(32 312 220)" fill="url(#ksLeaf)" />
+  <ellipse cx="256" cy="162" rx="26" ry="48" fill="url(#ksLeaf)" />
+
+  <!-- Digital Precision Sensor Nodes -->
+  <polyline points="138,400 256,378 374,400" fill="none" stroke="#a7f3d0" stroke-width="8" stroke-linecap="round" />
+  <circle cx="138" cy="400" r="14" fill="#fef08a" stroke="#064e3b" stroke-width="6" />
+  <circle cx="256" cy="378" r="14" fill="#fef08a" stroke="#064e3b" stroke-width="6" />
+  <circle cx="374" cy="400" r="14" fill="#fef08a" stroke="#064e3b" stroke-width="6" />
 </svg>

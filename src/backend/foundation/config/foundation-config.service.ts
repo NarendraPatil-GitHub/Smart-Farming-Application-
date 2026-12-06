@@ -16,6 +16,16 @@ export interface FoundationEnvironmentConfig {
   readonly localStoragePersistDir: string;
   readonly dbMigratorUrl: string | null;
   readonly dbAppUserUrl: string | null;
+  readonly sqlHost: string | null;
+  readonly sqlDbName: string | null;
+  readonly sqlAdminUser: string | null;
+  readonly sqlAdminPassword: string | null;
+  readonly sqlAppUser: string | null;
+  readonly sqlAppPassword: string | null;
+  readonly dbCapacityLimitBytes: number;
+  readonly dbCapacityWarnPct: number;
+  readonly dbCapacityCritPct: number;
+  readonly photoDbByteaFallbackEnabled: boolean;
   readonly localDevKmsKekId: string;
   readonly internalDiagnosticsToken: string | null;
   readonly s3Endpoint: string;
@@ -236,64 +246,105 @@ export class FoundationConfigService {
     // Conditional Database Connection URL Validation Based on DB_ENGINE_MODE
     const rawMigratorUrl = rawEnv.DB_MIGRATOR_URL?.trim() || '';
     const rawAppUserUrl = rawEnv.DB_APP_USER_URL?.trim() || '';
+    const sqlHost = rawEnv.SQL_HOST?.trim() || null;
+    const sqlDbName = rawEnv.SQL_DB_NAME?.trim() || null;
+    const sqlAdminUser = rawEnv.SQL_ADMIN_USER?.trim() || null;
+    const sqlAdminPassword = rawEnv.SQL_ADMIN_PASSWORD ?? null;
+    const sqlAppUser = rawEnv.SQL_USER?.trim() || null;
+    const sqlAppPassword = rawEnv.SQL_PASSWORD ?? null;
 
     let dbMigratorUrl: string | null = null;
     let dbAppUserUrl: string | null = null;
 
     if (rawDbEngineMode === 'postgres_native') {
-      if (!rawMigratorUrl) {
+      const hasCloudSqlSocketEnv = Boolean(
+        sqlHost && sqlDbName && sqlAdminUser && sqlAppUser
+      );
+
+      if (!rawMigratorUrl && !hasCloudSqlSocketEnv) {
         throw new FoundationConfigError(
           'ERR_MISSING_DB_MIGRATOR_URL',
-          'DB_MIGRATOR_URL is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the dedicated schema-migrator connection URI.'
+          'DB_MIGRATOR_URL (or Cloud SQL SQL_HOST/SQL_ADMIN_USER) is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the dedicated schema-migrator connection URI.'
         );
       }
-      if (!rawAppUserUrl) {
+      if (!rawAppUserUrl && !hasCloudSqlSocketEnv) {
         throw new FoundationConfigError(
           'ERR_MISSING_DB_APP_USER_URL',
-          'DB_APP_USER_URL is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the least-privilege argon_app_user connection URI.'
+          'DB_APP_USER_URL (or Cloud SQL SQL_HOST/SQL_USER) is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the least-privilege argon_app_user connection URI.'
         );
       }
 
-      const migratorParsed = FoundationConfigService.parsePostgresUrl(
-        rawMigratorUrl,
-        'DB_MIGRATOR_URL'
-      );
-      const appUserParsed = FoundationConfigService.parsePostgresUrl(
-        rawAppUserUrl,
-        'DB_APP_USER_URL'
-      );
-
-      const migratorRole = decodeURIComponent(migratorParsed.username).toLowerCase();
-      const appUserRole = decodeURIComponent(appUserParsed.username).toLowerCase();
-
-      if (FORBIDDEN_SUPERUSER_ROLES.has(appUserRole)) {
-        throw new FoundationConfigError(
-          'ERR_DB_ROLE_SEPARATION_VIOLATION',
-          `REQ-P0-DB-002 Violation: DB_APP_USER_URL cannot connect as superuser role "${appUserRole}". It must use a non-superuser role with NOBYPASSRLS (e.g., argon_app_user).`
+      if (rawMigratorUrl && rawAppUserUrl) {
+        const migratorParsed = FoundationConfigService.parsePostgresUrl(
+          rawMigratorUrl,
+          'DB_MIGRATOR_URL'
         );
-      }
-
-      if (migratorRole === appUserRole || rawMigratorUrl === rawAppUserUrl) {
-        throw new FoundationConfigError(
-          'ERR_DB_ROLE_SEPARATION_VIOLATION',
-          `REQ-P0-DB-002 Violation: DB_MIGRATOR_URL ("${migratorRole}") and DB_APP_USER_URL ("${appUserRole}") must use distinct database principals to enforce schema-owner vs. NOBYPASSRLS runtime separation.`
+        const appUserParsed = FoundationConfigService.parsePostgresUrl(
+          rawAppUserUrl,
+          'DB_APP_USER_URL'
         );
-      }
 
-      if (
-        rawNodeEnv === 'production' &&
-        (rawMigratorUrl.includes('local_dev_') ||
-          rawAppUserUrl.includes('local_dev_'))
-      ) {
-        throw new FoundationConfigError(
-          'ERR_FATAL_DEV_SECRET_IN_PRODUCTION',
-          'SAFE-03 Violation: Local development database passwords ("local_dev_*") are prohibited when NODE_ENV="production".'
-        );
-      }
+        const migratorRole = decodeURIComponent(migratorParsed.username).toLowerCase();
+        const appUserRole = decodeURIComponent(appUserParsed.username).toLowerCase();
 
-      dbMigratorUrl = rawMigratorUrl;
-      dbAppUserUrl = rawAppUserUrl;
+        if (FORBIDDEN_SUPERUSER_ROLES.has(appUserRole)) {
+          throw new FoundationConfigError(
+            'ERR_DB_ROLE_SEPARATION_VIOLATION',
+            `REQ-P0-DB-002 Violation: DB_APP_USER_URL cannot connect as superuser role "${appUserRole}". It must use a non-superuser role with NOBYPASSRLS (e.g., argon_app_user).`
+          );
+        }
+
+        if (migratorRole === appUserRole || rawMigratorUrl === rawAppUserUrl) {
+          throw new FoundationConfigError(
+            'ERR_DB_ROLE_SEPARATION_VIOLATION',
+            `REQ-P0-DB-002 Violation: DB_MIGRATOR_URL ("${migratorRole}") and DB_APP_USER_URL ("${appUserRole}") must use distinct database principals to enforce schema-owner vs. NOBYPASSRLS runtime separation.`
+          );
+        }
+
+        if (
+          rawNodeEnv === 'production' &&
+          (rawMigratorUrl.includes('local_dev_') ||
+            rawAppUserUrl.includes('local_dev_'))
+        ) {
+          throw new FoundationConfigError(
+            'ERR_FATAL_DEV_SECRET_IN_PRODUCTION',
+            'SAFE-03 Violation: Local development database passwords ("local_dev_*") are prohibited when NODE_ENV="production".'
+          );
+        }
+
+        dbMigratorUrl = rawMigratorUrl;
+        dbAppUserUrl = rawAppUserUrl;
+      } else if (hasCloudSqlSocketEnv && sqlAdminUser && sqlAppUser) {
+        const adminRole = sqlAdminUser.toLowerCase();
+        const appRole = sqlAppUser.toLowerCase();
+        if (FORBIDDEN_SUPERUSER_ROLES.has(appRole)) {
+          throw new FoundationConfigError(
+            'ERR_DB_ROLE_SEPARATION_VIOLATION',
+            `REQ-P0-DB-002 Violation: SQL_USER cannot connect as superuser role "${appRole}".`
+          );
+        }
+        if (adminRole === appRole) {
+          throw new FoundationConfigError(
+            'ERR_DB_ROLE_SEPARATION_VIOLATION',
+            `REQ-P0-DB-002 Violation: SQL_ADMIN_USER ("${adminRole}") and SQL_USER ("${appRole}") must be distinct database principals.`
+          );
+        }
+      }
     }
+
+    const dbCapacityLimitBytes = Number.parseInt(
+      rawEnv.DB_CAPACITY_LIMIT_BYTES ?? String(1024 * 1024 * 1024),
+      10
+    );
+    const dbCapacityWarnPct = Number.parseFloat(
+      rawEnv.DB_CAPACITY_WARN_PCT ?? '70'
+    );
+    const dbCapacityCritPct = Number.parseFloat(
+      rawEnv.DB_CAPACITY_CRIT_PCT ?? '85'
+    );
+    const photoDbByteaFallbackEnabled =
+      (rawEnv.PHOTO_DB_BYTEA_FALLBACK_ENABLED ?? 'false').trim().toLowerCase() ===
+      'true';
 
     const rawPort = Number.parseInt(rawEnv.PORT ?? '3000', 10);
     if (Number.isNaN(rawPort) || rawPort <= 0 || rawPort > 65535) {
@@ -363,6 +414,25 @@ export class FoundationConfigService {
       localStoragePersistDir,
       dbMigratorUrl,
       dbAppUserUrl,
+      sqlHost,
+      sqlDbName,
+      sqlAdminUser,
+      sqlAdminPassword,
+      sqlAppUser,
+      sqlAppPassword,
+      dbCapacityLimitBytes:
+        Number.isFinite(dbCapacityLimitBytes) && dbCapacityLimitBytes > 0
+          ? dbCapacityLimitBytes
+          : 1024 * 1024 * 1024,
+      dbCapacityWarnPct:
+        Number.isFinite(dbCapacityWarnPct) && dbCapacityWarnPct > 0
+          ? dbCapacityWarnPct
+          : 70,
+      dbCapacityCritPct:
+        Number.isFinite(dbCapacityCritPct) && dbCapacityCritPct > 0
+          ? dbCapacityCritPct
+          : 85,
+      photoDbByteaFallbackEnabled,
       localDevKmsKekId,
       internalDiagnosticsToken,
       s3Endpoint: rawEnv.S3_ENDPOINT?.trim() || 'http://localhost:9000',

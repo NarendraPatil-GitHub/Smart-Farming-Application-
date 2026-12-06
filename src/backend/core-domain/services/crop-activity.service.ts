@@ -32,6 +32,10 @@ import {
   UpdateCropCycleRequestDto,
   UpdateFarmActivityRequestDto,
 } from '../dto/crop-activity.dto';
+import {
+  KrishiSetuNumericFieldKey,
+  validateKrishiSetuNumericField,
+} from '../../../shared/validation/krishisetu-numeric-validation';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -555,9 +559,6 @@ export class CropActivityService {
       [params.tenantId, params.plotId]
     );
 
-    const newStart = params.sowingDate;
-    const newEnd = params.expectedHarvestDate ?? '9999-12-31';
-
     for (const row of existingRes.rows) {
       if (
         params.excludeCropCycleId &&
@@ -567,17 +568,13 @@ export class CropActivityService {
       }
       const existingStart =
         this.normalizeDateColumn(row.sowing_date) ?? '0000-01-01';
-      const existingEnd =
-        this.normalizeDateColumn(row.expected_harvest_date) ?? '9999-12-31';
 
-      if (newStart <= existingEnd && existingStart <= newEnd) {
-        throwFarmerDomainError({
-          status: HttpStatus.UNPROCESSABLE_ENTITY,
-          errorCode: 'ERR_OVERLAPPING_ACTIVE_CROP_CYCLE',
-          title: 'Plot Already Has an Active Crop',
-          farmerFriendlyDetail: `This plot already has an active crop ("${row.crop_name}", sown on ${existingStart}). Please complete or close the current crop cycle before starting another active crop on the same plot, or save the new crop as PLANNED for a later season.`,
-        });
-      }
+      throwFarmerDomainError({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errorCode: 'ERR_OVERLAPPING_ACTIVE_CROP_CYCLE',
+        title: 'Plot Already Has an Active Crop',
+        farmerFriendlyDetail: `This plot already has an active crop ("${row.crop_name}", sown on ${existingStart}). Please complete or close the current crop cycle before starting another active crop on the same plot, or save the new crop as PLANNED for a later season.`,
+      });
     }
   }
 
@@ -677,6 +674,32 @@ export class CropActivityService {
         plot.farm_id,
         'MODIFY_OPERATIONAL'
       );
+
+      // GC-03 Duplicate crop cycle submission guard (same plot, crop name, season, sowing date in PLANNED/ACTIVE)
+      const duplicateCycleRes = await tx.query<{
+        id: string;
+        crop_name: string;
+        lifecycle_status: string;
+      }>(
+        `SELECT id, crop_name, lifecycle_status
+         FROM public.crop_cycles
+         WHERE tenant_id = $1::UUID
+           AND plot_id = $2::UUID
+           AND UPPER(BTRIM(crop_name)) = UPPER(BTRIM($3))
+           AND season = $4
+           AND sowing_date = $5::DATE
+           AND lifecycle_status IN ('PLANNED', 'ACTIVE')
+         LIMIT 1`,
+        [actor.tenantId, cleanPlotId, cropName, season, sowingDate]
+      );
+      if (duplicateCycleRes.rows[0]) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_CROP_CYCLE',
+          title: 'Crop Cycle Already Exists on Plot',
+          farmerFriendlyDetail: `A ${season} crop cycle for "${cropName}" sown on ${sowingDate} is already ${duplicateCycleRes.rows[0].lifecycle_status.toLowerCase()} on this plot.`,
+        });
+      }
 
       if (initialStatus === 'ACTIVE') {
         await this.assertNoOverlappingActiveCropCycle(tx, {
@@ -1084,34 +1107,126 @@ export class CropActivityService {
   // ============================================================================
   // 2. FARM ACTIVITY RECORDING & TIMELINE
   // ============================================================================
+  private resolveActivityQuantityFieldKey(
+    activityType: FarmActivityType
+  ): KrishiSetuNumericFieldKey {
+    switch (activityType) {
+      case 'IRRIGATION':
+        return 'WATER_VOLUME_LITRES';
+      case 'FERTILIZER_APPLICATION':
+      case 'ORGANIC_MANURE_APPLICATION':
+        return 'FERTILIZER_QUANTITY_KG';
+      case 'PEST_CONTROL':
+      case 'DISEASE_MANAGEMENT':
+      case 'WEED_CONTROL':
+        return 'PESTICIDE_QUANTITY';
+      case 'SOWING_PLANTING':
+        return 'SEED_PLANTING_QUANTITY';
+      default:
+        return 'FERTILIZER_QUANTITY_KG';
+    }
+  }
+
   private validateDurationHoursValue(durationHours: number | undefined): void {
     if (durationHours === undefined || durationHours === null) {
       return;
     }
-    if (
-      typeof durationHours !== 'number' ||
-      !Number.isFinite(durationHours) ||
-      durationHours < 0.1 ||
-      durationHours > 720
-    ) {
+    const validation = validateKrishiSetuNumericField(
+      'IRRIGATION_DURATION_HOURS',
+      durationHours
+    );
+    if (!validation.valid) {
       throwFarmerDomainError({
         status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_ACTIVITY_DURATION',
-        title: 'Invalid Duration',
+        errorCode:
+          validation.errorCode === 'ERR_NUMERIC_TOO_MANY_DECIMALS'
+            ? 'ERR_INVALID_ACTIVITY_DURATION_PRECISION'
+            : 'ERR_INVALID_ACTIVITY_DURATION',
+        title:
+          validation.errorCode === 'ERR_NUMERIC_TOO_MANY_DECIMALS'
+            ? 'Duration Has Too Many Decimal Places'
+            : 'Invalid Duration',
         farmerFriendlyDetail:
+          validation.farmerFriendlyMessage ??
           'Please enter a valid duration between 0.1 and 720 hours (for example 0.5, 1.25, 2.5, or 4 hours).',
       });
     }
-    // Enforce at most 2 decimal places
-    const scaled = durationHours * 100;
-    if (Math.abs(Math.round(scaled) - scaled) > 1e-6) {
+  }
+
+  private validateActivityNumericFields(params: {
+    activityType: FarmActivityType;
+    quantity?: number;
+    durationHours?: number;
+    labourCount?: number;
+    costInr?: number;
+  }): void {
+    if (params.quantity !== undefined && params.quantity !== null) {
+      const qtyFieldKey = this.resolveActivityQuantityFieldKey(
+        params.activityType
+      );
+      const qtyValidation = validateKrishiSetuNumericField(
+        qtyFieldKey,
+        params.quantity
+      );
+      if (!qtyValidation.valid) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_INVALID_ACTIVITY_QUANTITY',
+          title: 'Invalid Quantity',
+          farmerFriendlyDetail:
+            qtyValidation.farmerFriendlyMessage ??
+            'Please enter a valid positive quantity.',
+        });
+      }
+    }
+
+    this.validateDurationHoursValue(params.durationHours);
+
+    if (
+      params.activityType === 'LABOUR_ACTIVITY' &&
+      (params.labourCount === undefined || params.labourCount === null)
+    ) {
       throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_ACTIVITY_DURATION_PRECISION',
-        title: 'Duration Has Too Many Decimal Places',
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: 'ERR_LABOUR_COUNT_REQUIRED',
+        title: 'Enter Number of Workers',
         farmerFriendlyDetail:
-          'Duration in hours can have at most 2 decimal places (for example 0.5, 1.25, 2.5, or 4 hours).',
+          'Please enter how many workers participated in this labour activity.',
       });
+    }
+
+    if (params.labourCount !== undefined && params.labourCount !== null) {
+      const labourValidation = validateKrishiSetuNumericField(
+        'LABOUR_WORKER_COUNT',
+        params.labourCount
+      );
+      if (!labourValidation.valid) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_INVALID_LABOUR_COUNT',
+          title: 'Invalid Number of Workers',
+          farmerFriendlyDetail:
+            labourValidation.farmerFriendlyMessage ??
+            'Please enter a whole number of workers between 1 and 1,000.',
+        });
+      }
+    }
+
+    if (params.costInr !== undefined && params.costInr !== null) {
+      const costValidation = validateKrishiSetuNumericField(
+        'ACTIVITY_COST_INR',
+        params.costInr
+      );
+      if (!costValidation.valid) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_INVALID_ACTIVITY_COST',
+          title: 'Invalid Cost Amount',
+          farmerFriendlyDetail:
+            costValidation.farmerFriendlyMessage ??
+            'Cost in ₹ must be between ₹0 and ₹1,00,00,000 with at most 2 decimal places.',
+        });
+      }
     }
   }
 
@@ -1128,46 +1243,13 @@ export class CropActivityService {
       });
     }
 
-    if (
-      dto.quantity !== undefined &&
-      (!Number.isFinite(dto.quantity) || dto.quantity < 0)
-    ) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_ACTIVITY_QUANTITY',
-        title: 'Invalid Quantity',
-        farmerFriendlyDetail: 'Please enter a valid positive quantity.',
-      });
-    }
-
-    this.validateDurationHoursValue(dto.durationHours);
-
-    if (
-      dto.labourCount !== undefined &&
-      (!Number.isInteger(dto.labourCount) ||
-        dto.labourCount < 1 ||
-        dto.labourCount > 1000)
-    ) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_LABOUR_COUNT',
-        title: 'Invalid Number of Workers',
-        farmerFriendlyDetail:
-          'Please enter a whole number of workers between 1 and 1,000.',
-      });
-    }
-
-    if (
-      dto.costInr !== undefined &&
-      (!Number.isFinite(dto.costInr) || dto.costInr < 0)
-    ) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errorCode: 'ERR_INVALID_ACTIVITY_COST',
-        title: 'Invalid Cost Amount',
-        farmerFriendlyDetail: 'Cost in ₹ cannot be negative.',
-      });
-    }
+    this.validateActivityNumericFields({
+      activityType: dto.activityType,
+      quantity: dto.quantity,
+      durationHours: dto.durationHours,
+      labourCount: dto.labourCount,
+      costInr: dto.costInr,
+    });
 
     if (dto.activityType === 'IRRIGATION') {
       const method = dto.irrigationMethod ?? 'DRIP';
@@ -1210,19 +1292,6 @@ export class CropActivityService {
         title: 'Enter Pest/Disease or Treatment Name',
         farmerFriendlyDetail:
           'Please mention the pest/disease observed or the product used.',
-      });
-    }
-
-    if (
-      dto.activityType === 'LABOUR_ACTIVITY' &&
-      (dto.labourCount === undefined || dto.labourCount < 1)
-    ) {
-      throwFarmerDomainError({
-        status: HttpStatus.BAD_REQUEST,
-        errorCode: 'ERR_LABOUR_COUNT_REQUIRED',
-        title: 'Enter Number of Workers',
-        farmerFriendlyDetail:
-          'Please enter how many workers participated in this labour activity.',
       });
     }
   }
@@ -1327,6 +1396,52 @@ export class CropActivityService {
         };
       }
 
+      // GC-03 Rapid Duplicate Activity Submission Guard (within 60 seconds with identical payload)
+      const normalizedQty =
+        dto.quantity !== undefined ? Number(dto.quantity.toFixed(3)) : null;
+      const normalizedDuration =
+        dto.durationHours !== undefined
+          ? Number(dto.durationHours.toFixed(2))
+          : null;
+      const normalizedMaterial = dto.productOrMaterialName?.trim() || '';
+      const normalizedNotes = dto.descriptionNotes?.trim() || '';
+
+      const rapidDupRes = await tx.query<{ id: string }>(
+        `SELECT id
+         FROM public.farm_activities
+         WHERE tenant_id = $1::UUID
+           AND plot_id = $2::UUID
+           AND crop_cycle_id = $3::UUID
+           AND activity_type = $4
+           AND activity_date = $5::DATE
+           AND COALESCE(quantity, -1) = COALESCE($6::NUMERIC, -1)
+           AND COALESCE(duration_hours, -1) = COALESCE($7::NUMERIC, -1)
+           AND UPPER(BTRIM(COALESCE(product_material_name, ''))) = UPPER(BTRIM($8))
+           AND UPPER(BTRIM(COALESCE(description_notes, ''))) = UPPER(BTRIM($9))
+           AND created_at >= clock_timestamp() - INTERVAL '60 seconds'
+         LIMIT 1`,
+        [
+          actor.tenantId,
+          cleanPlotId,
+          cleanCropCycleId,
+          dto.activityType,
+          activityDate,
+          normalizedQty,
+          normalizedDuration,
+          normalizedMaterial,
+          normalizedNotes,
+        ]
+      );
+      if (rapidDupRes.rows[0]) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_DUPLICATE_ACTIVITY_SUBMISSION',
+          title: 'Duplicate Activity Already Recorded',
+          farmerFriendlyDetail:
+            'This exact farming activity was just recorded moments ago on this plot and crop cycle. Duplicate submission prevented.',
+        });
+      }
+
       const activityId = generateUuidV7();
       const irrigationMethod: IrrigationMethodType | null =
         dto.activityType === 'IRRIGATION'
@@ -1388,7 +1503,9 @@ export class CropActivityService {
             activityId,
             photoInput
           );
-          savedPhotos.push(uploaded);
+          if (!savedPhotos.some((p) => p.photoId === uploaded.photoId)) {
+            savedPhotos.push(uploaded);
+          }
         }
       }
 
@@ -2043,6 +2160,14 @@ export class CropActivityService {
         curr.farm_id,
         'RECORD_OPERATIONAL_ACTIVITY'
       );
+
+      this.validateActivityNumericFields({
+        activityType: curr.activity_type,
+        quantity: dto.quantity,
+        durationHours: dto.durationHours,
+        labourCount: dto.labourCount,
+        costInr: dto.costInr,
+      });
 
       const nextDate = dto.activityDate
         ? this.assertValidIsoDate(dto.activityDate, 'activity date')
