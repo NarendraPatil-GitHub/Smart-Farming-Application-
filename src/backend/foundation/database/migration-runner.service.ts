@@ -92,8 +92,12 @@ export class MigrationRunnerService implements OnModuleInit {
   ): Promise<MigrationSummaryReport> {
     await this.ensureLedgerTable();
 
-    const migrationsDir =
+    const primaryMigrationsDir =
       customMigrationsDir ?? resolve(process.cwd(), 'migrations');
+    const distMigrationsDir = resolve(process.cwd(), 'dist', 'migrations');
+    const migrationsDir = existsSync(primaryMigrationsDir)
+      ? primaryMigrationsDir
+      : distMigrationsDir;
 
     if (!existsSync(migrationsDir)) {
       this.lastReport = {

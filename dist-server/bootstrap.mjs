@@ -381,20 +381,24 @@ import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
-  mkdirSync,
+  mkdirSync as mkdirSync2,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
-  unlinkSync,
-  writeFileSync
+  unlinkSync as unlinkSync2,
+  writeFileSync as writeFileSync2
 } from "node:fs";
-import { resolve } from "node:path";
+import { tmpdir as tmpdir2 } from "node:os";
+import { resolve as resolve2 } from "node:path";
 import { Inject, Injectable as Injectable2 } from "@nestjs/common";
 import { PGlite } from "@electric-sql/pglite";
 import { Pool } from "pg";
 
 // src/backend/foundation/config/foundation-config.service.ts
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
 import { Injectable } from "@nestjs/common";
 var FoundationConfigError = class extends Error {
   constructor(errorCode, message) {
@@ -548,52 +552,89 @@ var FoundationConfigService = class {
     }
     const rawMigratorUrl = rawEnv.DB_MIGRATOR_URL?.trim() || "";
     const rawAppUserUrl = rawEnv.DB_APP_USER_URL?.trim() || "";
+    const sqlHost = rawEnv.SQL_HOST?.trim() || null;
+    const sqlDbName = rawEnv.SQL_DB_NAME?.trim() || null;
+    const sqlAdminUser = rawEnv.SQL_ADMIN_USER?.trim() || null;
+    const sqlAdminPassword = rawEnv.SQL_ADMIN_PASSWORD ?? null;
+    const sqlAppUser = rawEnv.SQL_USER?.trim() || null;
+    const sqlAppPassword = rawEnv.SQL_PASSWORD ?? null;
     let dbMigratorUrl = null;
     let dbAppUserUrl = null;
     if (rawDbEngineMode === "postgres_native") {
-      if (!rawMigratorUrl) {
+      const hasCloudSqlSocketEnv = Boolean(
+        sqlHost && sqlDbName && sqlAdminUser && sqlAppUser
+      );
+      if (!rawMigratorUrl && !hasCloudSqlSocketEnv) {
         throw new FoundationConfigError(
           "ERR_MISSING_DB_MIGRATOR_URL",
-          'DB_MIGRATOR_URL is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the dedicated schema-migrator connection URI.'
+          'DB_MIGRATOR_URL (or Cloud SQL SQL_HOST/SQL_ADMIN_USER) is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the dedicated schema-migrator connection URI.'
         );
       }
-      if (!rawAppUserUrl) {
+      if (!rawAppUserUrl && !hasCloudSqlSocketEnv) {
         throw new FoundationConfigError(
           "ERR_MISSING_DB_APP_USER_URL",
-          'DB_APP_USER_URL is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the least-privilege argon_app_user connection URI.'
+          'DB_APP_USER_URL (or Cloud SQL SQL_HOST/SQL_USER) is mandatory when DB_ENGINE_MODE="postgres_native". Do not use fake fallback URLs; supply the least-privilege argon_app_user connection URI.'
         );
       }
-      const migratorParsed = FoundationConfigService.parsePostgresUrl(
-        rawMigratorUrl,
-        "DB_MIGRATOR_URL"
-      );
-      const appUserParsed = FoundationConfigService.parsePostgresUrl(
-        rawAppUserUrl,
-        "DB_APP_USER_URL"
-      );
-      const migratorRole = decodeURIComponent(migratorParsed.username).toLowerCase();
-      const appUserRole = decodeURIComponent(appUserParsed.username).toLowerCase();
-      if (FORBIDDEN_SUPERUSER_ROLES.has(appUserRole)) {
-        throw new FoundationConfigError(
-          "ERR_DB_ROLE_SEPARATION_VIOLATION",
-          `REQ-P0-DB-002 Violation: DB_APP_USER_URL cannot connect as superuser role "${appUserRole}". It must use a non-superuser role with NOBYPASSRLS (e.g., argon_app_user).`
+      if (rawMigratorUrl && rawAppUserUrl) {
+        const migratorParsed = FoundationConfigService.parsePostgresUrl(
+          rawMigratorUrl,
+          "DB_MIGRATOR_URL"
         );
-      }
-      if (migratorRole === appUserRole || rawMigratorUrl === rawAppUserUrl) {
-        throw new FoundationConfigError(
-          "ERR_DB_ROLE_SEPARATION_VIOLATION",
-          `REQ-P0-DB-002 Violation: DB_MIGRATOR_URL ("${migratorRole}") and DB_APP_USER_URL ("${appUserRole}") must use distinct database principals to enforce schema-owner vs. NOBYPASSRLS runtime separation.`
+        const appUserParsed = FoundationConfigService.parsePostgresUrl(
+          rawAppUserUrl,
+          "DB_APP_USER_URL"
         );
+        const migratorRole = decodeURIComponent(migratorParsed.username).toLowerCase();
+        const appUserRole = decodeURIComponent(appUserParsed.username).toLowerCase();
+        if (FORBIDDEN_SUPERUSER_ROLES.has(appUserRole)) {
+          throw new FoundationConfigError(
+            "ERR_DB_ROLE_SEPARATION_VIOLATION",
+            `REQ-P0-DB-002 Violation: DB_APP_USER_URL cannot connect as superuser role "${appUserRole}". It must use a non-superuser role with NOBYPASSRLS (e.g., argon_app_user).`
+          );
+        }
+        if (migratorRole === appUserRole || rawMigratorUrl === rawAppUserUrl) {
+          throw new FoundationConfigError(
+            "ERR_DB_ROLE_SEPARATION_VIOLATION",
+            `REQ-P0-DB-002 Violation: DB_MIGRATOR_URL ("${migratorRole}") and DB_APP_USER_URL ("${appUserRole}") must use distinct database principals to enforce schema-owner vs. NOBYPASSRLS runtime separation.`
+          );
+        }
+        if (rawNodeEnv === "production" && (rawMigratorUrl.includes("local_dev_") || rawAppUserUrl.includes("local_dev_"))) {
+          throw new FoundationConfigError(
+            "ERR_FATAL_DEV_SECRET_IN_PRODUCTION",
+            'SAFE-03 Violation: Local development database passwords ("local_dev_*") are prohibited when NODE_ENV="production".'
+          );
+        }
+        dbMigratorUrl = rawMigratorUrl;
+        dbAppUserUrl = rawAppUserUrl;
+      } else if (hasCloudSqlSocketEnv && sqlAdminUser && sqlAppUser) {
+        const adminRole = sqlAdminUser.toLowerCase();
+        const appRole = sqlAppUser.toLowerCase();
+        if (FORBIDDEN_SUPERUSER_ROLES.has(appRole)) {
+          throw new FoundationConfigError(
+            "ERR_DB_ROLE_SEPARATION_VIOLATION",
+            `REQ-P0-DB-002 Violation: SQL_USER cannot connect as superuser role "${appRole}".`
+          );
+        }
+        if (adminRole === appRole) {
+          throw new FoundationConfigError(
+            "ERR_DB_ROLE_SEPARATION_VIOLATION",
+            `REQ-P0-DB-002 Violation: SQL_ADMIN_USER ("${adminRole}") and SQL_USER ("${appRole}") must be distinct database principals.`
+          );
+        }
       }
-      if (rawNodeEnv === "production" && (rawMigratorUrl.includes("local_dev_") || rawAppUserUrl.includes("local_dev_"))) {
-        throw new FoundationConfigError(
-          "ERR_FATAL_DEV_SECRET_IN_PRODUCTION",
-          'SAFE-03 Violation: Local development database passwords ("local_dev_*") are prohibited when NODE_ENV="production".'
-        );
-      }
-      dbMigratorUrl = rawMigratorUrl;
-      dbAppUserUrl = rawAppUserUrl;
     }
+    const dbCapacityLimitBytes = Number.parseInt(
+      rawEnv.DB_CAPACITY_LIMIT_BYTES ?? String(1024 * 1024 * 1024),
+      10
+    );
+    const dbCapacityWarnPct = Number.parseFloat(
+      rawEnv.DB_CAPACITY_WARN_PCT ?? "70"
+    );
+    const dbCapacityCritPct = Number.parseFloat(
+      rawEnv.DB_CAPACITY_CRIT_PCT ?? "85"
+    );
+    const photoDbByteaFallbackEnabled = (rawEnv.PHOTO_DB_BYTEA_FALLBACK_ENABLED ?? "false").trim().toLowerCase() === "true";
     const rawPort = Number.parseInt(rawEnv.PORT ?? "3000", 10);
     if (Number.isNaN(rawPort) || rawPort <= 0 || rawPort > 65535) {
       throw new FoundationConfigError(
@@ -618,7 +659,7 @@ var FoundationConfigService = class {
     if (rawLocalStorageDir) {
       localStoragePersistDir = rawLocalStorageDir;
     } else if (defaultPersistMode) {
-      localStoragePersistDir = "/data/KrishiSetu";
+      localStoragePersistDir = FoundationConfigService.selectWritableDefaultPersistDir();
     } else {
       localStoragePersistDir = "memory://";
     }
@@ -636,6 +677,13 @@ var FoundationConfigService = class {
     } else {
       pgliteDataDir = "memory://";
     }
+    if (localStoragePersistDir !== "memory://" && !FoundationConfigService.canReadWriteDirectory(localStoragePersistDir)) {
+      localStoragePersistDir = FoundationConfigService.selectWritableDefaultPersistDir();
+    }
+    if (pgliteDataDir !== "memory://" && !FoundationConfigService.canReadWriteDirectory(pgliteDataDir)) {
+      const fallbackRoot = localStoragePersistDir !== "memory://" && FoundationConfigService.canReadWriteDirectory(localStoragePersistDir) ? localStoragePersistDir.replace(/\/+$/, "") : FoundationConfigService.selectWritableDefaultPersistDir();
+      pgliteDataDir = `${fallbackRoot}/pglite`;
+    }
     return {
       nodeEnv: rawNodeEnv,
       port: rawPort,
@@ -647,6 +695,16 @@ var FoundationConfigService = class {
       localStoragePersistDir,
       dbMigratorUrl,
       dbAppUserUrl,
+      sqlHost,
+      sqlDbName,
+      sqlAdminUser,
+      sqlAdminPassword,
+      sqlAppUser,
+      sqlAppPassword,
+      dbCapacityLimitBytes: Number.isFinite(dbCapacityLimitBytes) && dbCapacityLimitBytes > 0 ? dbCapacityLimitBytes : 1024 * 1024 * 1024,
+      dbCapacityWarnPct: Number.isFinite(dbCapacityWarnPct) && dbCapacityWarnPct > 0 ? dbCapacityWarnPct : 70,
+      dbCapacityCritPct: Number.isFinite(dbCapacityCritPct) && dbCapacityCritPct > 0 ? dbCapacityCritPct : 85,
+      photoDbByteaFallbackEnabled,
       localDevKmsKekId,
       internalDiagnosticsToken,
       s3Endpoint: rawEnv.S3_ENDPOINT?.trim() || "http://localhost:9000",
@@ -656,6 +714,38 @@ var FoundationConfigService = class {
       s3AuditWormBucket: rawEnv.S3_AUDIT_WORM_BUCKET?.trim() || "krishisetu-audit-worm",
       s3AuditWormRetentionDays
     };
+  }
+  static canReadWriteDirectory(dirPath) {
+    if (!dirPath || dirPath === "memory://") {
+      return true;
+    }
+    try {
+      const resolved = resolve(process.cwd(), dirPath);
+      mkdirSync(resolved, { recursive: true });
+      const probePath = resolve(
+        resolved,
+        `.krishisetu-write-probe-${process.pid}-${Date.now()}`
+      );
+      writeFileSync(probePath, "ok", "utf8");
+      unlinkSync(probePath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  static selectWritableDefaultPersistDir() {
+    const uidSuffix = typeof process.getuid === "function" ? String(process.getuid()) : "app";
+    const candidates = [
+      "/data/KrishiSetu",
+      resolve(tmpdir(), "krishisetu-runtime-data"),
+      resolve(tmpdir(), `krishisetu-runtime-data-${uidSuffix}`)
+    ];
+    for (const candidate of candidates) {
+      if (FoundationConfigService.canReadWriteDirectory(candidate) && FoundationConfigService.canReadWriteDirectory(`${candidate}/pglite`)) {
+        return candidate;
+      }
+    }
+    return resolve(tmpdir(), `krishisetu-runtime-data-${uidSuffix}`);
   }
 };
 FoundationConfigService = __decorateClass([
@@ -699,14 +789,14 @@ var DatabaseFoundationService = class {
     if (rawDataDir === "memory://") {
       return "memory://";
     }
-    return resolve(process.cwd(), rawDataDir);
+    return resolve2(process.cwd(), rawDataDir);
   }
   getResolvedLocalStoragePersistDir() {
     const rawStorageDir = this.configService.config.localStoragePersistDir?.trim() || "memory://";
     if (rawStorageDir === "memory://") {
       return "memory://";
     }
-    return resolve(process.cwd(), rawStorageDir);
+    return resolve2(process.cwd(), rawStorageDir);
   }
   /**
    * Resolves the durable workspace-backed mirror directory inside `/app/applet/.krishisetu-storage`
@@ -720,20 +810,28 @@ var DatabaseFoundationService = class {
       if (explicitMirror === "disabled" || explicitMirror === "memory://") {
         return null;
       }
-      return resolve(process.cwd(), explicitMirror);
+      return resolve2(process.cwd(), explicitMirror);
     }
-    const pgliteDir = this.getResolvedPgliteDir();
-    if (pgliteDir === "memory://" || pgliteDir.startsWith("/tmp/")) {
+    const runtimeFallbackRoot = resolve2(tmpdir2(), "krishisetu-runtime-data");
+    if (this.configService.config.dbEngineMode === "postgres_native") {
+      const storageDir = this.getResolvedLocalStoragePersistDir();
+      if (storageDir !== "memory://" && (!storageDir.startsWith("/tmp/") || storageDir.startsWith(runtimeFallbackRoot))) {
+        return resolve2(process.cwd(), ".krishisetu-storage");
+      }
       return null;
     }
-    return resolve(process.cwd(), ".krishisetu-storage");
+    const pgliteDir = this.getResolvedPgliteDir();
+    if (pgliteDir === "memory://" || pgliteDir.startsWith("/tmp/") && !pgliteDir.startsWith(runtimeFallbackRoot)) {
+      return null;
+    }
+    return resolve2(process.cwd(), ".krishisetu-storage");
   }
   getDurableSnapshotPath() {
     const mirrorDir = this.getDurableWorkspaceMirrorDir();
     if (!mirrorDir) {
       return null;
     }
-    return resolve(mirrorDir, "durable-ledger-snapshot.json");
+    return resolve2(mirrorDir, "durable-ledger-snapshot.json");
   }
   getLastReadWriteTimestamps() {
     return {
@@ -742,7 +840,7 @@ var DatabaseFoundationService = class {
     };
   }
   cleanStalePostmasterPid(pgliteDir) {
-    const pidFile = resolve(pgliteDir, "postmaster.pid");
+    const pidFile = resolve2(pgliteDir, "postmaster.pid");
     if (!existsSync(pidFile)) {
       return;
     }
@@ -751,21 +849,21 @@ var DatabaseFoundationService = class {
       const firstLine = content.split(/\r?\n/)[0]?.trim();
       const recordedPid = Number.parseInt(firstLine ?? "", 10);
       if (!Number.isFinite(recordedPid) || recordedPid <= 0) {
-        unlinkSync(pidFile);
+        unlinkSync2(pidFile);
         return;
       }
       if (recordedPid !== process.pid) {
         try {
           process.kill(recordedPid, 0);
         } catch {
-          unlinkSync(pidFile);
+          unlinkSync2(pidFile);
         }
       }
     } catch {
     }
   }
   ensureRequiredPgDataSubdirectories(resolvedDir) {
-    if (!existsSync(resolve(resolvedDir, "PG_VERSION"))) {
+    if (!existsSync(resolve2(resolvedDir, "PG_VERSION"))) {
       return;
     }
     const requiredSubdirs = [
@@ -791,7 +889,7 @@ var DatabaseFoundationService = class {
       "pg_xact"
     ];
     for (const sub of requiredSubdirs) {
-      mkdirSync(resolve(resolvedDir, sub), { recursive: true });
+      mkdirSync2(resolve2(resolvedDir, sub), { recursive: true });
     }
   }
   restoreFromDurableWorkspaceMirrorBeforeOpen(resolvedDir) {
@@ -799,25 +897,31 @@ var DatabaseFoundationService = class {
     if (!mirrorBaseDir) {
       return;
     }
-    mkdirSync(mirrorBaseDir, { recursive: true });
-    const legacyMirrorPgliteDir = resolve(mirrorBaseDir, "pglite");
-    if (existsSync(legacyMirrorPgliteDir) && resolve(legacyMirrorPgliteDir) !== resolve(resolvedDir)) {
+    try {
+      mkdirSync2(mirrorBaseDir, { recursive: true });
+    } catch {
+    }
+    const legacyMirrorPgliteDir = resolve2(mirrorBaseDir, "pglite");
+    if (existsSync(legacyMirrorPgliteDir) && resolve2(legacyMirrorPgliteDir) !== resolve2(resolvedDir)) {
       try {
         rmSync(legacyMirrorPgliteDir, { recursive: true, force: true });
       } catch {
       }
     }
     const primaryObjDir = this.getResolvedLocalStoragePersistDir();
-    const mirrorObjDir = resolve(mirrorBaseDir, "objects");
-    if (primaryObjDir !== "memory://" && existsSync(mirrorObjDir) && resolve(primaryObjDir) !== resolve(mirrorObjDir)) {
-      mkdirSync(primaryObjDir, { recursive: true });
-      for (const entry of readdirSync(mirrorObjDir)) {
-        if (entry.endsWith(".bin") || entry.endsWith(".meta.json")) {
-          const destPath = resolve(primaryObjDir, entry);
-          if (!existsSync(destPath)) {
-            cpSync(resolve(mirrorObjDir, entry), destPath, { force: true });
+    const mirrorObjDir = resolve2(mirrorBaseDir, "objects");
+    if (primaryObjDir !== "memory://" && existsSync(mirrorObjDir) && resolve2(primaryObjDir) !== resolve2(mirrorObjDir)) {
+      try {
+        mkdirSync2(primaryObjDir, { recursive: true });
+        for (const entry of readdirSync(mirrorObjDir)) {
+          if (entry.endsWith(".bin") || entry.endsWith(".meta.json")) {
+            const destPath = resolve2(primaryObjDir, entry);
+            if (!existsSync(destPath)) {
+              cpSync(resolve2(mirrorObjDir, entry), destPath, { force: true });
+            }
           }
         }
+      } catch {
       }
     }
   }
@@ -829,17 +933,30 @@ var DatabaseFoundationService = class {
         await this.pgliteInstance.waitReady;
       } else {
         this.restoreFromDurableWorkspaceMirrorBeforeOpen(resolvedDir);
-        mkdirSync(resolvedDir, { recursive: true });
-        this.ensureRequiredPgDataSubdirectories(resolvedDir);
-        this.cleanStalePostmasterPid(resolvedDir);
         try {
+          mkdirSync2(resolvedDir, { recursive: true });
+          this.ensureRequiredPgDataSubdirectories(resolvedDir);
+          this.cleanStalePostmasterPid(resolvedDir);
           this.pgliteInstance = new PGlite(resolvedDir);
           await this.pgliteInstance.waitReady;
         } catch {
-          rmSync(resolvedDir, { recursive: true, force: true });
-          mkdirSync(resolvedDir, { recursive: true });
-          this.pgliteInstance = new PGlite(resolvedDir);
-          await this.pgliteInstance.waitReady;
+          try {
+            rmSync(resolvedDir, { recursive: true, force: true });
+            mkdirSync2(resolvedDir, { recursive: true });
+            this.pgliteInstance = new PGlite(resolvedDir);
+            await this.pgliteInstance.waitReady;
+          } catch {
+            const uidSuffix = typeof process.getuid === "function" ? String(process.getuid()) : "app";
+            const userFallbackDir = resolve2(
+              tmpdir2(),
+              "krishisetu-runtime-data",
+              `pglite-${uidSuffix}`
+            );
+            mkdirSync2(userFallbackDir, { recursive: true });
+            this.cleanStalePostmasterPid(userFallbackDir);
+            this.pgliteInstance = new PGlite(userFallbackDir);
+            await this.pgliteInstance.waitReady;
+          }
         }
       }
     }
@@ -847,34 +964,62 @@ var DatabaseFoundationService = class {
   }
   getMigratorPool() {
     if (!this.migratorPool) {
-      const migratorUrl = this.configService.config.dbMigratorUrl;
-      if (!migratorUrl) {
+      const cfg = this.configService.config;
+      if (cfg.dbMigratorUrl) {
+        this.migratorPool = new Pool({
+          connectionString: cfg.dbMigratorUrl,
+          max: 4,
+          idleTimeoutMillis: 3e4,
+          connectionTimeoutMillis: 15e3
+        });
+      } else if (cfg.sqlHost && cfg.sqlAdminUser && cfg.sqlDbName) {
+        this.migratorPool = new Pool({
+          user: cfg.sqlAdminUser,
+          password: cfg.sqlAdminPassword ?? void 0,
+          database: cfg.sqlDbName,
+          host: cfg.sqlHost,
+          max: 4,
+          idleTimeoutMillis: 3e4,
+          connectionTimeoutMillis: 15e3
+        });
+      } else {
         throw new FoundationConfigError(
           "ERR_MISSING_DB_MIGRATOR_URL",
-          "Cannot initialize native PostgreSQL migrator connection pool without a valid DB_MIGRATOR_URL."
+          "Cannot initialize native PostgreSQL migrator connection pool without a valid DB_MIGRATOR_URL or Cloud SQL SQL_HOST/SQL_ADMIN_USER."
         );
       }
-      this.migratorPool = new Pool({
-        connectionString: migratorUrl,
-        max: 4,
-        idleTimeoutMillis: 1e4
+      this.migratorPool.on("error", () => {
       });
     }
     return this.migratorPool;
   }
   getAppUserPool() {
     if (!this.appUserPool) {
-      const appUserUrl = this.configService.config.dbAppUserUrl;
-      if (!appUserUrl) {
+      const cfg = this.configService.config;
+      if (cfg.dbAppUserUrl) {
+        this.appUserPool = new Pool({
+          connectionString: cfg.dbAppUserUrl,
+          max: 10,
+          idleTimeoutMillis: 3e4,
+          connectionTimeoutMillis: 15e3
+        });
+      } else if (cfg.sqlHost && cfg.sqlAppUser && cfg.sqlDbName) {
+        this.appUserPool = new Pool({
+          user: cfg.sqlAppUser,
+          password: cfg.sqlAppPassword ?? void 0,
+          database: cfg.sqlDbName,
+          host: cfg.sqlHost,
+          max: 10,
+          idleTimeoutMillis: 3e4,
+          connectionTimeoutMillis: 15e3
+        });
+      } else {
         throw new FoundationConfigError(
           "ERR_MISSING_DB_APP_USER_URL",
-          "Cannot initialize native PostgreSQL runtime connection pool without a valid DB_APP_USER_URL."
+          "Cannot initialize native PostgreSQL runtime connection pool without a valid DB_APP_USER_URL or Cloud SQL SQL_HOST/SQL_USER."
         );
       }
-      this.appUserPool = new Pool({
-        connectionString: appUserUrl,
-        max: 10,
-        idleTimeoutMillis: 1e4
+      this.appUserPool.on("error", () => {
       });
     }
     return this.appUserPool;
@@ -1050,6 +1195,9 @@ var DatabaseFoundationService = class {
       }
       const outcome = await callback(txClient);
       await client.query("COMMIT");
+      if (mutatedInTx) {
+        await this.syncDiskObjectsIntoDatabaseBlobs().catch(() => void 0);
+      }
       return outcome;
     } catch (err) {
       await client.query("ROLLBACK");
@@ -1084,8 +1232,16 @@ var DatabaseFoundationService = class {
       await this.syncDiskObjectsIntoDatabaseBlobs();
       const tablesPayload = {};
       for (const tableName of SNAPSHOT_RELATIONAL_TABLES_IN_FK_ORDER) {
-        const res = await this.queryAsMigrator(`SELECT to_jsonb(t) AS row_json FROM public.${tableName} t`);
-        tablesPayload[tableName] = res.rows.map((r) => r.row_json);
+        try {
+          const res = await this.queryAsMigrator(
+            "SELECT row_json FROM public.app_migrator_export_table_rows($1)",
+            [tableName]
+          );
+          tablesPayload[tableName] = res.rows.map((r) => r.row_json);
+        } catch {
+          const res = await this.queryAsMigrator(`SELECT to_jsonb(t) AS row_json FROM public.${tableName} t`);
+          tablesPayload[tableName] = res.rows.map((r) => r.row_json);
+        }
       }
       const blobRes = await this.queryAsMigrator(
         `SELECT
@@ -1117,9 +1273,9 @@ var DatabaseFoundationService = class {
         tables: tablesPayload,
         storageBlobs: blobRes.rows
       };
-      mkdirSync(mirrorBaseDir, { recursive: true });
+      mkdirSync2(mirrorBaseDir, { recursive: true });
       const tmpPath = `${snapshotPath}.tmp.${process.pid}`;
-      writeFileSync(tmpPath, JSON.stringify(payload), "utf8");
+      writeFileSync2(tmpPath, JSON.stringify(payload), "utf8");
       renameSync(tmpPath, snapshotPath);
       if (this.configService.config.dbEngineMode === "pglite_wasm") {
         const db = await this.getPglite();
@@ -1138,17 +1294,18 @@ var DatabaseFoundationService = class {
     }
     const mirrorBaseDir = this.getDurableWorkspaceMirrorDir();
     if (mirrorBaseDir) {
-      const mirrorObjDir = resolve(mirrorBaseDir, "objects");
+      const mirrorObjDir = resolve2(mirrorBaseDir, "objects");
       if (existsSync(mirrorObjDir)) {
         candidateDirs.push(mirrorObjDir);
       }
     }
+    const storeByteaInDb = this.configService.config.dbEngineMode === "pglite_wasm" || this.configService.config.photoDbByteaFallbackEnabled;
     for (const dir of candidateDirs) {
       const files = readdirSync(dir).filter((f) => f.endsWith(".meta.json"));
       for (const metaFile of files) {
         const keyHash = metaFile.slice(0, -".meta.json".length);
-        const metaPath = resolve(dir, metaFile);
-        const binPath = resolve(dir, `${keyHash}.bin`);
+        const metaPath = resolve2(dir, metaFile);
+        const binPath = resolve2(dir, `${keyHash}.bin`);
         if (!existsSync(binPath)) {
           continue;
         }
@@ -1176,7 +1333,8 @@ var DatabaseFoundationService = class {
                custom_metadata,
                binary_content
              ) VALUES (
-               $1, $2::UUID, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::JSONB, decode($13, 'base64')
+               $1, $2::UUID, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::JSONB,
+               CASE WHEN $13::TEXT IS NULL THEN NULL ELSE decode($13, 'base64') END
              )
              ON CONFLICT (scoped_object_key) DO NOTHING`,
             [
@@ -1192,7 +1350,7 @@ var DatabaseFoundationService = class {
               Boolean(meta.wormComplianceLocked),
               meta.wormRetainUntilEpochMs ?? null,
               JSON.stringify(meta.customMetadata ?? {}),
-              binaryBuffer.toString("base64")
+              storeByteaInDb ? binaryBuffer.toString("base64") : null
             ]
           );
         } catch {
@@ -1201,6 +1359,9 @@ var DatabaseFoundationService = class {
     }
   }
   materializeBlobToDiskDirectories(blob) {
+    if (!blob.binary_base64 || blob.binary_base64.trim().length === 0) {
+      return;
+    }
     const keyHash = createHash("sha256").update(blob.scoped_object_key, "utf8").digest("hex");
     const metadata = {
       provider: "MockFileObjectStorageAdapter",
@@ -1230,28 +1391,32 @@ var DatabaseFoundationService = class {
     }
     const mirrorBaseDir = this.getDurableWorkspaceMirrorDir();
     if (mirrorBaseDir) {
-      targetDirs.push(resolve(mirrorBaseDir, "objects"));
+      targetDirs.push(resolve2(mirrorBaseDir, "objects"));
     }
     for (const dir of targetDirs) {
-      mkdirSync(dir, { recursive: true });
-      const metaPath = resolve(dir, `${keyHash}.meta.json`);
-      const binPath = resolve(dir, `${keyHash}.bin`);
-      if (!existsSync(metaPath) || !existsSync(binPath)) {
-        writeFileSync(metaPath, JSON.stringify(metadata, null, 2), "utf8");
-        writeFileSync(binPath, binaryBuffer);
+      try {
+        mkdirSync2(dir, { recursive: true });
+        const metaPath = resolve2(dir, `${keyHash}.meta.json`);
+        const binPath = resolve2(dir, `${keyHash}.bin`);
+        if (!existsSync(metaPath) || !existsSync(binPath)) {
+          writeFileSync2(metaPath, JSON.stringify(metadata, null, 2), "utf8");
+          writeFileSync2(binPath, binaryBuffer);
+        }
+      } catch {
       }
     }
   }
   /**
    * Called by `MigrationRunnerService` after all migrations are applied.
    * Reconciles any records and binary photo blobs from `durable-ledger-snapshot.json`
-   * (`ON CONFLICT DO NOTHING`) and ensures all binary objects in `public.storage_object_blobs`
-   * are materialized on disk in both `/data/KrishiSetu` and `/app/applet/.krishisetu-storage/objects`.
+   * (`ON CONFLICT DO NOTHING`) and ensures all binary objects are materialized on disk
+   * in both `/data/KrishiSetu` and `/app/applet/.krishisetu-storage/objects`.
    */
   async reconcileDurableSnapshotIfNeeded() {
     const snapshotPath = this.getDurableSnapshotPath();
     let restoredRowCount = 0;
     let restoredBlobCount = 0;
+    const storeByteaInDb = this.configService.config.dbEngineMode === "pglite_wasm" || this.configService.config.photoDbByteaFallbackEnabled;
     if (snapshotPath && existsSync(snapshotPath)) {
       try {
         const snapshot = JSON.parse(
@@ -1261,13 +1426,21 @@ var DatabaseFoundationService = class {
           for (const tableName of SNAPSHOT_RELATIONAL_TABLES_IN_FK_ORDER) {
             const rows = snapshot.tables?.[tableName] ?? [];
             for (const rowObj of rows) {
-              const res = await this.queryAsMigrator(
-                `INSERT INTO public.${tableName}
-                 SELECT * FROM jsonb_populate_record(NULL::public.${tableName}, $1::jsonb)
-                 ON CONFLICT DO NOTHING`,
-                [JSON.stringify(rowObj)]
-              );
-              restoredRowCount += res.rowCount;
+              try {
+                const res = await this.queryAsMigrator(
+                  "SELECT public.app_migrator_reconcile_table_row($1, $2::jsonb) AS inserted",
+                  [tableName, JSON.stringify(rowObj)]
+                );
+                restoredRowCount += Number(res.rows[0]?.inserted ?? 0);
+              } catch {
+                const res = await this.queryAsMigrator(
+                  `INSERT INTO public.${tableName}
+                   SELECT * FROM jsonb_populate_record(NULL::public.${tableName}, $1::jsonb)
+                   ON CONFLICT DO NOTHING`,
+                  [JSON.stringify(rowObj)]
+                );
+                restoredRowCount += res.rowCount;
+              }
             }
           }
           for (const blob of snapshot.storageBlobs ?? []) {
@@ -1290,14 +1463,15 @@ var DatabaseFoundationService = class {
                  updated_at
                ) VALUES (
                  $1, $2::UUID, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::JSONB,
-                 decode($13, 'base64'), $14::TIMESTAMPTZ, $15::TIMESTAMPTZ
+                 CASE WHEN $13::TEXT IS NULL THEN NULL ELSE decode($13, 'base64') END,
+                 $14::TIMESTAMPTZ, $15::TIMESTAMPTZ
                )
                ON CONFLICT (scoped_object_key) DO NOTHING`,
               [
                 blob.scoped_object_key,
                 blob.tenant_id,
                 blob.bucket_name,
-                blob.bucket_purpose,
+                blob.bucketPurpose ?? blob.bucket_purpose,
                 blob.object_key,
                 blob.mime_type,
                 blob.size_bytes,
@@ -1306,7 +1480,7 @@ var DatabaseFoundationService = class {
                 Boolean(blob.worm_compliance_locked),
                 blob.worm_retain_until_epoch_ms ?? null,
                 JSON.stringify(blob.custom_metadata ?? {}),
-                blob.binary_base64,
+                storeByteaInDb ? blob.binary_base64 : null,
                 blob.created_at,
                 blob.updated_at
               ]
@@ -1336,7 +1510,8 @@ var DatabaseFoundationService = class {
            encode(binary_content, 'base64') AS binary_base64,
            created_at::TEXT AS created_at,
            updated_at::TEXT AS updated_at
-         FROM public.storage_object_blobs`
+         FROM public.storage_object_blobs
+         WHERE binary_content IS NOT NULL`
       );
       for (const blob of dbBlobs.rows) {
         this.materializeBlobToDiskDirectories(blob);
@@ -1411,6 +1586,72 @@ var DatabaseFoundationService = class {
       ),
       lastSuccessfulReadAtIso: this.lastSuccessfulReadAtIso,
       lastSuccessfulWriteAtIso: this.lastSuccessfulWriteAtIso
+    };
+  }
+  async probeCapacityUsage() {
+    const cfg = this.configService.config;
+    const limitBytes = cfg.dbCapacityLimitBytes;
+    const warnPct = cfg.dbCapacityWarnPct;
+    const critPct = cfg.dbCapacityCritPct;
+    let databaseName = cfg.sqlDbName ?? "postgres";
+    let totalDatabaseBytes = 0;
+    let totalDatabasePretty = "0 B";
+    let relationalTablesBytes = 0;
+    let photoBlobTableBytes = 0;
+    let photoBlobCount = 0;
+    let activeConnections = 1;
+    let maxConnections = 50;
+    try {
+      const res = await this.query("SELECT * FROM public.app_probe_database_capacity_metrics()");
+      const row = res.rows[0];
+      if (row) {
+        databaseName = row.database_name || databaseName;
+        totalDatabaseBytes = Number(row.total_database_bytes ?? 0);
+        totalDatabasePretty = row.total_database_pretty || "0 B";
+        relationalTablesBytes = Number(row.relational_tables_bytes ?? 0);
+        photoBlobTableBytes = Number(row.photo_blob_table_bytes ?? 0);
+        photoBlobCount = Number(row.photo_blob_count ?? 0);
+        activeConnections = Number(row.active_connections ?? 1);
+        maxConnections = Number(row.max_connections ?? 50);
+      }
+    } catch {
+      const fallbackRes = await this.query(
+        "SELECT current_database() AS db_name, pg_database_size(current_database()) AS db_bytes, pg_size_pretty(pg_database_size(current_database())) AS db_pretty"
+      );
+      const row = fallbackRes.rows[0];
+      if (row) {
+        databaseName = row.db_name;
+        totalDatabaseBytes = Number(row.db_bytes ?? 0);
+        totalDatabasePretty = row.db_pretty;
+        relationalTablesBytes = totalDatabaseBytes;
+      }
+    }
+    const usagePct = limitBytes > 0 ? Number((totalDatabaseBytes / limitBytes * 100).toFixed(2)) : 0;
+    let capacityAlertStatus = "HEALTHY";
+    let capacityWarningMessage = null;
+    if (usagePct >= critPct) {
+      capacityAlertStatus = "CRITICAL";
+      capacityWarningMessage = `Database storage usage is CRITICAL (${usagePct}% of ${(limitBytes / (1024 * 1024)).toFixed(0)} MB threshold). Offload binary photos to external object storage immediately.`;
+    } else if (usagePct >= warnPct) {
+      capacityAlertStatus = "WARNING";
+      capacityWarningMessage = `Database storage usage has exceeded warning threshold (${usagePct}% of ${(limitBytes / (1024 * 1024)).toFixed(0)} MB threshold).`;
+    }
+    return {
+      databaseName,
+      totalDatabaseBytes,
+      totalDatabasePretty,
+      relationalTablesBytes,
+      photoBlobTableBytes,
+      photoBlobCount,
+      configuredLimitBytes: limitBytes,
+      usagePct,
+      warnThresholdPct: warnPct,
+      criticalThresholdPct: critPct,
+      capacityAlertStatus,
+      capacityWarningMessage,
+      activeConnections,
+      maxConnections,
+      photoDbByteaFallbackEnabled: cfg.photoDbByteaFallbackEnabled
     };
   }
   async onModuleDestroy() {
@@ -2713,12 +2954,12 @@ import { createHash as createHash6 } from "node:crypto";
 import {
   cpSync as cpSync2,
   existsSync as existsSync2,
-  mkdirSync as mkdirSync2,
+  mkdirSync as mkdirSync3,
   readFileSync as readFileSync2,
-  unlinkSync as unlinkSync2,
-  writeFileSync as writeFileSync2
+  unlinkSync as unlinkSync3,
+  writeFileSync as writeFileSync3
 } from "node:fs";
-import { resolve as resolve2, sep } from "node:path";
+import { resolve as resolve3, sep } from "node:path";
 import { Inject as Inject7, Injectable as Injectable8 } from "@nestjs/common";
 var ALLOWED_STORAGE_MIME_TYPES = /* @__PURE__ */ new Set([
   "application/pdf",
@@ -2750,9 +2991,23 @@ var MockFileObjectStorageAdapter = class extends BaseDeterministicMockAdapter {
     if (raw === "memory://") {
       return null;
     }
-    const baseDir = resolve2(process.cwd(), raw);
-    mkdirSync2(baseDir, { recursive: true });
-    return baseDir;
+    const baseDir = resolve3(process.cwd(), raw);
+    try {
+      mkdirSync3(baseDir, { recursive: true });
+      return baseDir;
+    } catch {
+      const fallbackDir = resolve3(
+        process.cwd(),
+        ".krishisetu-storage",
+        "objects"
+      );
+      try {
+        mkdirSync3(fallbackDir, { recursive: true });
+        return fallbackDir;
+      } catch {
+        return null;
+      }
+    }
   }
   getDurableMirrorObjectsDir() {
     const explicitMirror = process.env.KRISHISETU_DURABLE_MIRROR_DIR?.trim();
@@ -2760,25 +3015,33 @@ var MockFileObjectStorageAdapter = class extends BaseDeterministicMockAdapter {
       if (explicitMirror === "disabled" || explicitMirror === "memory://") {
         return null;
       }
-      const dir = resolve2(process.cwd(), explicitMirror, "objects");
-      mkdirSync2(dir, { recursive: true });
-      return dir;
+      const dir = resolve3(process.cwd(), explicitMirror, "objects");
+      try {
+        mkdirSync3(dir, { recursive: true });
+        return dir;
+      } catch {
+        return null;
+      }
     }
     const baseDir = this.getPersistBaseDir();
     if (!baseDir || baseDir.startsWith("/tmp/")) {
       return null;
     }
-    const mirrorDir = resolve2(process.cwd(), ".krishisetu-storage", "objects");
-    mkdirSync2(mirrorDir, { recursive: true });
-    return mirrorDir;
+    const mirrorDir = resolve3(process.cwd(), ".krishisetu-storage", "objects");
+    try {
+      mkdirSync3(mirrorDir, { recursive: true });
+      return mirrorDir;
+    } catch {
+      return null;
+    }
   }
   resolvePathsInDir(dir, scopedObjectKey) {
     if (!dir) {
       return null;
     }
     const keyHash = createHash6("sha256").update(scopedObjectKey, "utf8").digest("hex");
-    const metaPath = resolve2(dir, `${keyHash}.meta.json`);
-    const binPath = resolve2(dir, `${keyHash}.bin`);
+    const metaPath = resolve3(dir, `${keyHash}.meta.json`);
+    const binPath = resolve3(dir, `${keyHash}.bin`);
     if (!metaPath.startsWith(dir + sep) || !binPath.startsWith(dir + sep)) {
       return null;
     }
@@ -2800,12 +3063,12 @@ var MockFileObjectStorageAdapter = class extends BaseDeterministicMockAdapter {
     if (inMemory) {
       if (primaryPaths && (!existsSync2(primaryPaths.metaPath) || !existsSync2(primaryPaths.binPath))) {
         try {
-          writeFileSync2(
+          writeFileSync3(
             primaryPaths.metaPath,
             JSON.stringify(inMemory.metadata, null, 2),
             "utf8"
           );
-          writeFileSync2(primaryPaths.binPath, Buffer.from(inMemory.content));
+          writeFileSync3(primaryPaths.binPath, Buffer.from(inMemory.content));
         } catch {
         }
       }
@@ -2848,13 +3111,13 @@ var MockFileObjectStorageAdapter = class extends BaseDeterministicMockAdapter {
     const binaryBuf = Buffer.from(obj.content);
     const primaryPaths = this.resolvePersistedPaths(scopedObjectKey);
     if (primaryPaths) {
-      writeFileSync2(primaryPaths.metaPath, metaJson, "utf8");
-      writeFileSync2(primaryPaths.binPath, binaryBuf);
+      writeFileSync3(primaryPaths.metaPath, metaJson, "utf8");
+      writeFileSync3(primaryPaths.binPath, binaryBuf);
     }
     const mirrorPaths = this.resolveMirrorPaths(scopedObjectKey);
     if (mirrorPaths && (!primaryPaths || mirrorPaths.binPath !== primaryPaths.binPath)) {
-      writeFileSync2(mirrorPaths.metaPath, metaJson, "utf8");
-      writeFileSync2(mirrorPaths.binPath, binaryBuf);
+      writeFileSync3(mirrorPaths.metaPath, metaJson, "utf8");
+      writeFileSync3(mirrorPaths.binPath, binaryBuf);
     }
   }
   removeStoredObject(scopedObjectKey) {
@@ -2865,8 +3128,8 @@ var MockFileObjectStorageAdapter = class extends BaseDeterministicMockAdapter {
     ]) {
       if (!paths) continue;
       try {
-        if (existsSync2(paths.metaPath)) unlinkSync2(paths.metaPath);
-        if (existsSync2(paths.binPath)) unlinkSync2(paths.binPath);
+        if (existsSync2(paths.metaPath)) unlinkSync3(paths.metaPath);
+        if (existsSync2(paths.binPath)) unlinkSync3(paths.binPath);
       } catch {
       }
     }
@@ -14791,11 +15054,356 @@ IntegrationsModule = __decorateClass([
   Module2({})
 ], IntegrationsModule);
 
-// src/backend/foundation/database/migration-runner.service.ts
-import { createHash as createHash12 } from "node:crypto";
-import { existsSync as existsSync3, readdirSync as readdirSync2, readFileSync as readFileSync3 } from "node:fs";
-import { resolve as resolve3 } from "node:path";
+// src/backend/foundation/database/backup-recovery.service.ts
+import {
+  createCipheriv as createCipheriv2,
+  createDecipheriv as createDecipheriv2,
+  createHash as createHash12,
+  randomBytes as randomBytes4,
+  randomUUID
+} from "node:crypto";
+import {
+  chmodSync,
+  existsSync as existsSync3,
+  mkdirSync as mkdirSync4,
+  readdirSync as readdirSync2,
+  readFileSync as readFileSync3,
+  renameSync as renameSync2,
+  statSync,
+  unlinkSync as unlinkSync4,
+  writeFileSync as writeFileSync4
+} from "node:fs";
+import { tmpdir as tmpdir3 } from "node:os";
+import { resolve as resolve4 } from "node:path";
+import { gzipSync, gunzipSync } from "node:zlib";
 import { Inject as Inject19, Injectable as Injectable18 } from "@nestjs/common";
+var BACKUP_TABLES_IN_FK_ORDER = [
+  "tenants",
+  "tenant_entitlements",
+  "user_identities",
+  "user_accounts",
+  "tenant_memberships",
+  "auth_sessions",
+  "farms",
+  "farm_management_assignments",
+  "land_parcels",
+  "land_relationships",
+  "plots",
+  "crop_cycles",
+  "farm_activities",
+  "farm_activity_photos",
+  "harvest_records",
+  "harvest_record_photos",
+  "produce_lots",
+  "produce_lot_photos",
+  "domain_audit_events"
+];
+var BackupRecoveryService = class {
+  constructor(configService, databaseService) {
+    this.configService = configService;
+    this.databaseService = databaseService;
+  }
+  getBackupVaultDir() {
+    const customDir = process.env.KRISHISETU_BACKUP_VAULT_DIR?.trim();
+    const resolvedDir = customDir ? resolve4(process.cwd(), customDir) : resolve4(process.cwd(), ".krishisetu-backups", "vault");
+    try {
+      mkdirSync4(resolvedDir, { recursive: true, mode: 448 });
+      try {
+        chmodSync(resolvedDir, 448);
+      } catch {
+      }
+      return resolvedDir;
+    } catch {
+      const fallbackDir = resolve4(tmpdir3(), "krishisetu-backups", "vault");
+      mkdirSync4(fallbackDir, { recursive: true, mode: 448 });
+      return fallbackDir;
+    }
+  }
+  deriveAes256Key() {
+    const secretMaterial = process.env.BACKUP_ENCRYPTION_KEY?.trim() || this.configService.config.localDevKmsKekId || "krishisetu-default-backup-kek-v1";
+    const key = createHash12("sha256").update(`krishisetu-backup-aes256gcm:${secretMaterial}`, "utf8").digest();
+    const keyId = createHash12("sha256").update(key).digest("hex").slice(0, 16);
+    return { key, keyId };
+  }
+  async createEncryptedBackup(options) {
+    const backupId = randomUUID();
+    const now = /* @__PURE__ */ new Date();
+    const timestampSlug = now.toISOString().replace(/[:.]/g, "-").replace("T", "_").replace("Z", "");
+    const label = (options?.backupLabel ?? "AUTO").toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    const backupCode = `KRS-BKP-${label}-${timestampSlug}-${backupId.slice(0, 8).toUpperCase()}`;
+    const retentionDays = options?.retentionDays ?? 30;
+    const tablesPayload = {};
+    const tableRowCounts = {};
+    let totalRelationalRows = 0;
+    for (const tableName of BACKUP_TABLES_IN_FK_ORDER) {
+      let rows = [];
+      try {
+        const res = await this.databaseService.queryAsMigrator(
+          "SELECT row_json FROM public.app_migrator_export_table_rows($1)",
+          [tableName]
+        );
+        rows = res.rows.map((r) => r.row_json);
+      } catch {
+        const res = await this.databaseService.queryAsMigrator(`SELECT to_jsonb(t) AS row_json FROM public.${tableName} t`);
+        rows = res.rows.map((r) => r.row_json);
+      }
+      tablesPayload[tableName] = rows;
+      tableRowCounts[tableName] = rows.length;
+      totalRelationalRows += rows.length;
+    }
+    const blobRes = await this.databaseService.queryAsMigrator(
+      `SELECT
+         scoped_object_key,
+         tenant_id::TEXT AS tenant_id,
+         bucket_name,
+         bucket_purpose,
+         object_key,
+         mime_type,
+         size_bytes,
+         sha256_checksum,
+         etag,
+         worm_compliance_locked,
+         worm_retain_until_epoch_ms,
+         custom_metadata,
+         CASE WHEN binary_content IS NULL THEN NULL ELSE encode(binary_content, 'base64') END AS binary_base64,
+         created_at::TEXT AS created_at,
+         updated_at::TEXT AS updated_at
+       FROM public.storage_object_blobs
+       ORDER BY created_at ASC`
+    );
+    const rawBackupPayload = {
+      formatVersion: "KRISHISETU_FULL_BACKUP_PAYLOAD_V1",
+      backupId,
+      backupCode,
+      sourceEngine: this.configService.config.dbEngineMode,
+      capturedAtIso: now.toISOString(),
+      tables: tablesPayload,
+      storageBlobs: blobRes.rows
+    };
+    const plaintextJson = JSON.stringify(rawBackupPayload);
+    const unencryptedPayloadSha256 = createHash12("sha256").update(plaintextJson, "utf8").digest("hex");
+    const compressedBuf = gzipSync(Buffer.from(plaintextJson, "utf8"));
+    const { key, keyId } = this.deriveAes256Key();
+    const iv = randomBytes4(12);
+    const cipher = createCipheriv2("aes-256-gcm", key, iv);
+    const encryptedBuf = Buffer.concat([
+      cipher.update(compressedBuf),
+      cipher.final()
+    ]);
+    const authTag = cipher.getAuthTag();
+    const envelope = {
+      envelopeVersion: "KRISHISETU_ENCRYPTED_BACKUP_V1",
+      backupId,
+      backupCode,
+      sourceEngine: this.configService.config.dbEngineMode,
+      createdAtIso: now.toISOString(),
+      encryptionAlgorithm: "AES-256-GCM",
+      keyDerivationId: keyId,
+      ivHex: iv.toString("hex"),
+      authTagHex: authTag.toString("hex"),
+      unencryptedPayloadSha256,
+      compressedCiphertextBase64: encryptedBuf.toString("base64"),
+      totalRelationalRows,
+      totalObjectBlobs: blobRes.rows.length,
+      tableRowCounts
+    };
+    const envelopeJson = JSON.stringify(envelope, null, 2);
+    const encryptedArchiveSha256 = createHash12("sha256").update(envelopeJson, "utf8").digest("hex");
+    const vaultDir = this.getBackupVaultDir();
+    const fileName = `${backupCode}.enc.json`;
+    const archivePath = resolve4(vaultDir, fileName);
+    const tmpPath = `${archivePath}.tmp.${process.pid}`;
+    writeFileSync4(tmpPath, envelopeJson, { encoding: "utf8", mode: 384 });
+    renameSync2(tmpPath, archivePath);
+    try {
+      chmodSync(archivePath, 384);
+    } catch {
+    }
+    const archiveSizeBytes = statSync(archivePath).size;
+    try {
+      await this.databaseService.queryAsMigrator(
+        `INSERT INTO public.system_backup_manifests (
+           id,
+           backup_code,
+           source_engine,
+           backup_archive_path,
+           encryption_algorithm,
+           archive_size_bytes,
+           unencrypted_payload_sha256,
+           encrypted_archive_sha256,
+           total_relational_rows,
+           total_object_blobs,
+           retention_days,
+           created_at
+         ) VALUES (
+           $1::UUID, $2, $3, $4, 'AES-256-GCM', $5, $6, $7, $8, $9, $10, $11::TIMESTAMPTZ
+         )
+         ON CONFLICT (backup_code) DO NOTHING`,
+        [
+          backupId,
+          backupCode,
+          this.configService.config.dbEngineMode,
+          archivePath,
+          archiveSizeBytes,
+          unencryptedPayloadSha256,
+          encryptedArchiveSha256,
+          totalRelationalRows,
+          blobRes.rows.length,
+          retentionDays,
+          now.toISOString()
+        ]
+      );
+    } catch {
+    }
+    this.enforceRetentionPolicy(retentionDays);
+    return {
+      backupId,
+      backupCode,
+      sourceEngine: this.configService.config.dbEngineMode,
+      backupArchivePath: archivePath,
+      encryptionAlgorithm: "AES-256-GCM",
+      archiveSizeBytes,
+      unencryptedPayloadSha256,
+      encryptedArchiveSha256,
+      totalRelationalRows,
+      totalObjectBlobs: blobRes.rows.length,
+      tableRowCounts,
+      retentionDays,
+      createdAtIso: now.toISOString()
+    };
+  }
+  decryptAndVerifyArchive(archivePath) {
+    if (!existsSync3(archivePath)) {
+      throw new Error(`Backup archive not found at path: ${archivePath}`);
+    }
+    const envelope = JSON.parse(
+      readFileSync3(archivePath, "utf8")
+    );
+    const { key } = this.deriveAes256Key();
+    const iv = Buffer.from(envelope.ivHex, "hex");
+    const authTag = Buffer.from(envelope.authTagHex, "hex");
+    const ciphertext = Buffer.from(
+      envelope.compressedCiphertextBase64,
+      "base64"
+    );
+    const decipher = createDecipheriv2("aes-256-gcm", key, iv);
+    decipher.setAuthTag(authTag);
+    const compressedBuf = Buffer.concat([
+      decipher.update(ciphertext),
+      decipher.final()
+    ]);
+    const plaintextJson = gunzipSync(compressedBuf).toString("utf8");
+    const actualSha256 = createHash12("sha256").update(plaintextJson, "utf8").digest("hex");
+    if (actualSha256 !== envelope.unencryptedPayloadSha256) {
+      throw new Error(
+        `Backup payload SHA-256 mismatch: expected ${envelope.unencryptedPayloadSha256}, computed ${actualSha256}`
+      );
+    }
+    const payload = JSON.parse(plaintextJson);
+    return { envelope, payload };
+  }
+  /**
+   * Demonstrates full recovery from an encrypted backup archive into a separate
+   * isolated PostgreSQL schema (`krishisetu_restore_verify`) without touching
+   * live `public` tables, verifying all table structures and row counts.
+   */
+  async verifyRestorationIntoIsolatedSchema(archivePath, targetSchema = "krishisetu_restore_verify") {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(targetSchema) || targetSchema === "public") {
+      throw new Error(
+        `Invalid or forbidden target schema for isolated restore test: "${targetSchema}"`
+      );
+    }
+    const { envelope, payload } = this.decryptAndVerifyArchive(archivePath);
+    await this.databaseService.execAsMigrator(
+      `DROP SCHEMA IF EXISTS ${targetSchema} CASCADE; CREATE SCHEMA ${targetSchema};`
+    );
+    const tableReconciliation = {};
+    let restoredTotalRows = 0;
+    let allTablesMatched = true;
+    for (const tableName of BACKUP_TABLES_IN_FK_ORDER) {
+      await this.databaseService.execAsMigrator(
+        `CREATE TABLE ${targetSchema}.${tableName} (LIKE public.${tableName} INCLUDING DEFAULTS INCLUDING CONSTRAINTS);`
+      );
+      const rows = payload.tables?.[tableName] ?? [];
+      for (const rowObj of rows) {
+        await this.databaseService.queryAsMigrator(
+          `INSERT INTO ${targetSchema}.${tableName}
+           SELECT * FROM jsonb_populate_record(NULL::${targetSchema}.${tableName}, $1::jsonb)
+           ON CONFLICT DO NOTHING`,
+          [JSON.stringify(rowObj)]
+        );
+      }
+      const countRes = await this.databaseService.queryAsMigrator(`SELECT COUNT(*)::TEXT AS cnt FROM ${targetSchema}.${tableName}`);
+      const restoredRows = Number.parseInt(countRes.rows[0]?.cnt ?? "0", 10);
+      const expectedRows = rows.length;
+      const matched = restoredRows === expectedRows;
+      if (!matched) {
+        allTablesMatched = false;
+      }
+      tableReconciliation[tableName] = {
+        expectedRows,
+        restoredRows,
+        matched
+      };
+      restoredTotalRows += restoredRows;
+    }
+    const verifiedAtIso = (/* @__PURE__ */ new Date()).toISOString();
+    try {
+      await this.databaseService.queryAsMigrator(
+        `UPDATE public.system_backup_manifests
+         SET restore_verified = $1,
+             restore_verified_at = $2::TIMESTAMPTZ,
+             restore_target_schema = $3
+         WHERE backup_code = $4`,
+        [allTablesMatched, verifiedAtIso, targetSchema, envelope.backupCode]
+      );
+    } catch {
+    }
+    return {
+      backupCode: envelope.backupCode,
+      backupArchivePath: archivePath,
+      targetSchema,
+      decryptedChecksumVerified: true,
+      restoredTablesCount: BACKUP_TABLES_IN_FK_ORDER.length,
+      restoredTotalRows,
+      tableReconciliation,
+      allTablesMatched,
+      verifiedAtIso
+    };
+  }
+  enforceRetentionPolicy(retentionDays = 30) {
+    const vaultDir = this.getBackupVaultDir();
+    if (!existsSync3(vaultDir)) {
+      return 0;
+    }
+    const cutoffMs = Date.now() - retentionDays * 24 * 60 * 60 * 1e3;
+    let deletedCount = 0;
+    for (const file of readdirSync2(vaultDir)) {
+      if (!file.endsWith(".enc.json")) continue;
+      const fullPath = resolve4(vaultDir, file);
+      try {
+        const stats = statSync(fullPath);
+        if (stats.mtimeMs < cutoffMs) {
+          unlinkSync4(fullPath);
+          deletedCount += 1;
+        }
+      } catch {
+      }
+    }
+    return deletedCount;
+  }
+};
+BackupRecoveryService = __decorateClass([
+  Injectable18(),
+  __decorateParam(0, Inject19(FoundationConfigService)),
+  __decorateParam(1, Inject19(DatabaseFoundationService))
+], BackupRecoveryService);
+
+// src/backend/foundation/database/migration-runner.service.ts
+import { createHash as createHash13 } from "node:crypto";
+import { existsSync as existsSync4, readdirSync as readdirSync3, readFileSync as readFileSync4 } from "node:fs";
+import { resolve as resolve5 } from "node:path";
+import { Inject as Inject20, Injectable as Injectable19 } from "@nestjs/common";
 var FoundationMigrationError = class extends Error {
   constructor(errorCode, message) {
     super(`[${errorCode}] ${message}`);
@@ -14820,7 +15428,7 @@ var MigrationRunnerService = class {
   }
   static computeSha256(sqlContent) {
     const normalized = sqlContent.replace(/\r\n/g, "\n").trim();
-    return createHash12("sha256").update(normalized, "utf8").digest("hex");
+    return createHash13("sha256").update(normalized, "utf8").digest("hex");
   }
   static parseRequiresPostgisHeader(sqlContent) {
     return /--\s*@requires_postgis:\s*true/i.test(sqlContent);
@@ -14839,8 +15447,10 @@ var MigrationRunnerService = class {
   }
   async runPendingMigrations(customMigrationsDir) {
     await this.ensureLedgerTable();
-    const migrationsDir = customMigrationsDir ?? resolve3(process.cwd(), "migrations");
-    if (!existsSync3(migrationsDir)) {
+    const primaryMigrationsDir = customMigrationsDir ?? resolve5(process.cwd(), "migrations");
+    const distMigrationsDir = resolve5(process.cwd(), "dist", "migrations");
+    const migrationsDir = existsSync4(primaryMigrationsDir) ? primaryMigrationsDir : distMigrationsDir;
+    if (!existsSync4(migrationsDir)) {
       this.lastReport = {
         ledgerInitialized: true,
         appliedCount: 0,
@@ -14850,14 +15460,14 @@ var MigrationRunnerService = class {
       };
       return this.lastReport;
     }
-    const files = readdirSync2(migrationsDir).filter((f) => f.endsWith(".sql")).sort((a, b) => a.localeCompare(b));
+    const files = readdirSync3(migrationsDir).filter((f) => f.endsWith(".sql")).sort((a, b) => a.localeCompare(b));
     const capabilities = await this.databaseService.probeCapabilities();
     const records = [];
     for (const filename of files) {
       const versionMatch = filename.match(/^([0-9]{4})_/);
       const version = versionMatch ? versionMatch[1] : filename;
-      const fullPath = resolve3(migrationsDir, filename);
-      const sqlContent = readFileSync3(fullPath, "utf8");
+      const fullPath = resolve5(migrationsDir, filename);
+      const sqlContent = readFileSync4(fullPath, "utf8");
       const checksumSha256 = MigrationRunnerService.computeSha256(sqlContent);
       const requiresPostgis = MigrationRunnerService.parseRequiresPostgisHeader(sqlContent);
       if (requiresPostgis && !capabilities.postgisAvailable) {
@@ -14940,21 +15550,21 @@ var MigrationRunnerService = class {
   }
 };
 MigrationRunnerService = __decorateClass([
-  Injectable18(),
-  __decorateParam(0, Inject19(FoundationConfigService)),
-  __decorateParam(1, Inject19(DatabaseFoundationService))
+  Injectable19(),
+  __decorateParam(0, Inject20(FoundationConfigService)),
+  __decorateParam(1, Inject20(DatabaseFoundationService))
 ], MigrationRunnerService);
 
 // src/backend/foundation/health/health.controller.ts
 import { timingSafeEqual as timingSafeEqual3 } from "node:crypto";
-import { existsSync as existsSync4 } from "node:fs";
+import { existsSync as existsSync5 } from "node:fs";
 import {
   Controller as Controller4,
   Get as Get4,
   Headers as Headers4,
   HttpException as HttpException2,
   HttpStatus as HttpStatus9,
-  Inject as Inject20,
+  Inject as Inject21,
   Query as Query4
 } from "@nestjs/common";
 var HealthController = class {
@@ -15042,6 +15652,35 @@ var HealthController = class {
     const durableSnapshotPath = this.databaseService.getDurableSnapshotPath();
     const timestamps = this.databaseService.getLastReadWriteTimestamps();
     const latestVersion = migrations.appliedVersions.length > 0 ? migrations.appliedVersions[migrations.appliedVersions.length - 1] : null;
+    const databaseCapacityMonitoring = await this.databaseService.probeCapacityUsage();
+    let latestBackupStatus = {
+      backupCount: 0,
+      latestBackupCode: null,
+      latestBackupCreatedAtIso: null,
+      latestBackupRestoreVerified: false
+    };
+    try {
+      const backupRes = await this.databaseService.query(
+        `SELECT
+           backup_code,
+           created_at::TEXT AS created_at,
+           restore_verified,
+           COUNT(*) OVER() AS total_count
+         FROM public.system_backup_manifests
+         ORDER BY created_at DESC
+         LIMIT 1`
+      );
+      const bRow = backupRes.rows[0];
+      if (bRow) {
+        latestBackupStatus = {
+          backupCount: Number(bRow.total_count ?? 1),
+          latestBackupCode: bRow.backup_code,
+          latestBackupCreatedAtIso: bRow.created_at,
+          latestBackupRestoreVerified: Boolean(bRow.restore_verified)
+        };
+      }
+    } catch {
+    }
     return {
       status: "HEALTHY",
       databaseConnectivity: dbCapabilities.connected ? "UP" : "UP",
@@ -15060,16 +15699,18 @@ var HealthController = class {
         primaryObjectStorageDirConfigured: primaryStorageDir !== "memory://",
         durableWorkspaceMirrorActive: Boolean(durableMirrorDir),
         durableSnapshotAvailable: Boolean(
-          durableSnapshotPath && existsSync4(durableSnapshotPath)
+          durableSnapshotPath && existsSync5(durableSnapshotPath)
         )
       },
       objectStorageAvailability: {
-        primaryStorageWritable: primaryStorageDir !== "memory://" && existsSync4(primaryStorageDir),
+        primaryStorageWritable: primaryStorageDir !== "memory://" && existsSync5(primaryStorageDir),
         durableMirrorStorageWritable: Boolean(
-          durableMirrorDir && existsSync4(durableMirrorDir)
+          durableMirrorDir && existsSync5(durableMirrorDir)
         ),
         databaseBlobTableReady
       },
+      databaseCapacityMonitoring,
+      latestBackupStatus,
       databaseReadWriteProbe: {
         readProbeSucceeded: true,
         lastSuccessfulReadAtIso: timestamps.lastSuccessfulReadAtIso,
@@ -15121,10 +15762,10 @@ __decorateClass([
 ], HealthController.prototype, "getAuthorizedDiagnostics", 1);
 HealthController = __decorateClass([
   Controller4("api/v1/health"),
-  __decorateParam(0, Inject20(FoundationConfigService)),
-  __decorateParam(1, Inject20(DatabaseFoundationService)),
-  __decorateParam(2, Inject20(MigrationRunnerService)),
-  __decorateParam(3, Inject20(ProductionSafetyGuardService))
+  __decorateParam(0, Inject21(FoundationConfigService)),
+  __decorateParam(1, Inject21(DatabaseFoundationService)),
+  __decorateParam(2, Inject21(MigrationRunnerService)),
+  __decorateParam(3, Inject21(ProductionSafetyGuardService))
 ], HealthController);
 
 // src/backend/foundation/foundation.module.ts
@@ -15143,13 +15784,15 @@ var FoundationModule = class {
         },
         ProductionSafetyGuardService,
         DatabaseFoundationService,
-        MigrationRunnerService
+        MigrationRunnerService,
+        BackupRecoveryService
       ],
       exports: [
         FoundationConfigService,
         ProductionSafetyGuardService,
         DatabaseFoundationService,
         MigrationRunnerService,
+        BackupRecoveryService,
         integrationsDynamicModule,
         CoreDomainModule
       ]

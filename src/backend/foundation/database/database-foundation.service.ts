@@ -10,6 +10,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
@@ -189,16 +190,26 @@ export class DatabaseFoundationService implements OnModuleDestroy {
       return resolve(process.cwd(), explicitMirror);
     }
 
+    const runtimeFallbackRoot = resolve(tmpdir(), 'krishisetu-runtime-data');
+
     if (this.configService.config.dbEngineMode === 'postgres_native') {
       const storageDir = this.getResolvedLocalStoragePersistDir();
-      if (storageDir !== 'memory://' && !storageDir.startsWith('/tmp/')) {
+      if (
+        storageDir !== 'memory://' &&
+        (!storageDir.startsWith('/tmp/') ||
+          storageDir.startsWith(runtimeFallbackRoot))
+      ) {
         return resolve(process.cwd(), '.krishisetu-storage');
       }
       return null;
     }
 
     const pgliteDir = this.getResolvedPgliteDir();
-    if (pgliteDir === 'memory://' || pgliteDir.startsWith('/tmp/')) {
+    if (
+      pgliteDir === 'memory://' ||
+      (pgliteDir.startsWith('/tmp/') &&
+        !pgliteDir.startsWith(runtimeFallbackRoot))
+    ) {
       return null;
     }
     return resolve(process.cwd(), '.krishisetu-storage');
@@ -284,7 +295,11 @@ export class DatabaseFoundationService implements OnModuleDestroy {
     if (!mirrorBaseDir) {
       return;
     }
-    mkdirSync(mirrorBaseDir, { recursive: true });
+    try {
+      mkdirSync(mirrorBaseDir, { recursive: true });
+    } catch {
+      // Ignore if workspace mirror is on a read-only container layer
+    }
 
     // Remove any legacy raw pglite mirror directory inside workspace (workspace file-sync strips empty PGDATA dirs;
     // relational + blob state is durably persisted in the atomic file durable-ledger-snapshot.json)
@@ -308,14 +323,18 @@ export class DatabaseFoundationService implements OnModuleDestroy {
       existsSync(mirrorObjDir) &&
       resolve(primaryObjDir) !== resolve(mirrorObjDir)
     ) {
-      mkdirSync(primaryObjDir, { recursive: true });
-      for (const entry of readdirSync(mirrorObjDir)) {
-        if (entry.endsWith('.bin') || entry.endsWith('.meta.json')) {
-          const destPath = resolve(primaryObjDir, entry);
-          if (!existsSync(destPath)) {
-            cpSync(resolve(mirrorObjDir, entry), destPath, { force: true });
+      try {
+        mkdirSync(primaryObjDir, { recursive: true });
+        for (const entry of readdirSync(mirrorObjDir)) {
+          if (entry.endsWith('.bin') || entry.endsWith('.meta.json')) {
+            const destPath = resolve(primaryObjDir, entry);
+            if (!existsSync(destPath)) {
+              cpSync(resolve(mirrorObjDir, entry), destPath, { force: true });
+            }
           }
         }
+      } catch {
+        // Ignore if primary object dir cannot be written by current user
       }
     }
   }
@@ -328,20 +347,37 @@ export class DatabaseFoundationService implements OnModuleDestroy {
         await this.pgliteInstance.waitReady;
       } else {
         this.restoreFromDurableWorkspaceMirrorBeforeOpen(resolvedDir);
-        mkdirSync(resolvedDir, { recursive: true });
-        this.ensureRequiredPgDataSubdirectories(resolvedDir);
-        this.cleanStalePostmasterPid(resolvedDir);
         try {
+          mkdirSync(resolvedDir, { recursive: true });
+          this.ensureRequiredPgDataSubdirectories(resolvedDir);
+          this.cleanStalePostmasterPid(resolvedDir);
           this.pgliteInstance = new PGlite(resolvedDir);
           await this.pgliteInstance.waitReady;
         } catch {
-          // Self-heal if primary PGDATA directory had an interrupted container shutdown or stripped empty subdirectories:
-          // recreate clean PGDATA directory so MigrationRunnerService immediately applies schema and restores all
-          // business records and binary photos from durable-ledger-snapshot.json.
-          rmSync(resolvedDir, { recursive: true, force: true });
-          mkdirSync(resolvedDir, { recursive: true });
-          this.pgliteInstance = new PGlite(resolvedDir);
-          await this.pgliteInstance.waitReady;
+          // Self-heal if primary PGDATA directory had an interrupted container shutdown, stripped empty subdirectories,
+          // or non-root permission mismatch: recreate clean PGDATA directory (or user-scoped fallback directory)
+          // so MigrationRunnerService immediately applies schema and restores all business records and binary photos
+          // from durable-ledger-snapshot.json.
+          try {
+            rmSync(resolvedDir, { recursive: true, force: true });
+            mkdirSync(resolvedDir, { recursive: true });
+            this.pgliteInstance = new PGlite(resolvedDir);
+            await this.pgliteInstance.waitReady;
+          } catch {
+            const uidSuffix =
+              typeof process.getuid === 'function'
+                ? String(process.getuid())
+                : 'app';
+            const userFallbackDir = resolve(
+              tmpdir(),
+              'krishisetu-runtime-data',
+              `pglite-${uidSuffix}`
+            );
+            mkdirSync(userFallbackDir, { recursive: true });
+            this.cleanStalePostmasterPid(userFallbackDir);
+            this.pgliteInstance = new PGlite(userFallbackDir);
+            await this.pgliteInstance.waitReady;
+          }
         }
       }
     }
@@ -875,12 +911,16 @@ export class DatabaseFoundationService implements OnModuleDestroy {
     }
 
     for (const dir of targetDirs) {
-      mkdirSync(dir, { recursive: true });
-      const metaPath = resolve(dir, `${keyHash}.meta.json`);
-      const binPath = resolve(dir, `${keyHash}.bin`);
-      if (!existsSync(metaPath) || !existsSync(binPath)) {
-        writeFileSync(metaPath, JSON.stringify(metadata, null, 2), 'utf8');
-        writeFileSync(binPath, binaryBuffer);
+      try {
+        mkdirSync(dir, { recursive: true });
+        const metaPath = resolve(dir, `${keyHash}.meta.json`);
+        const binPath = resolve(dir, `${keyHash}.bin`);
+        if (!existsSync(metaPath) || !existsSync(binPath)) {
+          writeFileSync(metaPath, JSON.stringify(metadata, null, 2), 'utf8');
+          writeFileSync(binPath, binaryBuffer);
+        }
+      } catch {
+        // Ignore if target directory is on a read-only container layer
       }
     }
   }

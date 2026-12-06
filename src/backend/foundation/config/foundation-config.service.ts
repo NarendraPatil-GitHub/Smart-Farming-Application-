@@ -1,3 +1,6 @@
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
 import { Injectable } from '@nestjs/common';
 
 export type NodeEnvMode = 'development' | 'test' | 'production';
@@ -377,7 +380,8 @@ export class FoundationConfigService {
     if (rawLocalStorageDir) {
       localStoragePersistDir = rawLocalStorageDir;
     } else if (defaultPersistMode) {
-      localStoragePersistDir = '/data/KrishiSetu';
+      localStoragePersistDir =
+        FoundationConfigService.selectWritableDefaultPersistDir();
     } else {
       localStoragePersistDir = 'memory://';
     }
@@ -401,6 +405,26 @@ export class FoundationConfigService {
       pgliteDataDir = `${cleanRoot}/pglite`;
     } else {
       pgliteDataDir = 'memory://';
+    }
+
+    if (
+      localStoragePersistDir !== 'memory://' &&
+      !FoundationConfigService.canReadWriteDirectory(localStoragePersistDir)
+    ) {
+      localStoragePersistDir =
+        FoundationConfigService.selectWritableDefaultPersistDir();
+    }
+
+    if (
+      pgliteDataDir !== 'memory://' &&
+      !FoundationConfigService.canReadWriteDirectory(pgliteDataDir)
+    ) {
+      const fallbackRoot =
+        localStoragePersistDir !== 'memory://' &&
+        FoundationConfigService.canReadWriteDirectory(localStoragePersistDir)
+          ? localStoragePersistDir.replace(/\/+$/, '')
+          : FoundationConfigService.selectWritableDefaultPersistDir();
+      pgliteDataDir = `${fallbackRoot}/pglite`;
     }
 
     return {
@@ -444,5 +468,43 @@ export class FoundationConfigService {
         rawEnv.S3_AUDIT_WORM_BUCKET?.trim() || 'krishisetu-audit-worm',
       s3AuditWormRetentionDays,
     };
+  }
+
+  public static canReadWriteDirectory(dirPath: string): boolean {
+    if (!dirPath || dirPath === 'memory://') {
+      return true;
+    }
+    try {
+      const resolved = resolve(process.cwd(), dirPath);
+      mkdirSync(resolved, { recursive: true });
+      const probePath = resolve(
+        resolved,
+        `.krishisetu-write-probe-${process.pid}-${Date.now()}`
+      );
+      writeFileSync(probePath, 'ok', 'utf8');
+      unlinkSync(probePath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private static selectWritableDefaultPersistDir(): string {
+    const uidSuffix =
+      typeof process.getuid === 'function' ? String(process.getuid()) : 'app';
+    const candidates = [
+      '/data/KrishiSetu',
+      resolve(tmpdir(), 'krishisetu-runtime-data'),
+      resolve(tmpdir(), `krishisetu-runtime-data-${uidSuffix}`),
+    ];
+    for (const candidate of candidates) {
+      if (
+        FoundationConfigService.canReadWriteDirectory(candidate) &&
+        FoundationConfigService.canReadWriteDirectory(`${candidate}/pglite`)
+      ) {
+        return candidate;
+      }
+    }
+    return resolve(tmpdir(), `krishisetu-runtime-data-${uidSuffix}`);
   }
 }

@@ -87,8 +87,22 @@ export class MockFileObjectStorageAdapter
       return null;
     }
     const baseDir = resolve(process.cwd(), raw);
-    mkdirSync(baseDir, { recursive: true });
-    return baseDir;
+    try {
+      mkdirSync(baseDir, { recursive: true });
+      return baseDir;
+    } catch {
+      const fallbackDir = resolve(
+        process.cwd(),
+        '.krishisetu-storage',
+        'objects'
+      );
+      try {
+        mkdirSync(fallbackDir, { recursive: true });
+        return fallbackDir;
+      } catch {
+        return null;
+      }
+    }
   }
 
   public getDurableMirrorObjectsDir(): string | null {
@@ -98,8 +112,12 @@ export class MockFileObjectStorageAdapter
         return null;
       }
       const dir = resolve(process.cwd(), explicitMirror, 'objects');
-      mkdirSync(dir, { recursive: true });
-      return dir;
+      try {
+        mkdirSync(dir, { recursive: true });
+        return dir;
+      } catch {
+        return null;
+      }
     }
 
     const baseDir = this.getPersistBaseDir();
@@ -107,8 +125,12 @@ export class MockFileObjectStorageAdapter
       return null;
     }
     const mirrorDir = resolve(process.cwd(), '.krishisetu-storage', 'objects');
-    mkdirSync(mirrorDir, { recursive: true });
-    return mirrorDir;
+    try {
+      mkdirSync(mirrorDir, { recursive: true });
+      return mirrorDir;
+    } catch {
+      return null;
+    }
   }
 
   private resolvePathsInDir(

@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
@@ -8,27 +9,46 @@ import type { Request, Response, NextFunction } from 'express';
 /**
  * Full-Stack Foundation Server Entrypoint (`server.ts`)
  * - Compatible with both `tsx server.ts` (development) and `node server.ts` (production / Cloud Run publish).
- * - Loads pre-bundled `./dist-server/bootstrap.mjs` when built (for native Node.js v22 execution without tsx)
+ * - Immediately binds and listens on `0.0.0.0:${PORT}` (default 3000) so Cloud Run startup health checks
+ *   succeed without waiting for cold WASM/database migration initialization.
+ * - Loads pre-bundled `./dist/server-bootstrap.mjs` or `./dist-server/bootstrap.mjs` when built
+ *   (with automatic on-the-fly esbuild compilation fallback if neither bundle is present)
  *   or `./src/backend/foundation/bootstrap.ts` during `tsx` development.
  * - Serves `/api/*` via NestJS and static frontend assets from `dist/` in production.
  */
+function detectTsxRuntime(): boolean {
+  return (
+    process.execArgv.some((arg) => arg.includes('tsx')) ||
+    Boolean(process.env.TSX_TSCONFIG_PATH) ||
+    Boolean(process.env._?.endsWith('/tsx'))
+  );
+}
+
 async function loadFoundationModule(): Promise<{
   createFoundationApp: (
     envOverrides?: Record<string, string | undefined>
   ) => Promise<any>;
   FoundationConfigService: any;
 }> {
+  const isTsxRuntime = detectTsxRuntime();
+  const distBootstrapPath = resolve(
+    process.cwd(),
+    'dist',
+    'server-bootstrap.mjs'
+  );
   const bundledBootstrapPath = resolve(
     process.cwd(),
     'dist-server',
     'bootstrap.mjs'
   );
-  const isTsxRuntime =
-    process.execArgv.some((arg) => arg.includes('tsx')) ||
-    Boolean(process.env.TSX_TSCONFIG_PATH);
 
-  if (!isTsxRuntime && existsSync(bundledBootstrapPath)) {
-    return import(pathToFileURL(bundledBootstrapPath).href);
+  if (!isTsxRuntime) {
+    if (existsSync(distBootstrapPath)) {
+      return import(pathToFileURL(distBootstrapPath).href);
+    }
+    if (existsSync(bundledBootstrapPath)) {
+      return import(pathToFileURL(bundledBootstrapPath).href);
+    }
   }
 
   try {
@@ -47,6 +67,24 @@ async function loadFoundationModule(): Promise<{
       'config',
       'foundation-config.service.ts'
     );
+
+    if (!isTsxRuntime && existsSync(srcBootstrapPath)) {
+      const { build } = await import('esbuild');
+      const runtimeOutfile = resolve(
+        tmpdir(),
+        `krishisetu-server-bootstrap-${process.pid}.mjs`
+      );
+      await build({
+        entryPoints: [srcBootstrapPath],
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        packages: 'external',
+        outfile: runtimeOutfile,
+      });
+      return import(pathToFileURL(runtimeOutfile).href);
+    }
+
     const [bootstrapMod, configMod] = await Promise.all([
       import(pathToFileURL(srcBootstrapPath).href),
       import(pathToFileURL(srcConfigPath).href),
@@ -55,50 +93,123 @@ async function loadFoundationModule(): Promise<{
       createFoundationApp: bootstrapMod.createFoundationApp,
       FoundationConfigService: configMod.FoundationConfigService,
     };
-  } catch {
+  } catch (err) {
+    if (existsSync(distBootstrapPath)) {
+      return import(pathToFileURL(distBootstrapPath).href);
+    }
     if (existsSync(bundledBootstrapPath)) {
       return import(pathToFileURL(bundledBootstrapPath).href);
     }
     throw new Error(
-      'Unable to load backend bootstrap module. Run "npm run build" before starting with "node server.ts".'
+      `Unable to load backend bootstrap module: ${err instanceof Error ? err.message : String(err)}`
     );
   }
 }
 
+function resolveListenPort(): number {
+  const cliPortIdx = process.argv.findIndex((arg) => arg === '--port');
+  if (cliPortIdx >= 0 && process.argv[cliPortIdx + 1]) {
+    const parsedCli = Number.parseInt(process.argv[cliPortIdx + 1], 10);
+    if (!Number.isNaN(parsedCli) && parsedCli > 0 && parsedCli <= 65535) {
+      return parsedCli;
+    }
+  }
+  const rawEnvPort = process.env.PORT?.trim();
+  const defaultAppPort = process.env.DEFAULT_APP_PORT?.trim();
+  const nginxPort = process.env.NGINX_PORT?.trim();
+  // In AI Studio preview container, NGINX_PORT=8080 and PORT=8080 belong to nginx, while DEFAULT_APP_PORT=3000 is the app port.
+  if (rawEnvPort && nginxPort && rawEnvPort === nginxPort && defaultAppPort) {
+    const parsedDefault = Number.parseInt(defaultAppPort, 10);
+    if (!Number.isNaN(parsedDefault) && parsedDefault > 0 && parsedDefault <= 65535) {
+      return parsedDefault;
+    }
+  }
+  const parsedEnv = Number.parseInt(rawEnvPort ?? '3000', 10);
+  if (!Number.isNaN(parsedEnv) && parsedEnv > 0 && parsedEnv <= 65535) {
+    return parsedEnv;
+  }
+  return 3000;
+}
+
 async function startServer(): Promise<void> {
+  const isTsxRuntime = detectTsxRuntime();
   const isProdRuntime =
+    !isTsxRuntime ||
     (process.env.NODE_ENV ?? 'development').trim() === 'production' ||
-    process.env.npm_lifecycle_event === 'start';
+    process.env.npm_lifecycle_event === 'start' ||
+    Boolean(process.env.K_SERVICE);
+
+  const port = resolveListenPort();
+  const app = express();
+
+  let nestExpressInstance: any = null;
+  let nestReadyPromise: Promise<any> | null = null;
 
   const hasExternalCloudInfra =
     process.env.ADAPTER_MODE === 'cloud_live' ||
     Boolean(process.env.DB_MIGRATOR_URL?.trim());
 
-  const { createFoundationApp, FoundationConfigService } =
-    await loadFoundationModule();
-
-  // When running in AI Studio preview or published Cloud Run container without external
-  // PostgreSQL / AWS KMS configured, run the self-contained PGLite + MOCK OTP environment.
   const runtimeOverrides: Record<string, string | undefined> | undefined =
     hasExternalCloudInfra
-      ? undefined
+      ? { PORT: String(port) }
       : {
           NODE_ENV: 'development',
+          PORT: String(port),
           ADAPTER_MODE: process.env.ADAPTER_MODE ?? 'local_mock',
           DB_ENGINE_MODE: process.env.DB_ENGINE_MODE ?? 'pglite_wasm',
           OTP_DELIVERY_MODE: process.env.OTP_DELIVERY_MODE ?? 'MOCK',
         };
 
-  const nestApp = await createFoundationApp(runtimeOverrides);
-  const configService = nestApp.get(FoundationConfigService);
-  const nestExpressInstance = nestApp.getHttpAdapter().getInstance();
+  const ensureNestReady = (): Promise<any> => {
+    if (!nestReadyPromise) {
+      nestReadyPromise = (async () => {
+        try {
+          const { createFoundationApp, FoundationConfigService } =
+            await loadFoundationModule();
+          const nestApp = await createFoundationApp(runtimeOverrides);
+          const configService = nestApp.get(FoundationConfigService);
+          nestExpressInstance = nestApp.getHttpAdapter().getInstance();
+          console.log(
+            `[KRISHISETU-FOUNDATION] Backend initialized (mode=${configService.config.deploymentMode}, db=${configService.config.dbEngineMode}, pgliteDir=${configService.config.pgliteDataDir}, storageDir=${configService.config.localStoragePersistDir})`
+          );
+          return nestExpressInstance;
+        } catch (err) {
+          const initError = err instanceof Error ? err : new Error(String(err));
+          console.error(
+            '[KRISHISETU-FOUNDATION] Backend initialization error:',
+            initError
+          );
+          throw initError;
+        }
+      })();
+    }
+    return nestReadyPromise;
+  };
 
-  const app = express();
+  // Fast container health probe endpoint for Cloud Run startup checks
+  app.get('/healthz', (_req: Request, res: Response) => {
+    res.status(200).json({
+      status: 'UP',
+      backendReady: Boolean(nestExpressInstance),
+    });
+  });
 
   // Delegate all /api/* requests to the initialized NestJS foundation application
-  app.use((req: Request, res: Response, next: NextFunction) => {
+  app.use(async (req: Request, res: Response, next: NextFunction) => {
     if (req.url === '/api' || req.url.startsWith('/api/')) {
-      nestExpressInstance(req, res, next);
+      try {
+        const handler = nestExpressInstance ?? (await ensureNestReady());
+        handler(req, res, next);
+      } catch (err) {
+        res.status(503).json({
+          status: 503,
+          title: 'Service Initializing',
+          detail:
+            err instanceof Error
+              ? err.message
+              : 'Backend foundation failed to initialize.',
+        });
+      }
       return;
     }
     next();
@@ -107,6 +218,24 @@ async function startServer(): Promise<void> {
   const distPath = resolve(process.cwd(), 'dist');
   const hasBuiltDist = existsSync(resolve(distPath, 'index.html'));
 
+  if (isProdRuntime && hasBuiltDist) {
+    app.use(express.static(distPath));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(resolve(distPath, 'index.html'));
+    });
+  }
+
+  // Bind TCP port immediately so Cloud Run PORT=3000 startup health check passes within <20ms,
+  // then start NestJS/PGLite initialization on the next timer tick.
+  app.listen(port, '0.0.0.0', () => {
+    console.log(
+      `[KRISHISETU-FOUNDATION] HTTP server listening on http://0.0.0.0:${port} (prod=${isProdRuntime}, builtDist=${hasBuiltDist})`
+    );
+    setTimeout(() => {
+      void ensureNestReady().catch(() => undefined);
+    }, 50);
+  });
+
   if (!isProdRuntime || !hasBuiltDist) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -114,19 +243,7 @@ async function startServer(): Promise<void> {
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
-    app.use(express.static(distPath));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(resolve(distPath, 'index.html'));
-    });
   }
-
-  const port = configService.config.port;
-  app.listen(port, '0.0.0.0', () => {
-    console.log(
-      `[KRISHISETU-FOUNDATION] Server listening on http://0.0.0.0:${port} (mode=${configService.config.deploymentMode}, db=${configService.config.dbEngineMode}, pgliteDir=${configService.config.pgliteDataDir}, storageDir=${configService.config.localStoragePersistDir})`
-    );
-  });
 }
 
 startServer().catch((err) => {

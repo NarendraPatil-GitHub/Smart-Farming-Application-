@@ -16,6 +16,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { Inject, Injectable } from '@nestjs/common';
@@ -119,13 +120,19 @@ export class BackupRecoveryService {
     const resolvedDir = customDir
       ? resolve(process.cwd(), customDir)
       : resolve(process.cwd(), '.krishisetu-backups', 'vault');
-    mkdirSync(resolvedDir, { recursive: true, mode: 0o700 });
     try {
-      chmodSync(resolvedDir, 0o700);
+      mkdirSync(resolvedDir, { recursive: true, mode: 0o700 });
+      try {
+        chmodSync(resolvedDir, 0o700);
+      } catch {
+        // Ignore chmod if filesystem does not support POSIX bits
+      }
+      return resolvedDir;
     } catch {
-      // Ignore chmod if filesystem does not support POSIX bits
+      const fallbackDir = resolve(tmpdir(), 'krishisetu-backups', 'vault');
+      mkdirSync(fallbackDir, { recursive: true, mode: 0o700 });
+      return fallbackDir;
     }
-    return resolvedDir;
   }
 
   private deriveAes256Key(): { key: Buffer; keyId: string } {
