@@ -46,6 +46,8 @@ export type IrrigationMethodType =
 
 export type ActivitySyncStatus = 'SYNCHRONIZED' | 'PENDING_SYNC';
 
+export type FarmActivityScope = 'PLOT_SPECIFIC' | 'FARM_WIDE';
+
 // ============================================================================
 // CROP CYCLE DTOs
 // ============================================================================
@@ -128,8 +130,10 @@ export interface ActivityPhotoResponseDto {
 }
 
 export interface CreateFarmActivityRequestDto {
-  readonly plotId: string;
-  readonly cropCycleId: string;
+  readonly farmId?: string;
+  readonly plotId?: string | null;
+  readonly cropCycleId?: string | null;
+  readonly activityScope?: FarmActivityScope;
   /**
    * Stable client-generated idempotency key for offline-first retry safety.
    * Retrying with the same `clientActivityId` returns the existing activity without duplicating it.
@@ -173,6 +177,7 @@ export interface FarmActivityFilterQueryDto {
   readonly farmId?: string;
   readonly plotId?: string;
   readonly cropCycleId?: string;
+  readonly activityScope?: FarmActivityScope;
   readonly activityType?: FarmActivityType;
   readonly fromDate?: string; // YYYY-MM-DD
   readonly toDate?: string; // YYYY-MM-DD
@@ -184,9 +189,10 @@ export interface FarmActivityResponseDto {
   readonly activityId: string;
   readonly clientActivityId: string;
   readonly farmId: string;
-  readonly parcelId: string;
-  readonly plotId: string;
-  readonly cropCycleId: string;
+  readonly parcelId: string | null;
+  readonly plotId: string | null;
+  readonly cropCycleId: string | null;
+  readonly activityScope: FarmActivityScope;
   readonly activityType: FarmActivityType;
   readonly farmerFriendlyTypeLabel: string;
   readonly activityDate: string;
@@ -211,3 +217,4 @@ export interface FarmActivityResponseDto {
   readonly updatedAtIso: string;
   readonly feedback?: FarmerFriendlyFeedback;
 }
+

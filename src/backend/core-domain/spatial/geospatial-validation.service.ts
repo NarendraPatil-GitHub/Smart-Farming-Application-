@@ -376,6 +376,201 @@ function isPointStrictlyInsideRing(
 }
 
 /**
+ * Checks whether point `p` lies strictly on the interior of segment `a -> b`
+ * (excluding the endpoints `a` and `b`).
+ */
+function isPointOnOpenSegment(
+  p: CoordinateTuple,
+  a: CoordinateTuple,
+  b: CoordinateTuple,
+  eps = 1e-9
+): boolean {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= eps * eps) return false;
+  const cross = (p[0] - a[0]) * dy - (p[1] - a[1]) * dx;
+  if (Math.abs(cross) / Math.sqrt(lenSq) > eps) return false;
+  const dot = (p[0] - a[0]) * dx + (p[1] - a[1]) * dy;
+  const t = dot / lenSq;
+  return t > 1e-6 && t < 1 - 1e-6;
+}
+
+function signedPlanarRingArea(openVertices: ReadonlyArray<CoordinateTuple>): number {
+  let sum = 0;
+  const n = openVertices.length;
+  for (let i = 0; i < n; i += 1) {
+    const [x1, y1] = openVertices[i];
+    const [x2, y2] = openVertices[(i + 1) % n];
+    sum += x1 * y2 - x2 * y1;
+  }
+  return sum / 2.0;
+}
+
+function isPointInOrOnTriangle2D(
+  p: CoordinateTuple,
+  a: CoordinateTuple,
+  b: CoordinateTuple,
+  c: CoordinateTuple
+): boolean {
+  const o1 = orient2d(a, b, p);
+  const o2 = orient2d(b, c, p);
+  const o3 = orient2d(c, a, p);
+  const hasNeg = o1 < -1e-14 || o2 < -1e-14 || o3 < -1e-14;
+  const hasPos = o1 > 1e-14 || o2 > 1e-14 || o3 > 1e-14;
+  return !(hasNeg && hasPos);
+}
+
+/**
+ * Ear-clipping triangulation of a simple closed ring into counter-clockwise triangles.
+ */
+function triangulateClosedRing(
+  closedRing: ReadonlyArray<CoordinateTuple>
+): ReadonlyArray<readonly [CoordinateTuple, CoordinateTuple, CoordinateTuple]> {
+  const rawOpen = closedRing.slice(0, -1);
+  if (rawOpen.length < 3) return [];
+
+  // Ensure counter-clockwise vertex ordering
+  const ccwVertices: CoordinateTuple[] =
+    signedPlanarRingArea(rawOpen) >= 0 ? [...rawOpen] : [...rawOpen].reverse();
+
+  const remaining = [...ccwVertices];
+  const triangles: [CoordinateTuple, CoordinateTuple, CoordinateTuple][] = [];
+  let guard = remaining.length * 4 + 16;
+
+  while (remaining.length > 3 && guard > 0) {
+    guard -= 1;
+    let earFound = false;
+    const m = remaining.length;
+
+    for (let i = 0; i < m; i += 1) {
+      const prev = remaining[(i - 1 + m) % m];
+      const curr = remaining[i];
+      const next = remaining[(i + 1) % m];
+
+      if (orient2d(prev, curr, next) <= 1e-14) {
+        continue; // Reflex or collinear vertex
+      }
+
+      let containsOtherVertex = false;
+      for (let j = 0; j < m; j += 1) {
+        if (j === (i - 1 + m) % m || j === i || j === (i + 1) % m) continue;
+        const candidate = remaining[j];
+        if (isPointInOrOnTriangle2D(candidate, prev, curr, next)) {
+          containsOtherVertex = true;
+          break;
+        }
+      }
+
+      if (!containsOtherVertex) {
+        triangles.push([prev, curr, next]);
+        remaining.splice(i, 1);
+        earFound = true;
+        break;
+      }
+    }
+
+    if (!earFound) {
+      // Fallback fan triangulation if near-collinear vertices prevent strict ear test
+      for (let i = 1; i < remaining.length - 1; i += 1) {
+        triangles.push([remaining[0], remaining[i], remaining[i + 1]]);
+      }
+      return triangles;
+    }
+  }
+
+  if (remaining.length === 3) {
+    triangles.push([remaining[0], remaining[1], remaining[2]]);
+  }
+
+  return triangles;
+}
+
+/**
+ * Sutherland-Hodgman clipping of a convex polygon against a counter-clockwise half-plane `edgeStart -> edgeEnd`.
+ */
+function clipPolygonByHalfPlane(
+  polygon: ReadonlyArray<CoordinateTuple>,
+  edgeStart: CoordinateTuple,
+  edgeEnd: CoordinateTuple
+): CoordinateTuple[] {
+  if (polygon.length === 0) return [];
+  const out: CoordinateTuple[] = [];
+  const n = polygon.length;
+
+  const isInside = (pt: CoordinateTuple): boolean =>
+    orient2d(edgeStart, edgeEnd, pt) >= -1e-14;
+
+  const intersectLineSegment = (
+    p1: CoordinateTuple,
+    p2: CoordinateTuple
+  ): CoordinateTuple => {
+    const a1 = edgeEnd[1] - edgeStart[1];
+    const b1 = edgeStart[0] - edgeEnd[0];
+    const c1 = a1 * edgeStart[0] + b1 * edgeStart[1];
+
+    const a2 = p2[1] - p1[1];
+    const b2 = p1[0] - p2[0];
+    const c2 = a2 * p1[0] + b2 * p1[1];
+
+    const det = a1 * b2 - a2 * b1;
+    if (Math.abs(det) <= 1e-18) {
+      return p1;
+    }
+    return [(b2 * c1 - b1 * c2) / det, (a1 * c2 - a2 * c1) / det];
+  };
+
+  for (let i = 0; i < n; i += 1) {
+    const curr = polygon[i];
+    const prev = polygon[(i - 1 + n) % n];
+    const currIn = isInside(curr);
+    const prevIn = isInside(prev);
+
+    if (currIn) {
+      if (!prevIn) {
+        out.push(intersectLineSegment(prev, curr));
+      }
+      out.push(curr);
+    } else if (prevIn) {
+      out.push(intersectLineSegment(prev, curr));
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Computes the exact 2D interior intersection area in square meters between two closed rings
+ * by triangulating both rings and summing the WGS84 spheroidal area of clipped triangle pairs.
+ * Shared 1D boundaries or shared vertices produce 0.0 sq meters of intersection area.
+ */
+export function computePolygonIntersectionAreaSqMeters(
+  closedRingA: ReadonlyArray<CoordinateTuple>,
+  closedRingB: ReadonlyArray<CoordinateTuple>
+): number {
+  const trisA = triangulateClosedRing(closedRingA);
+  const trisB = triangulateClosedRing(closedRingB);
+  let totalOverlapSqMeters = 0;
+
+  for (const triA of trisA) {
+    for (const triB of trisB) {
+      let clipped: CoordinateTuple[] = [...triA];
+      clipped = clipPolygonByHalfPlane(clipped, triB[0], triB[1]);
+      clipped = clipPolygonByHalfPlane(clipped, triB[1], triB[2]);
+      clipped = clipPolygonByHalfPlane(clipped, triB[2], triB[0]);
+
+      if (clipped.length >= 3) {
+        const closedClipped: CoordinateTuple[] = [...clipped, clipped[0]];
+        totalOverlapSqMeters += computeRingSpheroidalAreaSqMeters(closedClipped);
+      }
+    }
+  }
+
+  return totalOverlapSqMeters;
+}
+
+
+/**
  * WU-P0-31 Level C Deterministic WGS84 Geodesic Spatial Validation Service
  * Enforces all spatial rules from DOC-DOM-001 Section 2.2 & 2.3 with plain-language farmer error messages:
  * - EPSG:4326 India bounding-box check (including swapped [lat, lon] detection)
@@ -397,6 +592,41 @@ export class GeospatialValidationService {
     maxHectares?: number;
   }) {
     return validateAndNormalizeDecimalAreaInput(params);
+  }
+
+  public computePolygonGeodesicAreaHectares(
+    boundary: SupportedGeoJsonBoundary | GeoJsonPolygon | null | undefined
+  ): number | null {
+    if (!boundary || !Array.isArray(boundary.coordinates)) {
+      return null;
+    }
+    if (boundary.type === 'Polygon') {
+      if (
+        !Array.isArray(boundary.coordinates[0]) ||
+        boundary.coordinates[0].length < 4
+      ) {
+        return null;
+      }
+      const ring = boundary.coordinates[0];
+      const sqM = computeRingSpheroidalAreaSqMeters(ring);
+      if (!Number.isFinite(sqM) || sqM <= 0) {
+        return null;
+      }
+      return Number((sqM / 10000.0).toFixed(4));
+    }
+    if (boundary.type === 'MultiPolygon') {
+      let totalSqM = 0;
+      for (const poly of boundary.coordinates) {
+        if (Array.isArray(poly) && Array.isArray(poly[0]) && poly[0].length >= 4) {
+          totalSqM += computeRingSpheroidalAreaSqMeters(poly[0]);
+        }
+      }
+      if (!Number.isFinite(totalSqM) || totalSqM <= 0) {
+        return null;
+      }
+      return Number((totalSqM / 10000.0).toFixed(4));
+    }
+    return null;
   }
 
   private validateAndNormalizeRing(
@@ -461,8 +691,25 @@ export class GeospatialValidationService {
       });
     }
 
-    // Check non-adjacent edge self-intersection (bow-tie / figure-8)
+    // Check duplicate internal vertices and zero-length edges
     const segCount = normalized.length - 1;
+    for (let i = 0; i < segCount; i += 1) {
+      for (let j = i + 1; j < segCount; j += 1) {
+        if (
+          Math.abs(normalized[i][0] - normalized[j][0]) < 1e-8 &&
+          Math.abs(normalized[i][1] - normalized[j][1]) < 1e-8
+        ) {
+          throwFarmerDomainError({
+            status: HttpStatus.UNPROCESSABLE_ENTITY,
+            errorCode: 'ERR_INVALID_POLYGON_GEOMETRY',
+            title: 'Repeated or pinched boundary corner',
+            farmerFriendlyDetail: `Your ${entityLabel} boundary has a repeated corner or pinched loop. Please adjust the corners so each corner is distinct.`,
+          });
+        }
+      }
+    }
+
+    // Check non-adjacent edge self-intersection (bow-tie / figure-8) and vertex touching non-adjacent edge
     for (let i = 0; i < segCount; i += 1) {
       for (let j = i + 2; j < segCount; j += 1) {
         if (i === 0 && j === segCount - 1) {
@@ -474,7 +721,11 @@ export class GeospatialValidationService {
             normalized[i + 1],
             normalized[j],
             normalized[j + 1]
-          )
+          ) ||
+          isPointOnOpenSegment(normalized[i], normalized[j], normalized[j + 1]) ||
+          isPointOnOpenSegment(normalized[i + 1], normalized[j], normalized[j + 1]) ||
+          isPointOnOpenSegment(normalized[j], normalized[i], normalized[i + 1]) ||
+          isPointOnOpenSegment(normalized[j + 1], normalized[i], normalized[i + 1])
         ) {
           throwFarmerDomainError({
             status: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -819,51 +1070,101 @@ export class GeospatialValidationService {
       });
     }
 
-    // 1. Verify Plot-in-Parcel Containment (with 0.5m GPS tolerance)
+    // 1. Verify Plot-in-Parcel Containment (vertices, edge sample points, and area containment)
     const parentExteriorRings = params.parentParcelBoundary.coordinates.map(
       (poly) => poly[0]
     );
-    for (const vertex of exteriorRing) {
-      const insideAnyParentPart = parentExteriorRings.some((parentRing) =>
-        isPointInsideOrOnRing(vertex, parentRing)
+
+    const checkPointInParentParcel = (pt: CoordinateTuple): boolean =>
+      parentExteriorRings.some((parentRing) =>
+        isPointInsideOrOnRing(pt, parentRing)
       );
-      if (!insideAnyParentPart) {
+
+    for (let i = 0; i < exteriorRing.length - 1; i += 1) {
+      const v1 = exteriorRing[i];
+      const v2 = exteriorRing[i + 1];
+      const q1: CoordinateTuple = [v1[0] * 0.75 + v2[0] * 0.25, v1[1] * 0.75 + v2[1] * 0.25];
+      const mid: CoordinateTuple = [(v1[0] + v2[0]) / 2, (v1[1] + v2[1]) / 2];
+      const q3: CoordinateTuple = [v1[0] * 0.25 + v2[0] * 0.75, v1[1] * 0.25 + v2[1] * 0.75];
+
+      if (
+        !checkPointInParentParcel(v1) ||
+        !checkPointInParentParcel(q1) ||
+        !checkPointInParentParcel(mid) ||
+        !checkPointInParentParcel(q3)
+      ) {
         throwFarmerDomainError({
           status: HttpStatus.UNPROCESSABLE_ENTITY,
           errorCode: 'ERR_PLOT_EXTENDS_OUTSIDE_FARM',
           title: 'Plot Extends Outside Your Land Parcel',
           farmerFriendlyDetail:
-            'One or more corners of this plot fall outside the selected land parcel boundary. Please keep the plot corners inside your land parcel.',
+            'One or more corners or boundary edges of this plot fall outside the selected land parcel boundary. Please keep the plot boundary completely inside your land parcel.',
         });
       }
     }
 
-    // 2. Verify Sibling-Plot 2D Interior Intersection Rules (DOC-DOM-001 Section 2.3)
+    // Also verify the plot area covered by the parent parcel is >= 99% of plot area
+    let coveredByParentAreaSqM = 0;
+    for (const parentRing of parentExteriorRings) {
+      coveredByParentAreaSqM += computePolygonIntersectionAreaSqMeters(
+        exteriorRing,
+        parentRing
+      );
+    }
+    if (coveredByParentAreaSqM < exteriorAreaSqM * 0.985) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errorCode: 'ERR_PLOT_EXTENDS_OUTSIDE_FARM',
+        title: 'Plot Extends Outside Your Land Parcel',
+        farmerFriendlyDetail:
+          'Part of this plot boundary extends outside the selected land parcel. Please keep the plot boundary inside your land parcel.',
+      });
+    }
+
+    // 2. Verify Sibling-Plot 2D Interior Intersection Rules (DOC-DOM-001 Section 2.3 & GC-04 Req 2)
+    //    - Reject duplicate boundaries (`ERR_PLOT_DUPLICATE_GEOMETRY`)
+    //    - Reject nested plots (`ERR_PLOT_CONTAINED_IN_SIBLING`)
+    //    - Reject any 2D interior overlap (`ERR_PLOT_INTERIOR_OVERLAP_EXCEEDS_TOLERANCE`)
+    //    - Permit 1D shared boundaries (`ST_Touches` / shared edge without 2D interior overlap)
     for (const sibling of params.existingSiblingPlotBoundaries) {
       const sibRing = sibling.boundary.coordinates[0];
       if (!sibRing || sibRing.length < 4) {
         continue;
       }
 
-      // Check duplicate geometry (same vertices / centroid & area match)
+      const sibAreaSqM = computeRingSpheroidalAreaSqMeters(sibRing);
+      const overlapAreaSqM = computePolygonIntersectionAreaSqMeters(
+        exteriorRing,
+        sibRing
+      );
+
+      // Check duplicate geometry (same vertices or >= 98.5% mutual area overlap)
       const sameVertexCount = sibRing.length === exteriorRing.length;
+      let exactVertexMatch = false;
       if (sameVertexCount) {
-        const allVerticesMatch = exteriorRing.every(
+        exactVertexMatch = exteriorRing.every(
           (v, idx) =>
             Math.abs(v[0] - sibRing[idx][0]) < 1e-6 &&
             Math.abs(v[1] - sibRing[idx][1]) < 1e-6
         );
-        if (allVerticesMatch) {
-          throwFarmerDomainError({
-            status: HttpStatus.UNPROCESSABLE_ENTITY,
-            errorCode: 'ERR_PLOT_DUPLICATE_GEOMETRY',
-            title: 'Duplicate Plot Boundary',
-            farmerFriendlyDetail: `This plot has the exact same map boundary as existing plot "${sibling.plotDisplayAlias}". If you are growing two crops together on the same plot, add both crops to "${sibling.plotDisplayAlias}" instead of drawing a duplicate plot.`,
-          });
-        }
       }
 
-      // Check if new plot is nested inside sibling or sibling is nested inside new plot
+      if (
+        exactVertexMatch ||
+        (exteriorAreaSqM > 0 &&
+          sibAreaSqM > 0 &&
+          overlapAreaSqM >= exteriorAreaSqM * 0.985 &&
+          overlapAreaSqM >= sibAreaSqM * 0.985)
+      ) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_PLOT_DUPLICATE_GEOMETRY',
+          title: 'Duplicate Plot Boundary',
+          farmerFriendlyDetail: `This plot has the exact same map boundary as existing plot "${sibling.plotDisplayAlias}". If you are growing two crops together on the same plot, add both crops to "${sibling.plotDisplayAlias}" instead of drawing a duplicate plot.`,
+        });
+      }
+
+      // Check if new plot is completely inside sibling or sibling is completely inside new plot
       const newVerticesStrictlyInSib = exteriorRing
         .slice(0, -1)
         .filter((v) => isPointStrictlyInsideRing(v, sibRing)).length;
@@ -871,9 +1172,23 @@ export class GeospatialValidationService {
         .slice(0, -1)
         .filter((v) => isPointStrictlyInsideRing(v, exteriorRing)).length;
 
+      const allNewVerticesInOrOnSib = exteriorRing
+        .slice(0, -1)
+        .every((v) => isPointInsideOrOnRing(v, sibRing, 1e-7));
+      const allSibVerticesInOrOnNew = sibRing
+        .slice(0, -1)
+        .every((v) => isPointInsideOrOnRing(v, exteriorRing, 1e-7));
+
+      const isContainedByArea =
+        exteriorAreaSqM > 0 &&
+        sibAreaSqM > 0 &&
+        (overlapAreaSqM >= exteriorAreaSqM * 0.985 ||
+          overlapAreaSqM >= sibAreaSqM * 0.985);
+
       if (
         newVerticesStrictlyInSib === exteriorRing.length - 1 ||
-        sibVerticesStrictlyInNew === sibRing.length - 1
+        sibVerticesStrictlyInNew === sibRing.length - 1 ||
+        (isContainedByArea && (allNewVerticesInOrOnSib || allSibVerticesInOrOnNew))
       ) {
         throwFarmerDomainError({
           status: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -883,7 +1198,8 @@ export class GeospatialValidationService {
         });
       }
 
-      // Check partial interior overlap (either a vertex is strictly inside the other ring, or edges properly cross)
+      // Check partial 2D interior overlap:
+      // 1) Any two edges properly cross
       let edgesProperlyCross = false;
       for (let i = 0; i < exteriorRing.length - 1; i += 1) {
         for (let j = 0; j < sibRing.length - 1; j += 1) {
@@ -902,7 +1218,31 @@ export class GeospatialValidationService {
         if (edgesProperlyCross) break;
       }
 
-      // Also check centroid of new plot inside sibling
+      // 2) Any edge midpoint / quarter-point of one ring lies strictly inside the interior of the other ring
+      //    (Note: shared 1D boundaries lie ON the boundary edge, so isPointStrictlyInsideRing returns false!)
+      let edgeInteriorCrossesSibling = false;
+      for (let i = 0; i < exteriorRing.length - 1; i += 1) {
+        const a = exteriorRing[i];
+        const b = exteriorRing[i + 1];
+        const mid: CoordinateTuple = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (isPointStrictlyInsideRing(mid, sibRing)) {
+          edgeInteriorCrossesSibling = true;
+          break;
+        }
+      }
+      if (!edgeInteriorCrossesSibling) {
+        for (let j = 0; j < sibRing.length - 1; j += 1) {
+          const a = sibRing[j];
+          const b = sibRing[j + 1];
+          const mid: CoordinateTuple = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          if (isPointStrictlyInsideRing(mid, exteriorRing)) {
+            edgeInteriorCrossesSibling = true;
+            break;
+          }
+        }
+      }
+
+      // 3) Centroid check or 2D clipped intersection area > 0.05 sq meters (500 sq cm)
       const newCentroid: CoordinateTuple = [
         (minLon + maxLon) / 2,
         (minLat + maxLat) / 2,
@@ -913,7 +1253,9 @@ export class GeospatialValidationService {
       );
 
       if (
+        overlapAreaSqM > 0.05 ||
         edgesProperlyCross ||
+        edgeInteriorCrossesSibling ||
         newVerticesStrictlyInSib > 0 ||
         sibVerticesStrictlyInNew > 0 ||
         centroidInsideSibling
@@ -956,3 +1298,4 @@ export class GeospatialValidationService {
     };
   }
 }
+

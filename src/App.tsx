@@ -106,6 +106,13 @@ import {
 import {
   validateKrishiSetuNumericField,
 } from './shared/validation/krishisetu-numeric-validation';
+import {
+  buildDuplicatePlotNameErrorMessage,
+  computeCanonicalPlotNameKey,
+  normalizeAndValidateIndianMobileE164,
+  validateAndNormalizeFarmName,
+  validateAndNormalizePlotName,
+} from './shared/validation/krishisetu-identity-and-name-validation';
 
 const HERO_SUNRISE_IMAGE =
   '/src/assets/images/krishisetu_indian_farm_sunrise_1796069864475.jpg';
@@ -482,17 +489,37 @@ export function App(props: KrishiSetuAppProps) {
 
   const handleRequestOtpSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const mobileCheck = normalizeAndValidateIndianMobileE164(
+      signInPhone,
+      locale
+    );
+    if (!mobileCheck.isValid || !mobileCheck.phoneE164) {
+      setDemoOtpBanner(null);
+      setOtpDeliveryStatus(null);
+      setOtpDeliveryError({
+        title: mobileCheck.title,
+        message: mobileCheck.farmerFriendlyMessage,
+      });
+      setBannerMessage({
+        type: 'error',
+        title: mobileCheck.title,
+        detail: mobileCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     setBannerMessage(null);
     setOtpDeliveryError(null);
     try {
       const otpRes = await apiClient.requestLoginOtp(
         {
-          phoneE164: signInPhone.trim(),
+          phoneE164: mobileCheck.phoneE164,
           preferredLocale: locale,
         },
         locale
       );
+      setSignInPhone(mobileCheck.phoneE164);
       setOtpChallengeId(otpRes.challengeId);
       setIsExistingUserOtpFlow(otpRes.isExistingFarmer);
       // Do NOT auto-fill OTP code: farmer/tester must enter manually and verify
@@ -556,6 +583,18 @@ export function App(props: KrishiSetuAppProps) {
       await handleRequestOtpSubmit();
       return;
     }
+    const mobileCheck = normalizeAndValidateIndianMobileE164(
+      signInPhone,
+      locale
+    );
+    if (!mobileCheck.isValid || !mobileCheck.phoneE164) {
+      setBannerMessage({
+        type: 'error',
+        title: mobileCheck.title,
+        detail: mobileCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
     if (isExistingUserOtpFlow === false && signInName.trim().length < 2) {
       setBannerMessage({
         type: 'error',
@@ -571,7 +610,7 @@ export function App(props: KrishiSetuAppProps) {
       const verifiedDto = await apiClient.verifyLoginOtp(
         {
           challengeId: otpChallengeId,
-          phoneE164: signInPhone.trim(),
+          phoneE164: mobileCheck.phoneE164,
           otpCode: otpCodeInput.trim(),
           ...(isExistingUserOtpFlow === false
             ? {
@@ -987,6 +1026,15 @@ export function App(props: KrishiSetuAppProps) {
   const handleCreateFarmSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session) return;
+    const nameCheck = validateAndNormalizeFarmName(farmNameInput, locale);
+    if (!nameCheck.isValid) {
+      setBannerMessage({
+        type: 'error',
+        title: nameCheck.title,
+        detail: nameCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
     const areaValidation = validateKrishiSetuNumericField(
       'FARM_AREA_HECTARES',
       farmAreaHaInput
@@ -1014,7 +1062,7 @@ export function App(props: KrishiSetuAppProps) {
       });
 
       const created = await apiClient.createFarm(session, {
-        farmName: farmNameInput.trim(),
+        farmName: nameCheck.normalizedName,
         stateCode: farmStateCode,
         districtName: farmDistrictName,
         talukaName: farmTalukaName,
@@ -1056,6 +1104,15 @@ export function App(props: KrishiSetuAppProps) {
   const handleEditFarmSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session || !selectedFarm) return;
+    const nameCheck = validateAndNormalizeFarmName(farmNameInput, locale);
+    if (!nameCheck.isValid) {
+      setBannerMessage({
+        type: 'error',
+        title: nameCheck.title,
+        detail: nameCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
     const areaValidation = validateKrishiSetuNumericField(
       'FARM_AREA_HECTARES',
       farmAreaHaInput
@@ -1074,7 +1131,7 @@ export function App(props: KrishiSetuAppProps) {
     setBannerMessage(null);
     try {
       const updated = await apiClient.updateFarm(session, selectedFarm.farmId, {
-        farmName: farmNameInput.trim(),
+        farmName: nameCheck.normalizedName,
         districtName: farmDistrictName,
         talukaName: farmTalukaName,
         villageName: farmVillageName,
@@ -1326,6 +1383,37 @@ export function App(props: KrishiSetuAppProps) {
     if (!session || !parentParcelForPlotModal || !createPlotBoundaryPreview) {
       return;
     }
+    const plotNameCheck = validateAndNormalizePlotName(plotNameInput, locale);
+    if (!plotNameCheck.isValid) {
+      setBannerMessage({
+        type: 'error',
+        title: plotNameCheck.title,
+        detail: plotNameCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
+    const candidateKey = computeCanonicalPlotNameKey(
+      plotNameCheck.normalizedName
+    );
+    const duplicateInParcel = plots.find(
+      (p) =>
+        p.parcelId === parentParcelForPlotModal.parcelId &&
+        p.plotStatus !== 'ARCHIVED' &&
+        computeCanonicalPlotNameKey(p.plotName) === candidateKey
+    );
+    if (duplicateInParcel) {
+      const dupErr = buildDuplicatePlotNameErrorMessage(
+        plotNameCheck.normalizedName,
+        locale
+      );
+      setBannerMessage({
+        type: 'error',
+        title: dupErr.title,
+        detail: dupErr.farmerFriendlyMessage,
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     setBannerMessage(null);
     try {
@@ -1333,7 +1421,7 @@ export function App(props: KrishiSetuAppProps) {
       const created = await apiClient.createPlot(session, {
         farmId: parentParcelForPlotModal.farmId,
         parcelId: parentParcelForPlotModal.parcelId,
-        plotName: plotNameInput.trim(),
+        plotName: plotNameCheck.normalizedName,
         declaredAreaHectares: areaHa,
         boundaryGeoJson: createPlotBoundaryPreview.polygon,
         areaDiscrepancyAcknowledged: true,
@@ -1375,11 +1463,46 @@ export function App(props: KrishiSetuAppProps) {
   const handleEditPlotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session || !editingPlotId) return;
+    const plotNameCheck = validateAndNormalizePlotName(plotNameInput, locale);
+    if (!plotNameCheck.isValid) {
+      setBannerMessage({
+        type: 'error',
+        title: plotNameCheck.title,
+        detail: plotNameCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
+    const editingPlot = plots.find((p) => p.plotId === editingPlotId);
+    if (editingPlot) {
+      const candidateKey = computeCanonicalPlotNameKey(
+        plotNameCheck.normalizedName
+      );
+      const duplicateInParcel = plots.find(
+        (p) =>
+          p.parcelId === editingPlot.parcelId &&
+          p.plotId !== editingPlotId &&
+          p.plotStatus !== 'ARCHIVED' &&
+          computeCanonicalPlotNameKey(p.plotName) === candidateKey
+      );
+      if (duplicateInParcel) {
+        const dupErr = buildDuplicatePlotNameErrorMessage(
+          plotNameCheck.normalizedName,
+          locale
+        );
+        setBannerMessage({
+          type: 'error',
+          title: dupErr.title,
+          detail: dupErr.farmerFriendlyMessage,
+        });
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     setBannerMessage(null);
     try {
       const updated = await apiClient.updatePlot(session, editingPlotId, {
-        plotName: plotNameInput.trim(),
+        plotName: plotNameCheck.normalizedName,
         soilType: plotSoilType,
         irrigationSource: plotIrrigationSource,
         plotStatus: plotStatusInput,
@@ -1426,11 +1549,11 @@ export function App(props: KrishiSetuAppProps) {
   };
 
   const openRecordActivityModal = (
-    targetPlotId: string,
-    targetCropCycleId: string
+    targetPlotId?: string | null,
+    targetCropCycleId?: string | null
   ) => {
-    setSelectedPlotIdForCrop(targetPlotId);
-    setSelectedCropCycleIdForActivity(targetCropCycleId);
+    setSelectedPlotIdForCrop(targetPlotId ?? null);
+    setSelectedCropCycleIdForActivity(targetCropCycleId ?? null);
     setBannerMessage(null);
     setActiveModal('RECORD_ACTIVITY');
   };
@@ -4276,7 +4399,14 @@ export function App(props: KrishiSetuAppProps) {
           plots={plots}
           cropCycles={cropCycles}
           activities={activities}
-          initialFarmId={selectedFarm?.farmId ?? null}
+          initialFarmId={
+            selectedPlotIdForCrop
+              ? (plots.find((p) => p.plotId === selectedPlotIdForCrop)
+                  ?.farmId ??
+                selectedFarm?.farmId ??
+                null)
+              : (selectedFarm?.farmId ?? null)
+          }
           initialCropCycleId={selectedCropCycleIdForActivity}
           initialPlotId={selectedPlotIdForCrop}
           onRecordNewActivity={(plotId, cropCycleId) =>

@@ -184,8 +184,19 @@ export class FoundationConfigService {
       );
     }
 
+    const isTestRunner =
+      rawNodeEnv === 'test' || Boolean(rawEnv.VITEST);
+    const hasCloudSqlSocketVars = Boolean(
+      rawEnv.SQL_HOST?.trim() &&
+        rawEnv.SQL_DB_NAME?.trim() &&
+        rawEnv.SQL_ADMIN_USER?.trim() &&
+        rawEnv.SQL_USER?.trim()
+    );
     const rawDbEngineMode = (
-      rawEnv.DB_ENGINE_MODE ?? 'pglite_wasm'
+      rawEnv.DB_ENGINE_MODE ??
+      (!isTestRunner && hasCloudSqlSocketVars
+        ? 'postgres_native'
+        : 'pglite_wasm')
     ).trim() as DbEngineMode;
     if (!VALID_DB_ENGINE_MODES.has(rawDbEngineMode)) {
       throw new FoundationConfigError(

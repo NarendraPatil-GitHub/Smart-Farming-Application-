@@ -29,6 +29,7 @@ import {
   CropCycleLifecycleStatus,
   CropCycleResponseDto,
   FarmActivityResponseDto,
+  FarmActivityScope,
   FarmActivityType,
   UpdateCropCycleRequestDto,
   UpdateFarmActivityRequestDto,
@@ -313,6 +314,7 @@ export class CropActivityController {
     @Query('farmId') farmId?: string,
     @Query('plotId') plotId?: string,
     @Query('cropCycleId') cropCycleId?: string,
+    @Query('activityScope') activityScope?: FarmActivityScope,
     @Query('activityType') activityType?: FarmActivityType,
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
@@ -329,11 +331,70 @@ export class CropActivityController {
       farmId,
       plotId,
       cropCycleId,
+      activityScope,
       activityType,
       fromDate,
       toDate,
       page: page ? Number.parseInt(page, 10) : 1,
-      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 250,
+    });
+  }
+
+  @Get('farms/:farmId/activities')
+  public async listActivitiesForFarm(
+    @Param('farmId') farmId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Query('plotId') plotId?: string,
+    @Query('cropCycleId') cropCycleId?: string,
+    @Query('activityScope') activityScope?: FarmActivityScope,
+    @Query('activityType') activityType?: FarmActivityType,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string
+  ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.cropActivityService.listFarmActivities(actor, {
+      farmId,
+      plotId,
+      cropCycleId,
+      activityScope,
+      activityType,
+      fromDate,
+      toDate,
+      page: page ? Number.parseInt(page, 10) : 1,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 250,
+    });
+  }
+
+  @Post('farms/:farmId/activities')
+  @HttpCode(HttpStatus.CREATED)
+  public async recordFarmWideActivity(
+    @Param('farmId') farmId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() dto?: Omit<CreateFarmActivityRequestDto, 'farmId'>
+  ): Promise<FarmActivityResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.cropActivityService.recordFarmActivity(actor, {
+      ...(dto ?? ({} as CreateFarmActivityRequestDto)),
+      farmId,
+      activityScope: dto?.plotId ? 'PLOT_SPECIFIC' : 'FARM_WIDE',
     });
   }
 
@@ -401,7 +462,7 @@ export class CropActivityController {
       fromDate,
       toDate,
       page: page ? Number.parseInt(page, 10) : 1,
-      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 250,
     });
   }
 
@@ -454,7 +515,7 @@ export class CropActivityController {
       fromDate,
       toDate,
       page: page ? Number.parseInt(page, 10) : 1,
-      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 250,
     });
   }
 

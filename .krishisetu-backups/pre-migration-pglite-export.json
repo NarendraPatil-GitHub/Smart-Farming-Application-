@@ -1,63 +1,13 @@
 {
-  "exportedAtIso": "2026-12-06T03:30:18.176Z",
+  "exportedAtIso": "2026-12-07T14:45:23.177Z",
   "sourceSnapshotPath": "/app/applet/.krishisetu-storage/durable-ledger-snapshot.json",
-  "sourceSnapshotSha256": "36bd3ec8026fad89fece7ae60e44310fc53c9ed044cdd228aebb9f4dfec955ca",
+  "sourceSnapshotSha256": "ec2b955b40eade2003d129deb1210b37ef16910d355902229e6e1e3cf6cc2930",
   "snapshot": {
     "formatVersion": "KRISHISETU_DURABLE_SNAPSHOT_V1",
-    "capturedAtIso": "2026-12-06T03:29:14.360Z",
+    "capturedAtIso": "2026-12-07T14:43:16.671Z",
     "tables": {
-      "tenants": [
-        {
-          "id": "01a242ce-ad1f-7141-b9f3-40ef211c368d",
-          "status": "ACTIVE",
-          "created_at": "2026-12-04T20:46:10.737+00:00",
-          "updated_at": "2026-12-04T20:46:10.737+00:00",
-          "tenant_code": "KRS1C368D",
-          "display_name": "GC03 Live Nashik Workspace",
-          "primary_locale": "en",
-          "deployment_tier": "SAAS_SHARED"
-        },
-        {
-          "id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "status": "ACTIVE",
-          "created_at": "2026-12-06T03:21:20.472098+00:00",
-          "updated_at": "2026-12-06T03:21:20.472098+00:00",
-          "tenant_code": "KRS35A384",
-          "display_name": "CloudSQL Nashik Krishi Workspace",
-          "primary_locale": "en",
-          "deployment_tier": "SAAS_SHARED"
-        }
-      ],
-      "tenant_entitlements": [
-        {
-          "id": "01a242ce-ad39-7887-9822-0dc000b7cf74",
-          "max_farms": 10,
-          "max_plots": 100,
-          "plan_code": "FREE_FARMER_STARTER",
-          "tenant_id": "01a242ce-ad1f-7141-b9f3-40ef211c368d",
-          "created_at": "2026-12-04T20:46:10.746+00:00",
-          "updated_at": "2026-12-04T20:46:10.746+00:00",
-          "max_active_users": 25,
-          "voice_input_enabled": true,
-          "organic_cert_enabled": false,
-          "max_land_area_hectares": 500,
-          "standalone_estate_enabled": false
-        },
-        {
-          "id": "01a2495e-d18c-7854-8940-95abda9c2fdb",
-          "max_farms": 10,
-          "max_plots": 100,
-          "plan_code": "FREE_FARMER_STARTER",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:21:20.574126+00:00",
-          "updated_at": "2026-12-06T03:21:20.574126+00:00",
-          "max_active_users": 25,
-          "voice_input_enabled": true,
-          "organic_cert_enabled": false,
-          "max_land_area_hectares": 500,
-          "standalone_estate_enabled": false
-        }
-      ],
+      "tenants": [],
+      "tenant_entitlements": [],
       "user_identities": [
         {
           "id": "01a242ce-ad1f-7142-b5b6-0717ee57b16c",
@@ -78,72 +28,8 @@
           "public_display_id": "KRS35A-IN-USR-89CD5B"
         }
       ],
-      "user_accounts": [
-        {
-          "id": "01a242ce-ad1f-7142-b5b6-0717ee57b16c",
-          "version": 1,
-          "tenant_id": "01a242ce-ad1f-7141-b9f3-40ef211c368d",
-          "created_at": "2026-12-04T20:46:10.748+00:00",
-          "phone_e164": "+919890123456",
-          "updated_at": "2026-12-04T20:46:10.748+00:00",
-          "archived_at": null,
-          "display_name": "GC03 Live Runtime Farmer",
-          "primary_role": "FARM_OPERATOR",
-          "pin_auth_enabled": false,
-          "preferred_locale": "en",
-          "dpdp_consented_at": "2026-12-04T20:46:10.748+00:00",
-          "public_display_id": "KRS1C3-IN-USR-57B16C",
-          "dpdp_consent_version": "DPDP-2026-V1",
-          "biometric_auth_enabled": false,
-          "account_lifecycle_status": "ACTIVE"
-        },
-        {
-          "id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b",
-          "version": 1,
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:21:20.676022+00:00",
-          "phone_e164": "+919823456781",
-          "updated_at": "2026-12-06T03:21:20.676022+00:00",
-          "archived_at": null,
-          "display_name": "CloudSQL Nashik Test Farmer",
-          "primary_role": "FARM_OPERATOR",
-          "pin_auth_enabled": false,
-          "preferred_locale": "en",
-          "dpdp_consented_at": "2026-12-06T03:21:20.676022+00:00",
-          "public_display_id": "KRS35A-IN-USR-89CD5B",
-          "dpdp_consent_version": "DPDP-2026-V1",
-          "biometric_auth_enabled": false,
-          "account_lifecycle_status": "ACTIVE"
-        }
-      ],
-      "tenant_memberships": [
-        {
-          "id": "01a242ce-ad3e-7985-b92e-9338e3f42b93",
-          "status": "ACTIVE",
-          "user_id": "01a242ce-ad1f-7142-b5b6-0717ee57b16c",
-          "tenant_id": "01a242ce-ad1f-7141-b9f3-40ef211c368d",
-          "created_at": "2026-12-04T20:46:10.75+00:00",
-          "updated_at": "2026-12-04T20:46:10.75+00:00",
-          "membership_role": "FARM_OPERATOR",
-          "can_manage_farms": true,
-          "can_manage_plots": true,
-          "can_manage_parcels": true,
-          "can_view_financials": true
-        },
-        {
-          "id": "01a2495e-d258-7251-ab2b-3387d78860a6",
-          "status": "ACTIVE",
-          "user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:21:20.777783+00:00",
-          "updated_at": "2026-12-06T03:21:20.777783+00:00",
-          "membership_role": "FARM_OPERATOR",
-          "can_manage_farms": true,
-          "can_manage_plots": true,
-          "can_manage_parcels": true,
-          "can_view_financials": true
-        }
-      ],
+      "user_accounts": [],
+      "tenant_memberships": [],
       "auth_sessions": [
         {
           "id": "01a242ce-aea6-702c-bf70-075e1b652c6a",
@@ -170,420 +56,47 @@
           "last_verified_at": "2026-12-06T03:27:23.981201+00:00",
           "token_hash_sha256": "105f450498c9e0e3928e851a4ba3ffc5b0d5333147d73a484c8c45553e64d9a9",
           "client_device_fingerprint": "krishisetu-web-client-v1"
-        }
-      ],
-      "farms": [
+        },
         {
-          "id": "01a24964-64a4-72df-a490-7f4d609e756d",
-          "geom": null,
-          "notes": "Controlled Cloud SQL migration verification farm",
-          "version": 1,
-          "farm_code": "FRM-9E756D",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:27:25.911006+00:00",
-          "state_code": "MH",
-          "updated_at": "2026-12-06T03:27:25.911006+00:00",
-          "archived_at": null,
-          "farm_status": "ACTIVE",
-          "taluka_name": "Niphad",
-          "village_name": "Pimpalgaon Baswant",
-          "display_alias": "CloudSQL Godavari Grape Estate",
-          "district_name": "Nashik",
-          "center_latitude": 20.101,
-          "boundary_geojson": {
-            "type": "MultiPolygon",
-            "coordinates": [
-              [
-                [
-                  [
-                    73.9,
-                    20.1
-                  ],
-                  [
-                    73.902,
-                    20.1
-                  ],
-                  [
-                    73.902,
-                    20.102
-                  ],
-                  [
-                    73.9,
-                    20.102
-                  ],
-                  [
-                    73.9,
-                    20.1
-                  ]
-                ]
-              ]
-            ]
-          },
-          "center_longitude": 73.901,
-          "public_display_id": "KRS35A-MH-FRM-9E756D",
-          "primary_owner_user_id": null,
-          "computed_area_hectares": 4.631,
-          "declared_area_hectares": 4.5,
-          "primary_operator_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
-        }
-      ],
-      "farm_management_assignments": [
-        {
-          "id": "01a24964-650d-7b26-b847-5d3e47e6604a",
-          "status": "ACTIVE",
-          "farm_id": "01a24964-64a4-72df-a490-7f4d609e756d",
-          "valid_to": null,
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:27:26.015562+00:00",
+          "id": "01a24966-15e8-79c1-bd38-b35a3a9df8e6",
+          "issued_at": "2026-12-06T03:29:17.026078+00:00",
+          "expires_at": "2027-01-05T03:29:16.776+00:00",
+          "phone_e164": "+919823456781",
           "revoked_at": null,
-          "updated_at": "2026-12-06T03:27:26.015562+00:00",
-          "valid_from": "2026-12-06",
-          "assignment_role": "FARM_OPERATOR",
-          "assigned_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b",
-          "relationship_label": null,
-          "assigned_by_user_id": null,
-          "can_record_activities": true,
-          "can_access_financial_data": true,
-          "can_access_operational_data": true,
-          "can_modify_parcels_and_plots": true
-        }
-      ],
-      "land_parcels": [
+          "active_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b",
+          "revoked_reason": null,
+          "active_tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
+          "last_verified_at": "2026-12-06T03:29:17.026078+00:00",
+          "token_hash_sha256": "6a465acd654ecf5736ab2c424a462e08abff4eedaac64987a33ac17b2c486cda",
+          "client_device_fingerprint": "krishisetu-web-client-v1"
+        },
         {
-          "id": "01a24964-6d70-7c30-8c22-aa0648f0bfd6",
-          "geom": null,
-          "farm_id": "01a24964-64a4-72df-a490-7f4d609e756d",
-          "version": 1,
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:27:28.161856+00:00",
-          "state_code": "MH",
-          "updated_at": "2026-12-06T03:27:28.161856+00:00",
-          "archived_at": null,
-          "parcel_code": "PRC-F0BFD6",
-          "taluka_name": "Niphad",
-          "bbox_max_lat": 20.102,
-          "bbox_max_lon": 73.902,
-          "bbox_min_lat": 20.1,
-          "bbox_min_lon": 73.9,
-          "village_name": "Pimpalgaon Baswant",
-          "display_alias": "Gat 142 Main Parcel",
-          "district_name": "Nashik",
-          "dispute_reason": null,
-          "boundary_geojson": {
-            "type": "MultiPolygon",
-            "coordinates": [
-              [
-                [
-                  [
-                    73.9,
-                    20.1
-                  ],
-                  [
-                    73.902,
-                    20.1
-                  ],
-                  [
-                    73.902,
-                    20.102
-                  ],
-                  [
-                    73.9,
-                    20.102
-                  ],
-                  [
-                    73.9,
-                    20.1
-                  ]
-                ]
-              ]
-            ]
-          },
-          "lifecycle_status": "PROVISIONAL",
-          "public_display_id": "KRS35A-MH-PRC-F0BFD6",
-          "survey_gat_number": "142/A-CLOUDSQL",
-          "area_discrepancy_pct": 10.79,
-          "marketplace_eligible": false,
-          "area_validation_status": "WARNING_FLAGGED",
-          "certification_eligible": false,
-          "computed_area_hectares": 4.631,
-          "declared_area_hectares": 4.18,
-          "standalone_estate_eligible": false,
-          "operational_control_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b",
-          "registry_verification_level": "USER_DECLARED_ONLY",
-          "area_discrepancy_acknowledged": true
+          "id": "01a24967-30e3-7127-80ee-99464f1edb39",
+          "issued_at": "2026-12-06T03:30:29.469077+00:00",
+          "expires_at": "2027-01-05T03:30:29.219+00:00",
+          "phone_e164": "+919823456781",
+          "revoked_at": null,
+          "active_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b",
+          "revoked_reason": null,
+          "active_tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
+          "last_verified_at": "2026-12-06T03:30:29.469077+00:00",
+          "token_hash_sha256": "fd50aa17010a42dd8a6c8e991654da8389498704e1a595287fbc22de98c9a9e2",
+          "client_device_fingerprint": "krishisetu-web-client-v1"
         }
       ],
-      "land_relationships": [
-        {
-          "id": "01a24964-6dd7-7888-bc60-eb6c3de8e45f",
-          "valid_to": null,
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:27:28.264496+00:00",
-          "updated_at": "2026-12-06T03:27:28.264496+00:00",
-          "valid_from": "2026-12-06",
-          "holder_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b",
-          "land_parcel_id": "01a24964-6d70-7c30-8c22-aa0648f0bfd6",
-          "relationship_type": "OWNER",
-          "holder_display_name": "CloudSQL Nashik Test Farmer",
-          "ownership_share_pct": 100,
-          "verification_status": "PENDING_DOCS",
-          "grants_financial_access": true,
-          "grants_operational_access": true
-        }
-      ],
-      "plots": [
-        {
-          "id": "01a24964-762a-7f01-b63c-9c3eceb858df",
-          "geom": null,
-          "farm_id": "01a24964-64a4-72df-a490-7f4d609e756d",
-          "version": 1,
-          "plot_code": "PLT-B858DF",
-          "soil_type": "BLACK_COTTON_REGUR",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:27:30.396014+00:00",
-          "updated_at": "2026-12-06T03:27:30.396014+00:00",
-          "archived_at": null,
-          "plot_status": "ACTIVE",
-          "bbox_max_lat": 20.1009,
-          "bbox_max_lon": 73.9009,
-          "bbox_min_lat": 20.1001,
-          "bbox_min_lon": 73.9001,
-          "display_alias": "Plot A1 Thompson Block",
-          "land_parcel_id": "01a24964-6d70-7c30-8c22-aa0648f0bfd6",
-          "slope_category": "FLAT_0_TO_2_PCT",
-          "boundary_geojson": {
-            "type": "Polygon",
-            "coordinates": [
-              [
-                [
-                  73.9001,
-                  20.1001
-                ],
-                [
-                  73.9009,
-                  20.1001
-                ],
-                [
-                  73.9009,
-                  20.1009
-                ],
-                [
-                  73.9001,
-                  20.1009
-                ],
-                [
-                  73.9001,
-                  20.1001
-                ]
-              ]
-            ]
-          },
-          "irrigation_source": "DRIP_IRRIGATION",
-          "public_display_id": "KRS35A-MH-PLT-B858DF",
-          "area_discrepancy_pct": 10.6,
-          "area_validation_status": "WARNING_FLAGGED",
-          "computed_area_hectares": 0.741,
-          "declared_area_hectares": 0.67,
-          "area_discrepancy_acknowledged": true
-        }
-      ],
-      "crop_cycles": [
-        {
-          "id": "01a24964-7ee4-7c85-9340-e880e95dcd68",
-          "notes": null,
-          "season": "RABI",
-          "farm_id": "01a24964-64a4-72df-a490-7f4d609e756d",
-          "plot_id": "01a24964-762a-7f01-b63c-9c3eceb858df",
-          "version": 1,
-          "crop_name": "Thompson Seedless Grapes",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:27:32.630186+00:00",
-          "updated_at": "2026-12-06T03:27:32.630186+00:00",
-          "sowing_date": "2026-11-01",
-          "crop_category": "FRUITS_ORCHARD",
-          "land_parcel_id": "01a24964-6d70-7c30-8c22-aa0648f0bfd6",
-          "crop_cycle_code": "CRP-5DCD68",
-          "lifecycle_status": "ACTIVE",
-          "public_display_id": "KRS35A-MH-CRP-5DCD68",
-          "variety_seed_name": "Clone 2A",
-          "created_by_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b",
-          "actual_harvest_date": null,
-          "expected_harvest_date": null
-        }
-      ],
-      "farm_activities": [
-        {
-          "id": "01a24964-8344-74a8-a846-0054ed93e177",
-          "unit": "litres",
-          "farm_id": "01a24964-64a4-72df-a490-7f4d609e756d",
-          "plot_id": "01a24964-762a-7f01-b63c-9c3eceb858df",
-          "version": 1,
-          "cost_inr": 450,
-          "quantity": 1200,
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:27:33.750701+00:00",
-          "updated_at": "2026-12-06T03:27:33.750701+00:00",
-          "activity_at": "2026-11-05T08:00:00+00:00",
-          "sync_status": "SYNCHRONIZED",
-          "labour_count": 2,
-          "activity_date": "2026-11-05",
-          "activity_type": "IRRIGATION",
-          "crop_cycle_id": "01a24964-7ee4-7c85-9340-e880e95dcd68",
-          "duration_hours": 2.5,
-          "land_parcel_id": "01a24964-6d70-7c30-8c22-aa0648f0bfd6",
-          "material_subtype": null,
-          "description_notes": "Morning drip fertigation cycle on Cloud SQL",
-          "irrigation_method": "DRIP",
-          "application_dosage": null,
-          "application_method": null,
-          "client_activity_id": "cloudsql-act-001",
-          "created_by_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b",
-          "pest_or_disease_name": null,
-          "product_material_name": null
-        }
-      ],
-      "farm_activity_photos": [
-        {
-          "id": "01a24964-8413-76a6-a7ca-655dad34d39d",
-          "caption": "Drip line pressure gauge check",
-          "file_name": "drip-valve-check.png",
-          "mime_type": "image/png",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "created_at": "2026-12-06T03:27:33.959456+00:00",
-          "size_bytes": 68,
-          "sha256_checksum": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
-          "farm_activity_id": "01a24964-8344-74a8-a846-0054ed93e177",
-          "scoped_object_key": "krishisetu-media/01a2495e-ccc3-705d-80fd-c59b4d35a384/activities/01a24964-8344-74a8-a846-0054ed93e177/01a24964-8413-76a6-a7ca-655dad34d39d-drip-valve-check.png",
-          "storage_object_key": "activities/01a24964-8344-74a8-a846-0054ed93e177/01a24964-8413-76a6-a7ca-655dad34d39d-drip-valve-check.png",
-          "uploaded_by_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
-        }
-      ],
+      "farms": [],
+      "farm_management_assignments": [],
+      "land_parcels": [],
+      "land_relationships": [],
+      "plots": [],
+      "crop_cycles": [],
+      "farm_activities": [],
+      "farm_activity_photos": [],
       "harvest_records": [],
       "harvest_record_photos": [],
       "produce_lots": [],
       "produce_lot_photos": [],
-      "domain_audit_events": [
-        {
-          "id": "01a242ce-ad3f-70f6-a995-f89d83bf71d1",
-          "entity_id": "01a242ce-ad1f-7141-b9f3-40ef211c368d",
-          "tenant_id": "01a242ce-ad1f-7141-b9f3-40ef211c368d",
-          "action_type": "WORKSPACE_BOOTSTRAPPED",
-          "entity_type": "TENANT",
-          "occurred_at": "2026-12-04T20:46:10.752+00:00",
-          "event_sha256": "9a2ae2b5bde29c579852657a60d7830344c9af0ef012b619346b285ca2bcb6e0",
-          "payload_json": {
-            "locale": "en",
-            "tenantCode": "KRS1C368D",
-            "primaryRole": "FARM_OPERATOR"
-          },
-          "summary_text": "Farmer workspace created for GC03 Live Runtime Farmer",
-          "actor_user_id": "01a242ce-ad1f-7142-b5b6-0717ee57b16c"
-        },
-        {
-          "id": "01a2495e-d2be-7769-a5e3-d4ce47ed4abb",
-          "entity_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "action_type": "WORKSPACE_BOOTSTRAPPED",
-          "entity_type": "TENANT",
-          "occurred_at": "2026-12-06T03:21:20.880039+00:00",
-          "event_sha256": "6455e677b532665c7014fe69cf7e7f600c7589b0f137a3d10d26fdee5892ceec",
-          "payload_json": {
-            "locale": "en",
-            "tenantCode": "KRS35A384",
-            "primaryRole": "FARM_OPERATOR"
-          },
-          "summary_text": "Farmer workspace created for CloudSQL Nashik Test Farmer",
-          "actor_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
-        },
-        {
-          "id": "01a24964-6574-7e4a-9e86-e9613b63cc08",
-          "entity_id": "01a24964-64a4-72df-a490-7f4d609e756d",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "action_type": "FARM_CREATED",
-          "entity_type": "FARM",
-          "occurred_at": "2026-12-06T03:27:26.118117+00:00",
-          "event_sha256": "05e0c1a8f92b568fe2f235d9b9f266470375fa53e740ef88330f0efda85f4dd4",
-          "payload_json": {
-            "farmCode": "FRM-9E756D",
-            "primaryOwnerUserId": null,
-            "declaredAreaHectares": 4.5,
-            "primaryOperatorUserId": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
-          },
-          "summary_text": "Created farm \"CloudSQL Godavari Grape Estate\" in Pimpalgaon Baswant",
-          "actor_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
-        },
-        {
-          "id": "01a24964-6e3d-7ea2-aa2b-f7d4b72587e8",
-          "entity_id": "01a24964-6d70-7c30-8c22-aa0648f0bfd6",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "action_type": "PARCEL_CREATED",
-          "entity_type": "PARCEL",
-          "occurred_at": "2026-12-06T03:27:28.367046+00:00",
-          "event_sha256": "5c030b0e636c457ce3822b769d0696032dfce40a6be237a42d8a1ade34652f65",
-          "payload_json": {
-            "parcelCode": "PRC-F0BFD6",
-            "initialStatus": "PROVISIONAL",
-            "surveyOrGatNumber": "142/A-CLOUDSQL",
-            "computedAreaHectares": 4.631
-          },
-          "summary_text": "Added land parcel \"Gat 142 Main Parcel\" (Survey/Gat 142/A-CLOUDSQL) as PROVISIONAL",
-          "actor_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
-        },
-        {
-          "id": "01a24964-7691-70c0-943a-96250960ab80",
-          "entity_id": "01a24964-762a-7f01-b63c-9c3eceb858df",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "action_type": "PLOT_CREATED",
-          "entity_type": "PLOT",
-          "occurred_at": "2026-12-06T03:27:30.498468+00:00",
-          "event_sha256": "b488dc30aee059f5745c71669034ca9686f38fe178a37e2843c8851371361b6a",
-          "payload_json": {
-            "farmId": "01a24964-64a4-72df-a490-7f4d609e756d",
-            "parcelId": "01a24964-6d70-7c30-8c22-aa0648f0bfd6",
-            "plotCode": "PLT-B858DF",
-            "computedAreaHectares": 0.741
-          },
-          "summary_text": "Created cultivation plot \"Plot A1 Thompson Block\" (0.741 ha)",
-          "actor_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
-        },
-        {
-          "id": "01a24964-7f4e-72d2-9761-db09cc31b465",
-          "entity_id": "01a24964-7ee4-7c85-9340-e880e95dcd68",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "action_type": "CROP_CYCLE_CREATED",
-          "entity_type": "CROP_CYCLE",
-          "occurred_at": "2026-12-06T03:27:32.735781+00:00",
-          "event_sha256": "183d9a4b0f8d64f94737733ab3265fee116a6e7a7465e8b457a4709d13ab62a4",
-          "payload_json": {
-            "plotId": "01a24964-762a-7f01-b63c-9c3eceb858df",
-            "season": "RABI",
-            "cropName": "Thompson Seedless Grapes",
-            "sowingDate": "2026-11-01",
-            "initialStatus": "ACTIVE",
-            "expectedHarvestDate": null
-          },
-          "summary_text": "Started RABI crop \"Thompson Seedless Grapes\" on plot",
-          "actor_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
-        },
-        {
-          "id": "01a24964-847c-7ead-a4bf-0b028439f5c5",
-          "entity_id": "01a24964-8344-74a8-a846-0054ed93e177",
-          "tenant_id": "01a2495e-ccc3-705d-80fd-c59b4d35a384",
-          "action_type": "FARM_ACTIVITY_RECORDED",
-          "entity_type": "FARM_ACTIVITY",
-          "occurred_at": "2026-12-06T03:27:34.062281+00:00",
-          "event_sha256": "8b8f2aa2d31e79a194b72cd4452520b18f582e8f2ee953766390051bf377e5aa",
-          "payload_json": {
-            "plotId": "01a24964-762a-7f01-b63c-9c3eceb858df",
-            "photoCount": 1,
-            "cropCycleId": "01a24964-7ee4-7c85-9340-e880e95dcd68",
-            "activityDate": "2026-11-05",
-            "activityType": "IRRIGATION"
-          },
-          "summary_text": "Recorded IRRIGATION on crop \"Thompson Seedless Grapes\"",
-          "actor_user_id": "01a2495e-ccc4-7600-88ba-4dc9a989cd5b"
-        }
-      ]
+      "domain_audit_events": []
     },
     "storageBlobs": [
       {

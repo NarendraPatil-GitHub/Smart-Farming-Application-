@@ -153,6 +153,7 @@ describe('GC-04 — Cloud SQL Provisioning, Capacity Monitoring, Encrypted Backu
       '0007',
       '0008',
       '0009',
+      '0010',
     ]);
 
     // Verify native PostGIS spatial operations & GiST geometry columns from migration 0003

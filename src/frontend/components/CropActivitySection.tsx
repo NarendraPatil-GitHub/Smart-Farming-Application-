@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Camera,
@@ -613,9 +613,7 @@ export function PlotCropAndActivitiesCard(
             </button>
             <button
               type="button"
-              onClick={() =>
-                onViewTimelineForPlot(plot.plotId, currentCrop.cropCycleId)
-              }
+              onClick={() => onViewTimelineForPlot(plot.plotId)}
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
             >
               <span>
@@ -1090,8 +1088,40 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
     defaultCycleForSelectedPlot?.cropCycleId ?? ''
   );
 
+  const isFarmWideTarget = selectedPlotId.startsWith('FARM_WIDE:');
+  const selectedFarmWideId = isFarmWideTarget
+    ? selectedPlotId.replace('FARM_WIDE:', '')
+    : null;
+
+  useEffect(() => {
+    const cycleMatch =
+      eligibleCycles.find((c) => c.cropCycleId === initialCropCycleId) ??
+      eligibleCycles.find((c) => c.plotId === initialPlotId) ??
+      eligibleCycles[0] ??
+      null;
+    const nextPlotId =
+      (initialPlotId && plots.some((pl) => pl.plotId === initialPlotId)
+        ? initialPlotId
+        : cycleMatch?.plotId) ??
+      plots[0]?.plotId ??
+      (farms[0] ? `FARM_WIDE:${farms[0].farmId}` : '');
+    setSelectedPlotId(nextPlotId);
+
+    const plotCycles = eligibleCycles.filter((c) => c.plotId === nextPlotId);
+    const nextCycle =
+      plotCycles.find((c) => c.cropCycleId === initialCropCycleId) ??
+      plotCycles.find((c) => c.lifecycleStatus === 'ACTIVE') ??
+      plotCycles[0] ??
+      null;
+    setSelectedCropCycleId(nextCycle?.cropCycleId ?? '');
+  }, [initialPlotId, initialCropCycleId, plots, eligibleCycles, farms]);
+
   const handlePlotSelectChange = (nextPlotId: string) => {
     setSelectedPlotId(nextPlotId);
+    if (nextPlotId.startsWith('FARM_WIDE:')) {
+      setSelectedCropCycleId('');
+      return;
+    }
     const matchingCycles = eligibleCycles.filter(
       (c) => c.plotId === nextPlotId
     );
@@ -1126,29 +1156,31 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
     useState<ActivityPhotoAttachmentInputDto | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const selectedCycle = useMemo(
-    () =>
+  const selectedCycle = useMemo(() => {
+    if (isFarmWideTarget) return null;
+    if (selectedCropCycleId === '__PLOT_ONLY__') return null;
+    return (
       cyclesForSelectedPlot.find(
         (c) => c.cropCycleId === selectedCropCycleId
       ) ??
       defaultCycleForSelectedPlot ??
-      eligibleCycles.find((c) => c.cropCycleId === selectedCropCycleId) ??
-      null,
-    [
-      cyclesForSelectedPlot,
-      selectedCropCycleId,
-      defaultCycleForSelectedPlot,
-      eligibleCycles,
-    ]
-  );
+      null
+    );
+  }, [
+    isFarmWideTarget,
+    cyclesForSelectedPlot,
+    selectedCropCycleId,
+    defaultCycleForSelectedPlot,
+  ]);
 
-  const selectedPlot = useMemo(
-    () =>
+  const selectedPlot = useMemo(() => {
+    if (isFarmWideTarget) return null;
+    return (
       plots.find(
         (pl) => pl.plotId === (selectedPlotId || selectedCycle?.plotId)
-      ) ?? null,
-    [plots, selectedPlotId, selectedCycle]
-  );
+      ) ?? null
+    );
+  }, [isFarmWideTarget, plots, selectedPlotId, selectedCycle]);
 
   const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1188,14 +1220,20 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedCycle) {
+    if (!isFarmWideTarget && !selectedPlot) {
       setValidationError(
-        'Please select a cultivation plot with an active or planned crop cycle.'
+        'Please select a valid cultivation plot or farm-wide scope.'
       );
       return;
     }
-    const targetPlotId = selectedPlotId || selectedCycle.plotId;
-    if (!targetPlotId || targetPlotId !== selectedCycle.plotId) {
+    const targetPlotId = isFarmWideTarget
+      ? null
+      : selectedPlotId || selectedCycle?.plotId || null;
+    if (
+      !isFarmWideTarget &&
+      selectedCycle &&
+      targetPlotId !== selectedCycle.plotId
+    ) {
       setValidationError(
         'The selected crop cycle does not belong to the selected cultivation plot.'
       );
@@ -1272,8 +1310,12 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
     }
 
     await onSubmit({
+      farmId: isFarmWideTarget
+        ? (selectedFarmWideId ?? farms[0]?.farmId)
+        : selectedPlot?.farmId,
       plotId: targetPlotId,
-      cropCycleId: selectedCycle.cropCycleId,
+      cropCycleId: isFarmWideTarget ? null : (selectedCycle?.cropCycleId ?? null),
+      activityScope: isFarmWideTarget ? 'FARM_WIDE' : 'PLOT_SPECIFIC',
       activityType,
       activityDate,
       irrigationMethod:
@@ -1364,6 +1406,14 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                     </option>
                   );
                 })}
+                {farms.map((f) => (
+                  <option
+                    key={`FARM_WIDE:${f.farmId}`}
+                    value={`FARM_WIDE:${f.farmId}`}
+                  >
+                    Farm-Wide Activity — {f.farmName} (All Plots)
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -1372,37 +1422,54 @@ export function RecordActivityModal(props: RecordActivityModalProps) {
                 htmlFor="activity-crop-cycle-select"
                 className="block text-sm font-semibold text-slate-800"
               >
-                {t.selectCropCycleLabel} *
+                {t.selectCropCycleLabel}
               </label>
               <select
                 id="activity-crop-cycle-select"
                 data-testid="activity-crop-cycle-select"
-                required
-                value={selectedCycle?.cropCycleId ?? ''}
+                disabled={isFarmWideTarget}
+                value={
+                  isFarmWideTarget
+                    ? ''
+                    : selectedCropCycleId === '__PLOT_ONLY__'
+                      ? '__PLOT_ONLY__'
+                      : (selectedCycle?.cropCycleId ?? '')
+                }
                 onChange={(e) => {
                   const nextCycleId = e.target.value;
                   setSelectedCropCycleId(nextCycleId);
-                  const cyc = eligibleCycles.find(
-                    (c) => c.cropCycleId === nextCycleId
-                  );
-                  if (cyc && cyc.plotId !== selectedPlotId) {
-                    setSelectedPlotId(cyc.plotId);
+                  if (nextCycleId && nextCycleId !== '__PLOT_ONLY__') {
+                    const cyc = eligibleCycles.find(
+                      (c) => c.cropCycleId === nextCycleId
+                    );
+                    if (cyc && cyc.plotId !== selectedPlotId) {
+                      setSelectedPlotId(cyc.plotId);
+                    }
                   }
                 }}
-                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100"
               >
-                {cyclesForSelectedPlot.length > 0 ? (
-                  cyclesForSelectedPlot.map((c) => {
-                    const pl = plots.find((item) => item.plotId === c.plotId);
-                    return (
-                      <option key={c.cropCycleId} value={c.cropCycleId}>
-                        {c.cropName} — {pl?.plotName ?? 'Plot'} ({c.sowingDate})
-                      </option>
-                    );
-                  })
+                {isFarmWideTarget ? (
+                  <option value="">
+                    Farm-Wide Activity (Whole Farm Scope)
+                  </option>
+                ) : cyclesForSelectedPlot.length > 0 ? (
+                  <>
+                    {cyclesForSelectedPlot.map((c) => {
+                      const pl = plots.find((item) => item.plotId === c.plotId);
+                      return (
+                        <option key={c.cropCycleId} value={c.cropCycleId}>
+                          {c.cropName} — {pl?.plotName ?? 'Plot'} ({c.sowingDate})
+                        </option>
+                      );
+                    })}
+                    <option value="__PLOT_ONLY__">
+                      General Plot Activity (No Specific Crop)
+                    </option>
+                  </>
                 ) : (
-                  <option value="" disabled>
-                    No active crop on selected plot
+                  <option value="__PLOT_ONLY__">
+                    General Plot Activity (No Active Crop)
                   </option>
                 )}
               </select>
@@ -1986,8 +2053,18 @@ export function CropActivityTimelineModal(
     onClose,
   } = props;
 
+  const resolveInitialFarmId = () => {
+    if (initialPlotId) {
+      const targetPlot = plots.find((pl) => pl.plotId === initialPlotId);
+      if (targetPlot) {
+        return targetPlot.farmId;
+      }
+    }
+    return initialFarmId ?? '';
+  };
+
   const [filterFarmId, setFilterFarmId] = useState<string>(
-    initialFarmId ?? ''
+    resolveInitialFarmId
   );
   const [filterCropCycleId, setFilterCropCycleId] = useState<string>(
     initialCropCycleId ?? ''
@@ -2009,6 +2086,19 @@ export function CropActivityTimelineModal(
     >
   >({});
 
+  // Sync filters whenever initialFarmId, initialPlotId, or initialCropCycleId props change (prevents stale state on plot switching)
+  useEffect(() => {
+    const plotMatch = initialPlotId
+      ? plots.find((pl) => pl.plotId === initialPlotId)
+      : null;
+    setFilterPlotId(initialPlotId ?? '');
+    setFilterFarmId(plotMatch?.farmId ?? initialFarmId ?? '');
+    setFilterCropCycleId(initialCropCycleId ?? '');
+    setFilterActivityType('');
+    setFilterFromDate('');
+    setFilterToDate('');
+  }, [initialFarmId, initialPlotId, initialCropCycleId, plots]);
+
   const plotsForFilter = useMemo(
     () =>
       filterFarmId
@@ -2021,20 +2111,37 @@ export function CropActivityTimelineModal(
     () =>
       cropCycles.filter((c) => {
         if (filterFarmId && c.farmId !== filterFarmId) return false;
-        if (filterPlotId && c.plotId !== filterPlotId) return false;
+        if (
+          filterPlotId &&
+          filterPlotId !== '__FARM_WIDE_ONLY__' &&
+          c.plotId !== filterPlotId
+        ) {
+          return false;
+        }
         return true;
       }),
     [cropCycles, filterFarmId, filterPlotId]
   );
 
   const filteredActivities = useMemo(() => {
-    return activities.filter((act) => {
-      if (filterFarmId && act.farmId !== filterFarmId) {
-        return false;
+    const filtered = activities.filter((act) => {
+      if (filterPlotId === '__FARM_WIDE_ONLY__') {
+        if (filterFarmId && act.farmId !== filterFarmId) {
+          return false;
+        }
+        if (act.activityScope !== 'FARM_WIDE' && Boolean(act.plotId)) {
+          return false;
+        }
+      } else if (filterPlotId) {
+        if (act.plotId !== filterPlotId) {
+          return false;
+        }
+      } else if (filterFarmId) {
+        if (act.farmId !== filterFarmId) {
+          return false;
+        }
       }
-      if (filterPlotId && act.plotId !== filterPlotId) {
-        return false;
-      }
+
       if (filterCropCycleId && act.cropCycleId !== filterCropCycleId) {
         return false;
       }
@@ -2049,6 +2156,19 @@ export function CropActivityTimelineModal(
       }
       return true;
     });
+
+    return [...filtered].sort((a, b) => {
+      if (a.activityDate !== b.activityDate) {
+        return b.activityDate.localeCompare(a.activityDate);
+      }
+      if (a.activityAtIso !== b.activityAtIso) {
+        return b.activityAtIso.localeCompare(a.activityAtIso);
+      }
+      if (a.createdAtIso !== b.createdAtIso) {
+        return b.createdAtIso.localeCompare(a.createdAtIso);
+      }
+      return b.activityId.localeCompare(a.activityId);
+    });
   }, [
     activities,
     filterFarmId,
@@ -2062,7 +2182,9 @@ export function CropActivityTimelineModal(
   const activeCycleForAdd = useMemo(
     () =>
       cropCycles.find((c) => c.cropCycleId === filterCropCycleId) ??
-      cropCycles.find((c) => c.plotId === filterPlotId) ??
+      (filterPlotId && filterPlotId !== '__FARM_WIDE_ONLY__'
+        ? cropCycles.find((c) => c.plotId === filterPlotId)
+        : null) ??
       cropCycles[0] ??
       null,
     [cropCycles, filterCropCycleId, filterPlotId]
@@ -2122,7 +2244,9 @@ export function CropActivityTimelineModal(
                 type="button"
                 onClick={() =>
                   onRecordNewActivity(
-                    activeCycleForAdd.plotId,
+                    filterPlotId && filterPlotId !== '__FARM_WIDE_ONLY__'
+                      ? filterPlotId
+                      : activeCycleForAdd.plotId,
                     activeCycleForAdd.cropCycleId
                   )
                 }
@@ -2144,7 +2268,7 @@ export function CropActivityTimelineModal(
         {/* Filter Bar: Farm + Plot + Crop Cycle + Activity Type + Date Range */}
         <div className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {farms.length > 1 && (
+            {farms.length >= 1 && (
               <div>
                 <label
                   htmlFor="timeline-filter-farm"
@@ -2185,12 +2309,24 @@ export function CropActivityTimelineModal(
                 data-testid="timeline-filter-plot"
                 value={filterPlotId}
                 onChange={(e) => {
-                  setFilterPlotId(e.target.value);
+                  const nextPlotId = e.target.value;
+                  setFilterPlotId(nextPlotId);
                   setFilterCropCycleId('');
+                  if (nextPlotId && nextPlotId !== '__FARM_WIDE_ONLY__') {
+                    const matchedPlot = plots.find(
+                      (pl) => pl.plotId === nextPlotId
+                    );
+                    if (matchedPlot && filterFarmId !== matchedPlot.farmId) {
+                      setFilterFarmId(matchedPlot.farmId);
+                    }
+                  }
                 }}
                 className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
               >
-                <option value="">All Plots</option>
+                <option value="">All Plots & Farm-Wide</option>
+                <option value="__FARM_WIDE_ONLY__">
+                  Farm-Wide Activities Only
+                </option>
                 {plotsForFilter.map((pl) => (
                   <option key={pl.plotId} value={pl.plotId}>
                     {pl.plotName} ({pl.computedAreaHectares.toFixed(2)} ha)
@@ -2323,6 +2459,8 @@ export function CropActivityTimelineModal(
               const plot = plots.find((pl) => pl.plotId === act.plotId);
               const farm = farms.find((f) => f.farmId === act.farmId);
               const uploadState = photoUploadStateByActivity[act.activityId];
+              const isFarmWideActivity =
+                act.activityScope === 'FARM_WIDE' || !act.plotId;
 
               return (
                 <div
@@ -2340,17 +2478,28 @@ export function CropActivityTimelineModal(
                           <h3 className="font-display text-base font-bold text-slate-900">
                             {getActivityTypeTranslation(act.activityType, t)}
                           </h3>
-                          {plot && (
+                          {plot ? (
                             <span
                               data-testid={`activity-plot-badge-${act.activityId}`}
                               className="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-950"
                             >
                               {plot.plotName}
                             </span>
-                          )}
+                          ) : isFarmWideActivity ? (
+                            <span
+                              data-testid={`activity-scope-badge-${act.activityId}`}
+                              className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950"
+                            >
+                              Farm-Wide Activity
+                            </span>
+                          ) : null}
                         </div>
                         <p className="mt-0.5 text-xs font-medium text-emerald-900">
-                          {crop ? crop.cropName : ''}
+                          {crop
+                            ? crop.cropName
+                            : isFarmWideActivity
+                              ? 'Whole Farm'
+                              : 'Plot Work'}
                           {plot ? ` · ${plot.plotName}` : ''}
                           {farm ? ` · ${farm.farmName}` : ''}
                         </p>

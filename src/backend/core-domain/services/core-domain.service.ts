@@ -63,6 +63,15 @@ import {
   SupportedAreaUnit,
 } from '../spatial/geospatial-validation.service';
 import { validateKrishiSetuNumericField } from '../../../shared/validation/krishisetu-numeric-validation';
+import {
+  buildDuplicatePlotNameErrorMessage,
+  computeCanonicalPlotNameKey,
+  MobileIdentityReconciliationReport,
+  normalizeAndValidateIndianMobileE164,
+  reconcileAndAuditMobileIdentities,
+  validateAndNormalizeFarmName,
+  validateAndNormalizePlotName,
+} from '../../../shared/validation/krishisetu-identity-and-name-validation';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -163,52 +172,25 @@ function formatParcelFarmerBadge(
 }
 
 export function normalizeIndianMobilePhoneE164(
-  phoneRaw: string | undefined | null
+  phoneRaw: string | undefined | null,
+  locale: SupportedFarmerLocale = 'en'
 ): string {
-  if (!phoneRaw || typeof phoneRaw !== 'string') {
+  const result = normalizeAndValidateIndianMobileE164(phoneRaw, locale);
+  if (!result.valid || !result.phoneE164) {
     throwFarmerDomainError({
       status: HttpStatus.BAD_REQUEST,
       errorCode: 'ERR_INVALID_PHONE_NUMBER',
-      title: 'Invalid Mobile Number',
+      title: result.title ?? 'Invalid Mobile Number',
       farmerFriendlyDetail:
-        'Please enter a valid 10-digit Indian mobile number starting with +91.',
-    });
-  }
-  const trimmed = phoneRaw.trim();
-  // Reject any input containing letters or unexpected symbols outside digits, spaces, hyphens, or leading '+'
-  if (!/^\+?[\d\s-]+$/.test(trimmed)) {
-    throwFarmerDomainError({
-      status: HttpStatus.BAD_REQUEST,
-      errorCode: 'ERR_INVALID_PHONE_NUMBER',
-      title: 'Invalid Mobile Number',
-      farmerFriendlyDetail:
+        result.farmerFriendlyMessage ??
         'Please enter a valid 10-digit Indian mobile number starting with +91 (digits 6-9).',
     });
   }
-  const digitsOnly = trimmed.replace(/[\s+-]/g, '');
-  const normalized =
-    digitsOnly.length === 10
-      ? `+91${digitsOnly}`
-      : digitsOnly.length === 11 && digitsOnly.startsWith('0')
-        ? `+91${digitsOnly.slice(1)}`
-        : digitsOnly.length === 12 && digitsOnly.startsWith('91')
-          ? `+${digitsOnly}`
-          : trimmed;
-
-  if (!E164_INDIA_PHONE_REGEX.test(normalized)) {
-    throwFarmerDomainError({
-      status: HttpStatus.BAD_REQUEST,
-      errorCode: 'ERR_INVALID_PHONE_NUMBER',
-      title: 'Invalid Mobile Number',
-      farmerFriendlyDetail:
-        'Please enter a valid 10-digit Indian mobile number starting with +91 (digits 6-9).',
-    });
-  }
-  return normalized;
+  return result.phoneE164;
 }
 
 /**
- * WU-P0-31 & GC-01 Core Domain & Persistence Service
+ * WU-P0-31, GC-01, GC-03 & GC-04 Core Domain & Persistence Service
  * - Executes all queries inside `DatabaseFoundationService.withTenantTransaction(tenantId)`
  *   under the least-privilege `argon_app_user` role (`NOBYPASSRLS`) with `FORCE ROW LEVEL SECURITY`.
  * - Provides OTP-based Farmer Authentication (`AUTH_OTP`), persistent session management (`public.auth_sessions`),
@@ -220,10 +202,12 @@ export function normalizeIndianMobilePhoneE164(
  *   and blocks marketplace listing, organic certification, and standalone estate activation
  *   for non-`VERIFIED` parcels.
  * - Validates all boundaries and multi-unit areas (`HECTARE`, `ACRE`, `SQ_METER`, `GUNTHA`) through
- *   `GeospatialValidationService`, enforcing Parcel-in-Farm and Plot-in-Parcel area reconciliation.
+ *   `GeospatialValidationService` and native PostGIS (when active), enforcing Parcel-in-Farm and Plot-in-Parcel area reconciliation.
  */
 @Injectable()
 export class CoreDomainService {
+  private readonly parcelMutationLocks = new Map<string, Promise<unknown>>();
+
   constructor(
     @Inject(DatabaseFoundationService)
     private readonly db: DatabaseFoundationService,
@@ -232,6 +216,47 @@ export class CoreDomainService {
     @Inject(IntegrationProviderRegistryService)
     private readonly integrations: IntegrationProviderRegistryService
   ) {}
+
+  private async withParcelSerializationLock<T>(
+    parcelLockKey: string,
+    task: () => Promise<T>
+  ): Promise<T> {
+    const previous =
+      this.parcelMutationLocks.get(parcelLockKey) ?? Promise.resolve();
+    let releaseCurrent!: () => void;
+    const current = new Promise<void>((resolve) => {
+      releaseCurrent = resolve;
+    });
+    const chained = previous.catch(() => undefined).then(() => current);
+    this.parcelMutationLocks.set(parcelLockKey, chained);
+
+    await previous.catch(() => undefined);
+    try {
+      return await task();
+    } finally {
+      releaseCurrent();
+      if (this.parcelMutationLocks.get(parcelLockKey) === chained) {
+        this.parcelMutationLocks.delete(parcelLockKey);
+      }
+    }
+  }
+
+  public async auditExistingMobileIdentities(): Promise<MobileIdentityReconciliationReport> {
+    const identitiesRes = await this.db.queryAsAppUser<{
+      id: string;
+      phone_e164: string;
+      display_name: string;
+    }>(
+      `SELECT id::TEXT, phone_e164, display_name FROM public.user_identities ORDER BY created_at ASC`
+    );
+    return reconcileAndAuditMobileIdentities(
+      identitiesRes.rows.map((r) => ({
+        id: r.id,
+        phoneRaw: r.phone_e164,
+        displayName: r.display_name,
+      }))
+    );
+  }
 
   private normalizeDeclaredAreaHectares(params: {
     declaredAreaHectares?: number;
@@ -262,8 +287,11 @@ export class CoreDomainService {
     return createHash('sha256').update(rawToken.trim()).digest('hex');
   }
 
-  private normalizePhoneE164(phoneRaw: string | undefined | null): string {
-    return normalizeIndianMobilePhoneE164(phoneRaw);
+  public normalizePhoneE164(
+    phoneRaw: string | undefined | null,
+    locale: SupportedFarmerLocale = 'en'
+  ): string {
+    return normalizeIndianMobilePhoneE164(phoneRaw, locale);
   }
 
   private async queryAuthorizedWorkspacesForPhone(
@@ -1980,7 +2008,21 @@ export class CoreDomainService {
     actor: RequestActorContext,
     dto: CreateFarmRequestDto
   ): Promise<FarmResponseDto> {
-    const farmName = this.assertNonEmptyText(dto.farmName, 'farm name');
+    const farmNameValidation = validateAndNormalizeFarmName(
+      dto.farmName,
+      actor.locale
+    );
+    if (!farmNameValidation.valid || !farmNameValidation.normalizedName) {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: farmNameValidation.errorCode ?? 'ERR_FARM_NAME_EMPTY',
+        title: farmNameValidation.title ?? 'Invalid Farm Name',
+        farmerFriendlyDetail:
+          farmNameValidation.farmerFriendlyMessage ??
+          'Please enter a valid farm name containing at least one letter.',
+      });
+    }
+    const farmName = farmNameValidation.normalizedName;
     const stateCode = this.assertNonEmptyText(
       dto.stateCode,
       'state code',
@@ -2353,9 +2395,24 @@ export class CoreDomainService {
         });
       }
 
-      const nextName = dto.farmName
-        ? this.assertNonEmptyText(dto.farmName, 'farm name')
-        : curr.display_alias;
+      let nextName = curr.display_alias;
+      if (dto.farmName !== undefined) {
+        const farmNameValidation = validateAndNormalizeFarmName(
+          dto.farmName,
+          actor.locale
+        );
+        if (!farmNameValidation.valid || !farmNameValidation.normalizedName) {
+          throwFarmerDomainError({
+            status: HttpStatus.BAD_REQUEST,
+            errorCode: farmNameValidation.errorCode ?? 'ERR_FARM_NAME_EMPTY',
+            title: farmNameValidation.title ?? 'Invalid Farm Name',
+            farmerFriendlyDetail:
+              farmNameValidation.farmerFriendlyMessage ??
+              'Please enter a valid farm name containing at least one letter.',
+          });
+        }
+        nextName = farmNameValidation.normalizedName;
+      }
       const nextDistrict = dto.districtName
         ? this.assertNonEmptyText(dto.districtName, 'district name')
         : curr.district_name;
@@ -4253,13 +4310,200 @@ export class CoreDomainService {
   // ============================================================================
   // 4. PLOT CRUD & SPATIAL CONTAINMENT / SIBLING-OVERLAP VALIDATION
   // ============================================================================
+  private async validatePlotBoundaryWithNativePostgis(
+    tx: TenantTransactionClient,
+    params: {
+      tenantId: string;
+      parcelId: string;
+      excludePlotId: string | null;
+      candidateBoundaryGeoJson: GeoJsonPolygon;
+      parentParcelBoundaryGeoJson: GeoJsonMultiPolygon;
+    }
+  ): Promise<void> {
+    if (this.db.getActiveEngine() !== 'postgres_native') {
+      return;
+    }
+
+    const candidateJson = JSON.stringify(params.candidateBoundaryGeoJson);
+    const parentParcelJson = JSON.stringify(params.parentParcelBoundaryGeoJson);
+
+    // 1. Validate polygon geometry and parent parcel containment via native PostGIS 3.6+
+    const geomCheckRes = await tx.query<{
+      is_valid: boolean;
+      valid_reason: string;
+      covered_by_parcel: boolean;
+      covered_area_ratio: string;
+    }>(
+      `WITH cand AS (
+         SELECT ST_SetSRID(ST_GeomFromGeoJSON($1::TEXT), 4326) AS g
+       ),
+       par AS (
+         SELECT ST_SetSRID(ST_GeomFromGeoJSON($2::TEXT), 4326) AS g
+       )
+       SELECT
+         ST_IsValid(cand.g) AS is_valid,
+         ST_IsValidReason(cand.g) AS valid_reason,
+         ST_CoveredBy(
+           cand.g,
+           ST_Buffer(par.g::geography, 0.75)::geometry
+         ) AS covered_by_parcel,
+         CASE
+           WHEN ST_IsValid(cand.g) AND ST_IsValid(par.g) AND ST_Area(cand.g::geography, true) > 0
+             THEN (ST_Area(ST_Intersection(cand.g, par.g)::geography, true) / ST_Area(cand.g::geography, true))::TEXT
+           ELSE '0'
+         END AS covered_area_ratio
+       FROM cand, par`,
+      [candidateJson, parentParcelJson]
+    );
+
+    const geomRow = geomCheckRes.rows[0];
+    if (!geomRow || !geomRow.is_valid) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errorCode: 'ERR_INVALID_POLYGON_GEOMETRY',
+        title: 'Boundary Lines Cross Each Other',
+        farmerFriendlyDetail: `Your plot boundary lines cross over each other (${geomRow?.valid_reason ?? 'Self-intersection'}). Please redraw the corners in order around the edge of your plot.`,
+      });
+    }
+
+    const coveredRatio = Number(geomRow.covered_area_ratio ?? 0);
+    if (!geomRow.covered_by_parcel && coveredRatio < 0.985) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errorCode: 'ERR_PLOT_EXTENDS_OUTSIDE_FARM',
+        title: 'Plot Extends Outside Your Land Parcel',
+        farmerFriendlyDetail:
+          'One or more corners or boundary edges of this plot fall outside the selected land parcel boundary. Please keep the plot boundary completely inside your land parcel.',
+      });
+    }
+
+    // 2. Validate against active sibling plots in the same parent parcel using native PostGIS DE-9IM & geodesic intersection area
+    const siblingOverlapRes = await tx.query<{
+      sibling_id: string;
+      sibling_alias: string;
+      is_equal: boolean;
+      cand_within_sib: boolean;
+      sib_within_cand: boolean;
+      touches_only: boolean;
+      interior_intersects: boolean;
+      overlap_sq_m: string;
+      cand_area_sq_m: string;
+      sib_area_sq_m: string;
+    }>(
+      `WITH cand AS (
+         SELECT ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON($3::TEXT), 4326)) AS g
+       )
+       SELECT
+         p.id::TEXT AS sibling_id,
+         p.display_alias AS sibling_alias,
+         ST_Equals(cand.g, COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))) AS is_equal,
+         ST_Within(cand.g, COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))) AS cand_within_sib,
+         ST_Within(COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326)), cand.g) AS sib_within_cand,
+         ST_Touches(cand.g, COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))) AS touches_only,
+         ST_Relate(cand.g, COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326)), 'T********') AS interior_intersects,
+         ST_Area(
+           ST_Intersection(
+             cand.g,
+             ST_MakeValid(COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326)))
+           )::geography,
+           true
+         )::TEXT AS overlap_sq_m,
+         ST_Area(cand.g::geography, true)::TEXT AS cand_area_sq_m,
+         ST_Area(COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))::geography, true)::TEXT AS sib_area_sq_m
+       FROM public.plots p, cand
+       WHERE p.tenant_id = $1::UUID
+         AND p.land_parcel_id = $2::UUID
+         AND p.plot_status <> 'ARCHIVED'
+         AND ($4::UUID IS NULL OR p.id <> $4::UUID)
+         AND ST_Intersects(
+           cand.g,
+           COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))
+         )`,
+      [
+        params.tenantId,
+        params.parcelId,
+        candidateJson,
+        params.excludePlotId,
+      ]
+    );
+
+    for (const row of siblingOverlapRes.rows) {
+      const overlapSqM = Number(row.overlap_sq_m ?? 0);
+      const candAreaSqM = Number(row.cand_area_sq_m ?? 0);
+      const sibAreaSqM = Number(row.sib_area_sq_m ?? 0);
+
+      // Permit shared 1D boundary edges where there is no 2D interior overlap (> 0.05 sq meters tolerance)
+      if (row.touches_only && overlapSqM <= 0.05) {
+        continue;
+      }
+
+      if (
+        row.is_equal ||
+        (candAreaSqM > 0 &&
+          sibAreaSqM > 0 &&
+          overlapSqM >= candAreaSqM * 0.985 &&
+          overlapSqM >= sibAreaSqM * 0.985)
+      ) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_PLOT_DUPLICATE_GEOMETRY',
+          title: 'Duplicate Plot Boundary',
+          farmerFriendlyDetail: `This plot has the exact same map boundary as existing plot "${row.sibling_alias}". If you are growing two crops together on the same plot, add both crops to "${row.sibling_alias}" instead of drawing a duplicate plot.`,
+        });
+      }
+
+      if (
+        row.cand_within_sib ||
+        row.sib_within_cand ||
+        (candAreaSqM > 0 && overlapSqM >= candAreaSqM * 0.985) ||
+        (sibAreaSqM > 0 && overlapSqM >= sibAreaSqM * 0.985)
+      ) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_PLOT_CONTAINED_IN_SIBLING',
+          title: 'Plot Is Inside Another Existing Plot',
+          farmerFriendlyDetail: `This plot boundary is completely inside existing plot "${row.sibling_alias}". Plots cannot be nested inside each other.`,
+        });
+      }
+
+      if (row.interior_intersects && overlapSqM > 0.05) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_PLOT_INTERIOR_OVERLAP_EXCEEDS_TOLERANCE',
+          title: 'Plot Overlaps With Another Plot',
+          farmerFriendlyDetail: `This plot overlaps with existing plot "${row.sibling_alias}". Adjacent plots can share a common bund line, but their interiors cannot overlap.`,
+        });
+      }
+    }
+  }
+
   public async createPlot(
     actor: RequestActorContext,
     dto: CreatePlotRequestDto
   ): Promise<PlotResponseDto> {
     const cleanFarmId = this.assertUuid(dto.farmId, 'farm');
     const cleanParcelId = this.assertUuid(dto.parcelId, 'land parcel');
-    const plotName = this.assertNonEmptyText(dto.plotName, 'plot name');
+
+    const plotNameValidation = validateAndNormalizePlotName(
+      dto.plotName,
+      actor.locale
+    );
+    if (
+      !plotNameValidation.valid ||
+      !plotNameValidation.normalizedName ||
+      !plotNameValidation.canonicalKey
+    ) {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: plotNameValidation.errorCode ?? 'ERR_PLOT_NAME_EMPTY',
+        title: plotNameValidation.title ?? 'Invalid Plot Name',
+        farmerFriendlyDetail:
+          plotNameValidation.farmerFriendlyMessage ??
+          'Please enter a valid plot name.',
+      });
+    }
+    const plotName = plotNameValidation.normalizedName;
+    const canonicalPlotNameKey = plotNameValidation.canonicalKey;
 
     const normalizedDeclaredAreaHa = this.normalizeDeclaredAreaHectares({
       declaredAreaHectares: dto.declaredAreaHectares,
@@ -4268,228 +4512,289 @@ export class CoreDomainService {
       entityLabel: 'cultivation plot',
     });
 
-    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
-      await this.assertFarmAccessPermission(
-        tx,
-        actor,
-        cleanFarmId,
-        'MODIFY_OPERATIONAL'
-      );
+    return this.withParcelSerializationLock(
+      `${actor.tenantId}:${cleanParcelId}`,
+      () =>
+        this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+          // 1. Apply tenant and farm authorization BEFORE spatial or sibling queries
+          await this.assertFarmAccessPermission(
+            tx,
+            actor,
+            cleanFarmId,
+            'MODIFY_OPERATIONAL'
+          );
 
-      // Load parent LandParcel to verify lifecycle status, declared area, and parent boundary
-      const parcelRes = await tx.query<{
-        id: string;
-        farm_id: string;
-        display_alias: string;
-        state_code: string;
-        lifecycle_status: ParcelLifecycleStatus;
-        declared_area_hectares: string;
-        boundary_geojson: GeoJsonMultiPolygon;
-      }>(
-        `SELECT id, farm_id, display_alias, state_code, lifecycle_status, declared_area_hectares, boundary_geojson
-         FROM public.land_parcels
-         WHERE tenant_id = $1::UUID AND id = $2::UUID`,
-        [actor.tenantId, cleanParcelId]
-      );
+          // 2. Lock parent LandParcel row (FOR UPDATE) to serialize concurrent plot creations across transactions
+          const parcelRes = await tx.query<{
+            id: string;
+            farm_id: string;
+            display_alias: string;
+            state_code: string;
+            lifecycle_status: ParcelLifecycleStatus;
+            declared_area_hectares: string;
+            boundary_geojson: GeoJsonMultiPolygon;
+          }>(
+            `SELECT id, farm_id, display_alias, state_code, lifecycle_status, declared_area_hectares, boundary_geojson
+             FROM public.land_parcels
+             WHERE tenant_id = $1::UUID AND id = $2::UUID
+             FOR UPDATE`,
+            [actor.tenantId, cleanParcelId]
+          );
 
-      const parcel = parcelRes.rows[0];
-      if (!parcel || parcel.farm_id !== cleanFarmId) {
-        throwFarmerDomainError({
-          status: HttpStatus.NOT_FOUND,
-          errorCode: 'ERR_PARCEL_NOT_FOUND',
-          title: 'Land Parcel Not Found in Farm',
-          farmerFriendlyDetail:
-            'Please select a valid land parcel belonging to this farm.',
-        });
-      }
+          const parcel = parcelRes.rows[0];
+          if (!parcel || parcel.farm_id !== cleanFarmId) {
+            throwFarmerDomainError({
+              status: HttpStatus.NOT_FOUND,
+              errorCode: 'ERR_PARCEL_NOT_FOUND',
+              title: 'Land Parcel Not Found in Farm',
+              farmerFriendlyDetail:
+                'Please select a valid land parcel belonging to this farm.',
+            });
+          }
 
-      // Section 7 Parcel Lifecycle Rules: Disputed and Archived parcels cannot accept new plots
-      if (
-        parcel.lifecycle_status === 'DISPUTED' ||
-        parcel.lifecycle_status === 'ARCHIVED'
-      ) {
-        throwFarmerDomainError({
-          status: HttpStatus.UNPROCESSABLE_ENTITY,
-          errorCode: 'ERR_PARCEL_LIFECYCLE_BLOCKS_PLOT_CREATION',
-          title: 'Cannot Add Plot to Restricted Land Parcel',
-          farmerFriendlyDetail:
-            parcel.lifecycle_status === 'DISPUTED'
-              ? 'This land parcel is currently under dispute review. New cultivation plots cannot be added until the dispute is resolved.'
-              : 'This land parcel is archived and inactive. Please select an active land parcel.',
-        });
-      }
+          // Section 7 Parcel Lifecycle Rules: Disputed and Archived parcels cannot accept new plots
+          if (
+            parcel.lifecycle_status === 'DISPUTED' ||
+            parcel.lifecycle_status === 'ARCHIVED'
+          ) {
+            throwFarmerDomainError({
+              status: HttpStatus.UNPROCESSABLE_ENTITY,
+              errorCode: 'ERR_PARCEL_LIFECYCLE_BLOCKS_PLOT_CREATION',
+              title: 'Cannot Add Plot to Restricted Land Parcel',
+              farmerFriendlyDetail:
+                parcel.lifecycle_status === 'DISPUTED'
+                  ? 'This land parcel is currently under dispute review. New cultivation plots cannot be added until the dispute is resolved.'
+                  : 'This land parcel is archived and inactive. Please select an active land parcel.',
+            });
+          }
 
-      // Load active sibling plots in the same farm for 2D overlap/duplicate/nesting validation
-      const siblingRes = await tx.query<{
-        id: string;
-        land_parcel_id: string;
-        display_alias: string;
-        declared_area_hectares: string;
-        boundary_geojson: GeoJsonPolygon;
-      }>(
-        `SELECT id, land_parcel_id, display_alias, declared_area_hectares, boundary_geojson
-         FROM public.plots
-         WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND plot_status <> 'ARCHIVED'`,
-        [actor.tenantId, cleanFarmId]
-      );
+          // 3. Load active sibling plots within the SAME parent parcel (FOR UPDATE)
+          const siblingRes = await tx.query<{
+            id: string;
+            land_parcel_id: string;
+            display_alias: string;
+            declared_area_hectares: string;
+            boundary_geojson: GeoJsonPolygon;
+          }>(
+            `SELECT id, land_parcel_id, display_alias, declared_area_hectares, boundary_geojson
+             FROM public.plots
+             WHERE tenant_id = $1::UUID
+               AND farm_id = $2::UUID
+               AND land_parcel_id = $3::UUID
+               AND plot_status <> 'ARCHIVED'
+             FOR UPDATE`,
+            [actor.tenantId, cleanFarmId, cleanParcelId]
+          );
 
-      // Duplicate plot name guard within the same parcel
-      const duplicatePlotByName = siblingRes.rows.find(
-        (s) =>
-          s.land_parcel_id === cleanParcelId &&
-          s.display_alias.trim().toUpperCase() === plotName.trim().toUpperCase()
-      );
-      if (duplicatePlotByName) {
-        throwFarmerDomainError({
-          status: HttpStatus.CONFLICT,
-          errorCode: 'ERR_DUPLICATE_PLOT_IN_PARCEL',
-          title: 'Duplicate Plot Name in Parcel',
-          farmerFriendlyDetail: `An active cultivation plot named "${plotName}" already exists in "${parcel.display_alias}". Please choose a distinct plot name.`,
-        });
-      }
+          // 4. Duplicate plot name guard within the same parent parcel (case-insensitive, whitespace-collapsed, Unicode NFC)
+          const duplicatePlotByName = siblingRes.rows.find(
+            (s) =>
+              computeCanonicalPlotNameKey(s.display_alias) ===
+              canonicalPlotNameKey
+          );
+          if (duplicatePlotByName) {
+            const dupMsg = buildDuplicatePlotNameErrorMessage(
+              plotName,
+              actor.locale
+            );
+            throwFarmerDomainError({
+              status: HttpStatus.CONFLICT,
+              errorCode: 'ERR_DUPLICATE_PLOT_IN_PARCEL',
+              title: dupMsg.title,
+              farmerFriendlyDetail: dupMsg.detail,
+            });
+          }
 
-      const spatial = this.spatialValidator.validatePlotBoundary({
-        boundary: dto.boundaryGeoJson,
-        declaredAreaHectares: normalizedDeclaredAreaHa,
-        areaDiscrepancyAcknowledged: dto.areaDiscrepancyAcknowledged,
-        ownerOverrideReason: dto.ownerOverrideReason,
-        parentParcelBoundary: parcel.boundary_geojson,
-        existingSiblingPlotBoundaries: siblingRes.rows.map((s) => ({
-          plotId: s.id,
-          plotDisplayAlias: s.display_alias,
-          boundary: s.boundary_geojson,
-        })),
-      });
+          // 5. Spatial validation: Level C deterministic WGS84 geodesic validator + Native PostGIS 3.6+ validator
+          const spatial = this.spatialValidator.validatePlotBoundary({
+            boundary: dto.boundaryGeoJson,
+            declaredAreaHectares: normalizedDeclaredAreaHa,
+            areaDiscrepancyAcknowledged: dto.areaDiscrepancyAcknowledged,
+            ownerOverrideReason: dto.ownerOverrideReason,
+            parentParcelBoundary: parcel.boundary_geojson,
+            existingSiblingPlotBoundaries: siblingRes.rows.map((s) => ({
+              plotId: s.id,
+              plotDisplayAlias: s.display_alias,
+              boundary: s.boundary_geojson,
+            })),
+          });
 
-      // Plot-in-Parcel Area Reconciliation (runs after spatial topology validation so duplicate/contained/overlapping polygons report their specific geometry error first)
-      const parcelDeclaredHa = Number(parcel.declared_area_hectares);
-      const allocatedParcelPlotsHa = siblingRes.rows
-        .filter((s) => s.land_parcel_id === cleanParcelId)
-        .reduce((acc, s) => acc + Number(s.declared_area_hectares ?? 0), 0);
-      const remainingParcelHa = Number(
-        Math.max(0, parcelDeclaredHa - allocatedParcelPlotsHa).toFixed(4)
-      );
+          await this.validatePlotBoundaryWithNativePostgis(tx, {
+            tenantId: actor.tenantId,
+            parcelId: cleanParcelId,
+            excludePlotId: null,
+            candidateBoundaryGeoJson: spatial.normalizedGeoJson,
+            parentParcelBoundaryGeoJson: parcel.boundary_geojson,
+          });
 
-      if (
-        spatial.declaredAreaHectares > parcelDeclaredHa + 0.005 ||
-        allocatedParcelPlotsHa + spatial.declaredAreaHectares >
-          parcelDeclaredHa + 0.005
-      ) {
-        throwFarmerDomainError({
-          status: HttpStatus.UNPROCESSABLE_ENTITY,
-          errorCode: 'ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA',
-          title: 'Plot Area Exceeds Available Land Area',
-          farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcel.display_alias}").`,
-        });
-      }
+          // 6. Plot-in-Parcel Area Reconciliation
+          const parcelDeclaredHa = Number(parcel.declared_area_hectares);
+          const allocatedParcelPlotsHa = siblingRes.rows.reduce(
+            (acc, s) => acc + Number(s.declared_area_hectares ?? 0),
+            0
+          );
+          const remainingParcelHa = Number(
+            Math.max(0, parcelDeclaredHa - allocatedParcelPlotsHa).toFixed(4)
+          );
 
-      const tenantRes = await tx.query<{ tenant_code: string }>(
-        'SELECT tenant_code FROM public.tenants WHERE id = $1::UUID',
-        [actor.tenantId]
-      );
-      const tenantCode = tenantRes.rows[0]?.tenant_code ?? 'KRS';
+          if (
+            spatial.declaredAreaHectares > parcelDeclaredHa + 0.005 ||
+            allocatedParcelPlotsHa + spatial.declaredAreaHectares >
+              parcelDeclaredHa + 0.005
+          ) {
+            throwFarmerDomainError({
+              status: HttpStatus.UNPROCESSABLE_ENTITY,
+              errorCode: 'ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA',
+              title: 'Plot Area Exceeds Available Land Area',
+              farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcel.display_alias}").`,
+            });
+          }
 
-      const plotId = generateUuidV7();
-      const plotCode =
-        dto.plotCode?.trim().toUpperCase() ||
-        `PLT-${plotId.replace(/-/g, '').slice(-6).toUpperCase()}`;
-      const publicDisplayId = buildPublicDisplayId(
-        tenantCode,
-        parcel.state_code,
-        'PLT',
-        plotId
-      );
+          const tenantRes = await tx.query<{ tenant_code: string }>(
+            'SELECT tenant_code FROM public.tenants WHERE id = $1::UUID',
+            [actor.tenantId]
+          );
+          const tenantCode = tenantRes.rows[0]?.tenant_code ?? 'KRS';
 
-      const plotStatus: PlotLifecycleStatus = dto.initialStatus ?? 'ACTIVE';
-      const soilType = dto.soilType?.trim() || 'BLACK_COTTON_REGUR';
-      const irrigationSource =
-        dto.irrigationSource?.trim() || 'DRIP_IRRIGATION';
-      const slopeCategory = dto.slopeCategory?.trim() || 'FLAT_0_TO_2_PCT';
+          const plotId = generateUuidV7();
+          const plotCode =
+            dto.plotCode?.trim().toUpperCase() ||
+            `PLT-${plotId.replace(/-/g, '').slice(-6).toUpperCase()}`;
+          const publicDisplayId = buildPublicDisplayId(
+            tenantCode,
+            parcel.state_code,
+            'PLT',
+            plotId
+          );
 
-      const insertRes = await tx.query<{
-        created_at: Date | string;
-        updated_at: Date | string;
-      }>(
-        `INSERT INTO public.plots (
-          id, tenant_id, farm_id, land_parcel_id, plot_code, public_display_id, display_alias,
-          plot_status, soil_type, irrigation_source, slope_category,
-          declared_area_hectares, computed_area_hectares, area_discrepancy_pct,
-          area_discrepancy_acknowledged, area_validation_status,
-          boundary_geojson, bbox_min_lon, bbox_min_lat, bbox_max_lon, bbox_max_lat
-        ) VALUES (
-          $1::UUID, $2::UUID, $3::UUID, $4::UUID, $5, $6, $7,
-          $8, $9, $10, $11,
-          $12, $13, $14,
-          $15, $16,
-          $17::JSONB, $18, $19, $20, $21
-        ) RETURNING created_at, updated_at`,
-        [
-          plotId,
-          actor.tenantId,
-          cleanFarmId,
-          cleanParcelId,
-          plotCode,
-          publicDisplayId,
-          plotName,
-          plotStatus,
-          soilType,
-          irrigationSource,
-          slopeCategory,
-          spatial.declaredAreaHectares,
-          spatial.computedAreaHectares,
-          spatial.areaDiscrepancyPct,
-          Boolean(dto.areaDiscrepancyAcknowledged),
-          spatial.areaValidationStatus,
-          JSON.stringify(spatial.normalizedGeoJson),
-          spatial.boundingBox.minLon,
-          spatial.boundingBox.minLat,
-          spatial.boundingBox.maxLon,
-          spatial.boundingBox.maxLat,
-        ]
-      );
+          const plotStatus: PlotLifecycleStatus = dto.initialStatus ?? 'ACTIVE';
+          const soilType = dto.soilType?.trim() || 'BLACK_COTTON_REGUR';
+          const irrigationSource =
+            dto.irrigationSource?.trim() || 'DRIP_IRRIGATION';
+          const slopeCategory = dto.slopeCategory?.trim() || 'FLAT_0_TO_2_PCT';
 
-      await this.appendDomainAuditEvent(tx, {
-        tenantId: actor.tenantId,
-        actorUserId: actor.userId,
-        entityType: 'PLOT',
-        entityId: plotId,
-        actionType: 'PLOT_CREATED',
-        summaryText: `Created cultivation plot "${plotName}" (${spatial.computedAreaHectares} ha)`,
-        payload: {
-          plotCode,
-          farmId: cleanFarmId,
-          parcelId: cleanParcelId,
-          computedAreaHectares: spatial.computedAreaHectares,
-        },
-      });
+          let insertRes: {
+            rows: Array<{
+              created_at: Date | string;
+              updated_at: Date | string;
+            }>;
+          };
+          try {
+            insertRes = await tx.query<{
+              created_at: Date | string;
+              updated_at: Date | string;
+            }>(
+              `INSERT INTO public.plots (
+                id, tenant_id, farm_id, land_parcel_id, plot_code, public_display_id, display_alias,
+                plot_status, soil_type, irrigation_source, slope_category,
+                declared_area_hectares, computed_area_hectares, area_discrepancy_pct,
+                area_discrepancy_acknowledged, area_validation_status,
+                boundary_geojson, bbox_min_lon, bbox_min_lat, bbox_max_lon, bbox_max_lat
+              ) VALUES (
+                $1::UUID, $2::UUID, $3::UUID, $4::UUID, $5, $6, $7,
+                $8, $9, $10, $11,
+                $12, $13, $14,
+                $15, $16,
+                $17::JSONB, $18, $19, $20, $21
+              ) RETURNING created_at, updated_at`,
+              [
+                plotId,
+                actor.tenantId,
+                cleanFarmId,
+                cleanParcelId,
+                plotCode,
+                publicDisplayId,
+                plotName,
+                plotStatus,
+                soilType,
+                irrigationSource,
+                slopeCategory,
+                spatial.declaredAreaHectares,
+                spatial.computedAreaHectares,
+                spatial.areaDiscrepancyPct,
+                Boolean(dto.areaDiscrepancyAcknowledged),
+                spatial.areaValidationStatus,
+                JSON.stringify(spatial.normalizedGeoJson),
+                spatial.boundingBox.minLon,
+                spatial.boundingBox.minLat,
+                spatial.boundingBox.maxLon,
+                spatial.boundingBox.maxLat,
+              ]
+            );
+          } catch (err: unknown) {
+            const pgCode = (err as { code?: string })?.code;
+            const constraint = (err as { constraint?: string })?.constraint ?? '';
+            if (
+              pgCode === '23505' &&
+              (constraint.includes('uq_plots_parcel_name') ||
+                constraint.includes('plots_parcel_name'))
+            ) {
+              const dupMsg = buildDuplicatePlotNameErrorMessage(
+                plotName,
+                actor.locale
+              );
+              throwFarmerDomainError({
+                status: HttpStatus.CONFLICT,
+                errorCode: 'ERR_DUPLICATE_PLOT_IN_PARCEL',
+                title: dupMsg.title,
+                farmerFriendlyDetail: dupMsg.detail,
+              });
+            }
+            throw err;
+          }
 
-      return {
-        plotId,
-        farmId: cleanFarmId,
-        parcelId: cleanParcelId,
-        publicDisplayId,
-        plotCode,
-        plotName,
-        plotStatus,
-        farmerFriendlyStatusLabel:
-          plotStatus === 'ACTIVE'
-            ? 'Ready for Cultivation'
-            : plotStatus === 'FALLOW'
-              ? 'Resting / Fallow'
-              : 'Draft Plot',
-        soilType,
-        irrigationSource,
-        slopeCategory,
-        declaredAreaHectares: spatial.declaredAreaHectares,
-        computedAreaHectares: spatial.computedAreaHectares,
-        areaDiscrepancyPct: spatial.areaDiscrepancyPct,
-        areaValidationStatus: spatial.areaValidationStatus,
-        boundaryGeoJson: spatial.normalizedGeoJson,
-        createdAtIso: new Date(insertRes.rows[0].created_at).toISOString(),
-        updatedAtIso: new Date(insertRes.rows[0].updated_at).toISOString(),
-        feedback: buildFarmerFeedback('PLOT_SAVED_SUCCESS', actor.locale),
-      };
-    });
+          if (this.db.getActiveEngine() === 'postgres_native') {
+            await tx.query(
+              `UPDATE public.plots
+               SET geom = ST_SetSRID(ST_GeomFromGeoJSON(boundary_geojson::TEXT), 4326)
+               WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+              [actor.tenantId, plotId]
+            );
+          }
+
+          await this.appendDomainAuditEvent(tx, {
+            tenantId: actor.tenantId,
+            actorUserId: actor.userId,
+            entityType: 'PLOT',
+            entityId: plotId,
+            actionType: 'PLOT_CREATED',
+            summaryText: `Created cultivation plot "${plotName}" (${spatial.computedAreaHectares} ha)`,
+            payload: {
+              plotCode,
+              farmId: cleanFarmId,
+              parcelId: cleanParcelId,
+              computedAreaHectares: spatial.computedAreaHectares,
+            },
+          });
+
+          return {
+            plotId,
+            farmId: cleanFarmId,
+            parcelId: cleanParcelId,
+            publicDisplayId,
+            plotCode,
+            plotName,
+            plotStatus,
+            farmerFriendlyStatusLabel:
+              plotStatus === 'ACTIVE'
+                ? 'Ready for Cultivation'
+                : plotStatus === 'FALLOW'
+                  ? 'Resting / Fallow'
+                  : 'Draft Plot',
+            soilType,
+            irrigationSource,
+            slopeCategory,
+            declaredAreaHectares: spatial.declaredAreaHectares,
+            computedAreaHectares: spatial.computedAreaHectares,
+            areaDiscrepancyPct: spatial.areaDiscrepancyPct,
+            areaValidationStatus: spatial.areaValidationStatus,
+            boundaryGeoJson: spatial.normalizedGeoJson,
+            createdAtIso: new Date(insertRes.rows[0].created_at).toISOString(),
+            updatedAtIso: new Date(insertRes.rows[0].updated_at).toISOString(),
+            feedback: buildFarmerFeedback('PLOT_SAVED_SUCCESS', actor.locale),
+          };
+        })
+    );
   }
 
   public async getPlotById(
@@ -4647,245 +4952,365 @@ export class CoreDomainService {
   ): Promise<PlotResponseDto> {
     const cleanPlotId = this.assertUuid(plotId, 'plot');
 
-    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
-      const currRes = await tx.query<{
-        id: string;
-        farm_id: string;
-        land_parcel_id: string;
-        display_alias: string;
-        plot_status: PlotLifecycleStatus;
-        soil_type: string;
-        irrigation_source: string;
-        declared_area_hectares: string;
-        computed_area_hectares: string;
-        area_discrepancy_pct: string;
-        area_discrepancy_acknowledged: boolean;
-        area_validation_status: PlotResponseDto['areaValidationStatus'];
-        boundary_geojson: GeoJsonPolygon;
-        bbox_min_lon: string;
-        bbox_min_lat: string;
-        bbox_max_lon: string;
-        bbox_max_lat: string;
-      }>(
-        `SELECT * FROM public.plots WHERE tenant_id = $1::UUID AND id = $2::UUID`,
-        [actor.tenantId, cleanPlotId]
-      );
-
-      const curr = currRes.rows[0];
-      if (!curr) {
-        throwFarmerDomainError({
-          status: HttpStatus.NOT_FOUND,
-          errorCode: 'ERR_PLOT_NOT_FOUND',
-          title: 'Plot Not Found',
-          farmerFriendlyDetail: 'The requested cultivation plot was not found.',
-        });
+    // Look up parent parcel ID so we can serialize concurrent plot updates on the same parcel
+    const lookupParcelId = await this.db.withTenantTransaction(
+      actor.tenantId,
+      async (tx) => {
+        const res = await tx.query<{ land_parcel_id: string }>(
+          `SELECT land_parcel_id FROM public.plots WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, cleanPlotId]
+        );
+        return res.rows[0]?.land_parcel_id ?? null;
       }
+    );
 
-      await this.assertFarmAccessPermission(
-        tx,
-        actor,
-        curr.farm_id,
-        'MODIFY_OPERATIONAL'
-      );
-
-      const nextPlotName = dto.plotName
-        ? this.assertNonEmptyText(dto.plotName, 'plot name')
-        : curr.display_alias;
-      const nextStatus: PlotLifecycleStatus =
-        dto.plotStatus ?? curr.plot_status;
-
-      if (nextStatus !== 'ARCHIVED') {
-        const dupPlotRes = await tx.query<{ id: string }>(
-          `SELECT id FROM public.plots
-           WHERE tenant_id = $1::UUID
-             AND land_parcel_id = $2::UUID
-             AND id <> $3::UUID
-             AND UPPER(BTRIM(display_alias)) = UPPER(BTRIM($4))
-             AND plot_status <> 'ARCHIVED'
-           LIMIT 1`,
-          [actor.tenantId, curr.land_parcel_id, cleanPlotId, nextPlotName]
-        );
-        if (dupPlotRes.rows[0]) {
-          throwFarmerDomainError({
-            status: HttpStatus.CONFLICT,
-            errorCode: 'ERR_DUPLICATE_PLOT_IN_PARCEL',
-            title: 'Duplicate Plot Name in Parcel',
-            farmerFriendlyDetail: `An active cultivation plot named "${nextPlotName}" already exists in this land parcel.`,
-          });
-        }
-      }
-
-      const hasAreaInput =
-        dto.declaredAreaHectares !== undefined ||
-        (dto.declaredAreaValue !== undefined &&
-          dto.declaredAreaValue !== null &&
-          String(dto.declaredAreaValue).trim() !== '');
-
-      let nextDeclared = hasAreaInput
-        ? this.normalizeDeclaredAreaHectares({
-            declaredAreaHectares: dto.declaredAreaHectares,
-            declaredAreaValue: dto.declaredAreaValue,
-            declaredAreaUnit: dto.declaredAreaUnit,
-            entityLabel: 'cultivation plot',
-          })
-        : Number(curr.declared_area_hectares);
-      let nextComputed = Number(curr.computed_area_hectares);
-      let nextDiscrepancy = Number(curr.area_discrepancy_pct);
-      let nextAck =
-        dto.areaDiscrepancyAcknowledged ?? curr.area_discrepancy_acknowledged;
-      let nextValStatus = curr.area_validation_status;
-      let nextBoundary = curr.boundary_geojson;
-      let minLon = Number(curr.bbox_min_lon);
-      let minLat = Number(curr.bbox_min_lat);
-      let maxLon = Number(curr.bbox_max_lon);
-      let maxLat = Number(curr.bbox_max_lat);
-
-      if (dto.boundaryGeoJson || hasAreaInput) {
-        const parcelRes = await tx.query<{
-          display_alias: string;
-          declared_area_hectares: string;
-          boundary_geojson: GeoJsonMultiPolygon;
-        }>(
-          `SELECT display_alias, declared_area_hectares, boundary_geojson
-           FROM public.land_parcels
-           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
-          [actor.tenantId, curr.land_parcel_id]
-        );
-        const siblingRes = await tx.query<{
-          id: string;
-          land_parcel_id: string;
-          display_alias: string;
-          declared_area_hectares: string;
-          boundary_geojson: GeoJsonPolygon;
-        }>(
-          `SELECT id, land_parcel_id, display_alias, declared_area_hectares, boundary_geojson
-           FROM public.plots
-           WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND id <> $3::UUID AND plot_status <> 'ARCHIVED'`,
-          [actor.tenantId, curr.farm_id, cleanPlotId]
-        );
-
-        const spatial = this.spatialValidator.validatePlotBoundary({
-          boundary: dto.boundaryGeoJson ?? curr.boundary_geojson,
-          declaredAreaHectares: nextDeclared,
-          areaDiscrepancyAcknowledged: nextAck,
-          ownerOverrideReason: dto.ownerOverrideReason,
-          parentParcelBoundary: parcelRes.rows[0].boundary_geojson,
-          existingSiblingPlotBoundaries: siblingRes.rows.map((s) => ({
-            plotId: s.id,
-            plotDisplayAlias: s.display_alias,
-            boundary: s.boundary_geojson,
-          })),
-        });
-
-        nextDeclared = spatial.declaredAreaHectares;
-        nextComputed = spatial.computedAreaHectares;
-        nextDiscrepancy = spatial.areaDiscrepancyPct;
-        nextValStatus = spatial.areaValidationStatus;
-        nextBoundary = spatial.normalizedGeoJson;
-        minLon = spatial.boundingBox.minLon;
-        minLat = spatial.boundingBox.minLat;
-        maxLon = spatial.boundingBox.maxLon;
-        maxLat = spatial.boundingBox.maxLat;
-
-        const parcelDeclaredHa = Number(
-          parcelRes.rows[0].declared_area_hectares
-        );
-        const siblingPlotsHa = siblingRes.rows
-          .filter((s) => s.land_parcel_id === curr.land_parcel_id)
-          .reduce((acc, s) => acc + Number(s.declared_area_hectares ?? 0), 0);
-        const remainingParcelHa = Number(
-          Math.max(0, parcelDeclaredHa - siblingPlotsHa).toFixed(4)
-        );
-
-        if (
-          nextDeclared > parcelDeclaredHa + 0.005 ||
-          siblingPlotsHa + nextDeclared > parcelDeclaredHa + 0.005
-        ) {
-          throwFarmerDomainError({
-            status: HttpStatus.UNPROCESSABLE_ENTITY,
-            errorCode: 'ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA',
-            title: 'Plot Area Exceeds Available Land Area',
-            farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcelRes.rows[0].display_alias}").`,
-          });
-        }
-      }
-
-      const updateRes = await tx.query<{
-        id: string;
-        farm_id: string;
-        land_parcel_id: string;
-        public_display_id: string;
-        plot_code: string;
-        display_alias: string;
-        plot_status: PlotLifecycleStatus;
-        soil_type: string;
-        irrigation_source: string;
-        slope_category: string;
-        declared_area_hectares: string;
-        computed_area_hectares: string;
-        area_discrepancy_pct: string;
-        area_validation_status: PlotResponseDto['areaValidationStatus'];
-        boundary_geojson: GeoJsonPolygon;
-        created_at: Date | string;
-        updated_at: Date | string;
-      }>(
-        `UPDATE public.plots
-         SET display_alias = $3,
-             plot_status = $4,
-             soil_type = $5,
-             irrigation_source = $6,
-             declared_area_hectares = $7,
-             computed_area_hectares = $8,
-             area_discrepancy_pct = $9,
-             area_discrepancy_acknowledged = $10,
-             area_validation_status = $11,
-             boundary_geojson = $12::JSONB,
-             bbox_min_lon = $13,
-             bbox_min_lat = $14,
-             bbox_max_lon = $15,
-             bbox_max_lat = $16,
-             version = version + 1,
-             updated_at = clock_timestamp(),
-             archived_at = COALESCE($17::TIMESTAMPTZ, archived_at)
-         WHERE tenant_id = $1::UUID AND id = $2::UUID
-         RETURNING *`,
-        [
-          actor.tenantId,
-          cleanPlotId,
-          nextPlotName,
-          nextStatus,
-          dto.soilType?.trim() || curr.soil_type,
-          dto.irrigationSource?.trim() || curr.irrigation_source,
-          nextDeclared,
-          nextComputed,
-          nextDiscrepancy,
-          Boolean(nextAck),
-          nextValStatus,
-          JSON.stringify(nextBoundary),
-          minLon,
-          minLat,
-          maxLon,
-          maxLat,
-          nextStatus === 'ARCHIVED' ? new Date().toISOString() : null,
-        ]
-      );
-
-      await this.appendDomainAuditEvent(tx, {
-        tenantId: actor.tenantId,
-        actorUserId: actor.userId,
-        entityType: 'PLOT',
-        entityId: cleanPlotId,
-        actionType: 'PLOT_UPDATED',
-        summaryText: `Updated plot "${updateRes.rows[0].display_alias}"`,
-        payload: { nextStatus, nextComputed },
+    if (!lookupParcelId) {
+      throwFarmerDomainError({
+        status: HttpStatus.NOT_FOUND,
+        errorCode: 'ERR_PLOT_NOT_FOUND',
+        title: 'Plot Not Found',
+        farmerFriendlyDetail: 'The requested cultivation plot was not found.',
       });
+    }
 
-      const mapped = this.mapPlotRowToDto(updateRes.rows[0]);
-      return {
-        ...mapped,
-        feedback: buildFarmerFeedback('PLOT_SAVED_SUCCESS', actor.locale),
-      };
-    });
+    return this.withParcelSerializationLock(
+      `${actor.tenantId}:${lookupParcelId}`,
+      () =>
+        this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+          const currRes = await tx.query<{
+            id: string;
+            farm_id: string;
+            land_parcel_id: string;
+            display_alias: string;
+            plot_status: PlotLifecycleStatus;
+            soil_type: string;
+            irrigation_source: string;
+            declared_area_hectares: string;
+            computed_area_hectares: string;
+            area_discrepancy_pct: string;
+            area_discrepancy_acknowledged: boolean;
+            area_validation_status: PlotResponseDto['areaValidationStatus'];
+            boundary_geojson: GeoJsonPolygon;
+            bbox_min_lon: string;
+            bbox_min_lat: string;
+            bbox_max_lon: string;
+            bbox_max_lat: string;
+          }>(
+            `SELECT * FROM public.plots
+             WHERE tenant_id = $1::UUID AND id = $2::UUID
+             FOR UPDATE`,
+            [actor.tenantId, cleanPlotId]
+          );
+
+          const curr = currRes.rows[0];
+          if (!curr) {
+            throwFarmerDomainError({
+              status: HttpStatus.NOT_FOUND,
+              errorCode: 'ERR_PLOT_NOT_FOUND',
+              title: 'Plot Not Found',
+              farmerFriendlyDetail:
+                'The requested cultivation plot was not found.',
+            });
+          }
+
+          // 1. Verify farm operational write authorization before spatial or duplicate queries
+          await this.assertFarmAccessPermission(
+            tx,
+            actor,
+            curr.farm_id,
+            'MODIFY_OPERATIONAL'
+          );
+
+          // 2. Lock parent LandParcel row (FOR UPDATE)
+          const parcelRes = await tx.query<{
+            id: string;
+            display_alias: string;
+            declared_area_hectares: string;
+            boundary_geojson: GeoJsonMultiPolygon;
+          }>(
+            `SELECT id, display_alias, declared_area_hectares, boundary_geojson
+             FROM public.land_parcels
+             WHERE tenant_id = $1::UUID AND id = $2::UUID
+             FOR UPDATE`,
+            [actor.tenantId, curr.land_parcel_id]
+          );
+
+          let nextPlotName = curr.display_alias;
+          if (dto.plotName !== undefined) {
+            const plotNameValidation = validateAndNormalizePlotName(
+              dto.plotName,
+              actor.locale
+            );
+            if (
+              !plotNameValidation.valid ||
+              !plotNameValidation.normalizedName ||
+              !plotNameValidation.canonicalKey
+            ) {
+              throwFarmerDomainError({
+                status: HttpStatus.BAD_REQUEST,
+                errorCode: plotNameValidation.errorCode ?? 'ERR_PLOT_NAME_EMPTY',
+                title: plotNameValidation.title ?? 'Invalid Plot Name',
+                farmerFriendlyDetail:
+                  plotNameValidation.farmerFriendlyMessage ??
+                  'Please enter a valid plot name.',
+              });
+            }
+            nextPlotName = plotNameValidation.normalizedName;
+          }
+
+          const nextStatus: PlotLifecycleStatus =
+            dto.plotStatus ?? curr.plot_status;
+
+          // Load active sibling plots in the SAME parent parcel (FOR UPDATE)
+          const siblingRes = await tx.query<{
+            id: string;
+            land_parcel_id: string;
+            display_alias: string;
+            declared_area_hectares: string;
+            boundary_geojson: GeoJsonPolygon;
+          }>(
+            `SELECT id, land_parcel_id, display_alias, declared_area_hectares, boundary_geojson
+             FROM public.plots
+             WHERE tenant_id = $1::UUID
+               AND farm_id = $2::UUID
+               AND land_parcel_id = $3::UUID
+               AND id <> $4::UUID
+               AND plot_status <> 'ARCHIVED'
+             FOR UPDATE`,
+            [actor.tenantId, curr.farm_id, curr.land_parcel_id, cleanPlotId]
+          );
+
+          if (nextStatus !== 'ARCHIVED') {
+            const nextCanonicalNameKey =
+              computeCanonicalPlotNameKey(nextPlotName);
+            const duplicateSibling = siblingRes.rows.find(
+              (s) =>
+                computeCanonicalPlotNameKey(s.display_alias) ===
+                nextCanonicalNameKey
+            );
+            if (duplicateSibling) {
+              const dupMsg = buildDuplicatePlotNameErrorMessage(
+                nextPlotName,
+                actor.locale
+              );
+              throwFarmerDomainError({
+                status: HttpStatus.CONFLICT,
+                errorCode: 'ERR_DUPLICATE_PLOT_IN_PARCEL',
+                title: dupMsg.title,
+                farmerFriendlyDetail: dupMsg.detail,
+              });
+            }
+          }
+
+          const hasAreaInput =
+            dto.declaredAreaHectares !== undefined ||
+            (dto.declaredAreaValue !== undefined &&
+              dto.declaredAreaValue !== null &&
+              String(dto.declaredAreaValue).trim() !== '');
+
+          let nextDeclared = hasAreaInput
+            ? this.normalizeDeclaredAreaHectares({
+                declaredAreaHectares: dto.declaredAreaHectares,
+                declaredAreaValue: dto.declaredAreaValue,
+                declaredAreaUnit: dto.declaredAreaUnit,
+                entityLabel: 'cultivation plot',
+              })
+            : Number(curr.declared_area_hectares);
+          let nextComputed = Number(curr.computed_area_hectares);
+          let nextDiscrepancy = Number(curr.area_discrepancy_pct);
+          const nextAck =
+            dto.areaDiscrepancyAcknowledged ?? curr.area_discrepancy_acknowledged;
+          let nextValStatus = curr.area_validation_status;
+          let nextBoundary = curr.boundary_geojson;
+          let minLon = Number(curr.bbox_min_lon);
+          let minLat = Number(curr.bbox_min_lat);
+          let maxLon = Number(curr.bbox_max_lon);
+          let maxLat = Number(curr.bbox_max_lat);
+
+          if (dto.boundaryGeoJson || hasAreaInput) {
+            const candidateBoundary = dto.boundaryGeoJson ?? curr.boundary_geojson;
+            // If boundaryGeoJson was updated without explicit declaredArea input, recalculate geodesic area and reconcile declared area when needed
+            if (!hasAreaInput && dto.boundaryGeoJson) {
+              const recomputedHa =
+                this.spatialValidator.computePolygonGeodesicAreaHectares(
+                  dto.boundaryGeoJson
+                );
+              if (
+                recomputedHa !== null &&
+                recomputedHa > 0 &&
+                Math.abs(nextDeclared - recomputedHa) / recomputedHa > 0.05
+              ) {
+                nextDeclared = recomputedHa;
+              }
+            }
+
+            const spatial = this.spatialValidator.validatePlotBoundary({
+              boundary: candidateBoundary,
+              declaredAreaHectares: nextDeclared,
+              areaDiscrepancyAcknowledged: nextAck,
+              ownerOverrideReason: dto.ownerOverrideReason,
+              parentParcelBoundary: parcelRes.rows[0].boundary_geojson,
+              existingSiblingPlotBoundaries: siblingRes.rows.map((s) => ({
+                plotId: s.id,
+                plotDisplayAlias: s.display_alias,
+                boundary: s.boundary_geojson,
+              })),
+            });
+
+            await this.validatePlotBoundaryWithNativePostgis(tx, {
+              tenantId: actor.tenantId,
+              parcelId: curr.land_parcel_id,
+              excludePlotId: cleanPlotId,
+              candidateBoundaryGeoJson: spatial.normalizedGeoJson,
+              parentParcelBoundaryGeoJson: parcelRes.rows[0].boundary_geojson,
+            });
+
+            nextDeclared = spatial.declaredAreaHectares;
+            nextComputed = spatial.computedAreaHectares;
+            nextDiscrepancy = spatial.areaDiscrepancyPct;
+            nextValStatus = spatial.areaValidationStatus;
+            nextBoundary = spatial.normalizedGeoJson;
+            minLon = spatial.boundingBox.minLon;
+            minLat = spatial.boundingBox.minLat;
+            maxLon = spatial.boundingBox.maxLon;
+            maxLat = spatial.boundingBox.maxLat;
+
+            const parcelDeclaredHa = Number(
+              parcelRes.rows[0].declared_area_hectares
+            );
+            const siblingPlotsHa = siblingRes.rows.reduce(
+              (acc, s) => acc + Number(s.declared_area_hectares ?? 0),
+              0
+            );
+            const remainingParcelHa = Number(
+              Math.max(0, parcelDeclaredHa - siblingPlotsHa).toFixed(4)
+            );
+
+            if (
+              nextDeclared > parcelDeclaredHa + 0.005 ||
+              siblingPlotsHa + nextDeclared > parcelDeclaredHa + 0.005
+            ) {
+              throwFarmerDomainError({
+                status: HttpStatus.UNPROCESSABLE_ENTITY,
+                errorCode: 'ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA',
+                title: 'Plot Area Exceeds Available Land Area',
+                farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcelRes.rows[0].display_alias}").`,
+              });
+            }
+          }
+
+          let updateRes: {
+            rows: Array<{
+              id: string;
+              farm_id: string;
+              land_parcel_id: string;
+              public_display_id: string;
+              plot_code: string;
+              display_alias: string;
+              plot_status: PlotLifecycleStatus;
+              soil_type: string;
+              irrigation_source: string;
+              slope_category: string;
+              declared_area_hectares: string;
+              computed_area_hectares: string;
+              area_discrepancy_pct: string;
+              area_validation_status: PlotResponseDto['areaValidationStatus'];
+              boundary_geojson: GeoJsonPolygon;
+              created_at: Date | string;
+              updated_at: Date | string;
+            }>;
+          };
+
+          try {
+            updateRes = await tx.query(
+              `UPDATE public.plots
+               SET display_alias = $3,
+                   plot_status = $4,
+                   soil_type = $5,
+                   irrigation_source = $6,
+                   declared_area_hectares = $7,
+                   computed_area_hectares = $8,
+                   area_discrepancy_pct = $9,
+                   area_discrepancy_acknowledged = $10,
+                   area_validation_status = $11,
+                   boundary_geojson = $12::JSONB,
+                   bbox_min_lon = $13,
+                   bbox_min_lat = $14,
+                   bbox_max_lon = $15,
+                   bbox_max_lat = $16,
+                   version = version + 1,
+                   updated_at = clock_timestamp(),
+                   archived_at = COALESCE($17::TIMESTAMPTZ, archived_at)
+               WHERE tenant_id = $1::UUID AND id = $2::UUID
+               RETURNING *`,
+              [
+                actor.tenantId,
+                cleanPlotId,
+                nextPlotName,
+                nextStatus,
+                dto.soilType?.trim() || curr.soil_type,
+                dto.irrigationSource?.trim() || curr.irrigation_source,
+                nextDeclared,
+                nextComputed,
+                nextDiscrepancy,
+                Boolean(nextAck),
+                nextValStatus,
+                JSON.stringify(nextBoundary),
+                minLon,
+                minLat,
+                maxLon,
+                maxLat,
+                nextStatus === 'ARCHIVED' ? new Date().toISOString() : null,
+              ]
+            );
+          } catch (err: unknown) {
+            const pgCode = (err as { code?: string })?.code;
+            const constraint = (err as { constraint?: string })?.constraint ?? '';
+            if (
+              pgCode === '23505' &&
+              (constraint.includes('uq_plots_parcel_name') ||
+                constraint.includes('plots_parcel_name'))
+            ) {
+              const dupMsg = buildDuplicatePlotNameErrorMessage(
+                nextPlotName,
+                actor.locale
+              );
+              throwFarmerDomainError({
+                status: HttpStatus.CONFLICT,
+                errorCode: 'ERR_DUPLICATE_PLOT_IN_PARCEL',
+                title: dupMsg.title,
+                farmerFriendlyDetail: dupMsg.detail,
+              });
+            }
+            throw err;
+          }
+
+          if (this.db.getActiveEngine() === 'postgres_native') {
+            await tx.query(
+              `UPDATE public.plots
+               SET geom = ST_SetSRID(ST_GeomFromGeoJSON(boundary_geojson::TEXT), 4326)
+               WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+              [actor.tenantId, cleanPlotId]
+            );
+          }
+
+          await this.appendDomainAuditEvent(tx, {
+            tenantId: actor.tenantId,
+            actorUserId: actor.userId,
+            entityType: 'PLOT',
+            entityId: cleanPlotId,
+            actionType: 'PLOT_UPDATED',
+            summaryText: `Updated plot "${updateRes.rows[0].display_alias}"`,
+            payload: { nextStatus, nextComputed },
+          });
+
+          const mapped = this.mapPlotRowToDto(updateRes.rows[0]);
+          return {
+            ...mapped,
+            feedback: buildFarmerFeedback('PLOT_SAVED_SUCCESS', actor.locale),
+          };
+        })
+    );
   }
 
   // ============================================================================

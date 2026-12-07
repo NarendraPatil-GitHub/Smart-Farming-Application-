@@ -149,6 +149,10 @@ async function startServer(): Promise<void> {
     process.env.ADAPTER_MODE === 'cloud_live' ||
     Boolean(process.env.DB_MIGRATOR_URL?.trim());
 
+  const hasCloudSqlConnection = Boolean(
+    process.env.SQL_HOST?.trim() || process.env.DB_MIGRATOR_URL?.trim()
+  );
+
   const runtimeOverrides: Record<string, string | undefined> | undefined =
     hasExternalCloudInfra
       ? { PORT: String(port) }
@@ -156,7 +160,9 @@ async function startServer(): Promise<void> {
           NODE_ENV: 'development',
           PORT: String(port),
           ADAPTER_MODE: process.env.ADAPTER_MODE ?? 'local_mock',
-          DB_ENGINE_MODE: process.env.DB_ENGINE_MODE ?? 'pglite_wasm',
+          DB_ENGINE_MODE:
+            process.env.DB_ENGINE_MODE ??
+            (hasCloudSqlConnection ? 'postgres_native' : 'pglite_wasm'),
           OTP_DELIVERY_MODE: process.env.OTP_DELIVERY_MODE ?? 'MOCK',
         };
 

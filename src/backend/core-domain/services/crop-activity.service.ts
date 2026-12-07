@@ -27,6 +27,7 @@ import {
   CropSeasonType,
   FarmActivityFilterQueryDto,
   FarmActivityResponseDto,
+  FarmActivityScope,
   FarmActivityType,
   IrrigationMethodType,
   UpdateCropCycleRequestDto,
@@ -207,9 +208,10 @@ type FarmActivityRow = {
   id: string;
   tenant_id: string;
   farm_id: string;
-  land_parcel_id: string;
-  plot_id: string;
-  crop_cycle_id: string;
+  land_parcel_id: string | null;
+  plot_id: string | null;
+  crop_cycle_id: string | null;
+  activity_scope?: FarmActivityScope;
   client_activity_id: string;
   activity_type: FarmActivityType;
   activity_at: Date | string;
@@ -1300,8 +1302,37 @@ export class CropActivityService {
     actor: RequestActorContext,
     dto: CreateFarmActivityRequestDto
   ): Promise<FarmActivityResponseDto> {
-    const cleanPlotId = this.assertUuid(dto.plotId, 'cultivation plot');
-    const cleanCropCycleId = this.assertUuid(dto.cropCycleId, 'crop cycle');
+    const isFarmWide =
+      dto.activityScope === 'FARM_WIDE' ||
+      ((dto.plotId === undefined || dto.plotId === null || dto.plotId.trim() === '') &&
+        Boolean(dto.farmId && dto.farmId.trim() !== ''));
+
+    const activityScope: FarmActivityScope = isFarmWide
+      ? 'FARM_WIDE'
+      : 'PLOT_SPECIFIC';
+
+    const cleanFarmIdInput =
+      dto.farmId && dto.farmId.trim() !== ''
+        ? this.assertUuid(dto.farmId, 'farm')
+        : null;
+    const cleanPlotId = isFarmWide
+      ? null
+      : this.assertUuid(dto.plotId ?? undefined, 'cultivation plot');
+    const cleanCropCycleId =
+      !isFarmWide && dto.cropCycleId && dto.cropCycleId.trim() !== ''
+        ? this.assertUuid(dto.cropCycleId, 'crop cycle')
+        : null;
+
+    if (isFarmWide && !cleanFarmIdInput) {
+      throwFarmerDomainError({
+        status: HttpStatus.BAD_REQUEST,
+        errorCode: 'ERR_INVALID_UUID_IDENTIFIER',
+        title: 'Select Farm for Farm-Wide Activity',
+        farmerFriendlyDetail:
+          'Please select a farm when recording a farm-wide activity.',
+      });
+    }
+
     const activityDate = this.assertValidIsoDate(
       dto.activityDate,
       'activity date'
@@ -1314,38 +1345,108 @@ export class CropActivityService {
         : `${activityDate}T08:00:00.000Z`;
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
-      // Load crop cycle and verify plot match
-      const cycleRes = await tx.query<CropCycleRow>(
-        `SELECT * FROM public.crop_cycles
-         WHERE tenant_id = $1::UUID AND id = $2::UUID`,
-        [actor.tenantId, cleanCropCycleId]
-      );
-      const cycle = cycleRes.rows[0];
-      if (!cycle || cycle.plot_id !== cleanPlotId) {
-        throwFarmerDomainError({
-          status: HttpStatus.NOT_FOUND,
-          errorCode: 'ERR_CROP_CYCLE_NOT_FOUND_ON_PLOT',
-          title: 'Crop Cycle Not Found on Plot',
-          farmerFriendlyDetail:
-            'The selected crop cycle could not be found on this cultivation plot.',
-        });
-      }
+      let resolvedFarmId: string;
+      let resolvedParcelId: string | null = null;
+      let resolvedPlotId: string | null = null;
+      let resolvedCropCycleId: string | null = null;
+      let auditTargetLabel: string;
 
-      await this.assertFarmOperationalAccess(
-        tx,
-        actor,
-        cycle.farm_id,
-        'RECORD_OPERATIONAL_ACTIVITY'
-      );
+      if (isFarmWide) {
+        const farmRes = await tx.query<{ id: string; display_alias: string }>(
+          `SELECT id, display_alias FROM public.farms
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, cleanFarmIdInput]
+        );
+        const farmRow = farmRes.rows[0];
+        if (!farmRow) {
+          throwFarmerDomainError({
+            status: HttpStatus.NOT_FOUND,
+            errorCode: 'ERR_FARM_NOT_FOUND',
+            title: 'Farm Not Found',
+            farmerFriendlyDetail:
+              'The selected farm could not be found in your workspace.',
+          });
+        }
+        await this.assertFarmOperationalAccess(
+          tx,
+          actor,
+          farmRow.id,
+          'RECORD_OPERATIONAL_ACTIVITY'
+        );
+        resolvedFarmId = farmRow.id;
+        resolvedParcelId = null;
+        resolvedPlotId = null;
+        resolvedCropCycleId = null;
+        auditTargetLabel = `farm "${farmRow.display_alias}" (farm-wide)`;
+      } else {
+        const plotRes = await tx.query<{
+          id: string;
+          farm_id: string;
+          land_parcel_id: string;
+          display_alias: string;
+        }>(
+          `SELECT id, farm_id, land_parcel_id, display_alias
+           FROM public.plots
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, cleanPlotId]
+        );
+        const plotRow = plotRes.rows[0];
+        if (
+          !plotRow ||
+          (cleanFarmIdInput && plotRow.farm_id !== cleanFarmIdInput)
+        ) {
+          throwFarmerDomainError({
+            status: HttpStatus.NOT_FOUND,
+            errorCode: 'ERR_PLOT_NOT_FOUND',
+            title: 'Cultivation Plot Not Found',
+            farmerFriendlyDetail:
+              'The selected cultivation plot could not be found in this farm.',
+          });
+        }
 
-      if (cycle.lifecycle_status === 'CANCELLED') {
-        throwFarmerDomainError({
-          status: HttpStatus.UNPROCESSABLE_ENTITY,
-          errorCode: 'ERR_CROP_CYCLE_CANCELLED_NO_ACTIVITIES',
-          title: 'Cannot Record Activity on Cancelled Crop',
-          farmerFriendlyDetail:
-            'This crop cycle was cancelled. Please select an active or planned crop cycle.',
-        });
+        await this.assertFarmOperationalAccess(
+          tx,
+          actor,
+          plotRow.farm_id,
+          'RECORD_OPERATIONAL_ACTIVITY'
+        );
+
+        resolvedFarmId = plotRow.farm_id;
+        resolvedParcelId = plotRow.land_parcel_id;
+        resolvedPlotId = plotRow.id;
+
+        if (cleanCropCycleId) {
+          const cycleRes = await tx.query<CropCycleRow>(
+            `SELECT * FROM public.crop_cycles
+             WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+            [actor.tenantId, cleanCropCycleId]
+          );
+          const cycle = cycleRes.rows[0];
+          if (!cycle || cycle.plot_id !== cleanPlotId) {
+            throwFarmerDomainError({
+              status: HttpStatus.NOT_FOUND,
+              errorCode: 'ERR_CROP_CYCLE_NOT_FOUND_ON_PLOT',
+              title: 'Crop Cycle Not Found on Plot',
+              farmerFriendlyDetail:
+                'The selected crop cycle could not be found on this cultivation plot.',
+            });
+          }
+
+          if (cycle.lifecycle_status === 'CANCELLED') {
+            throwFarmerDomainError({
+              status: HttpStatus.UNPROCESSABLE_ENTITY,
+              errorCode: 'ERR_CROP_CYCLE_CANCELLED_NO_ACTIVITIES',
+              title: 'Cannot Record Activity on Cancelled Crop',
+              farmerFriendlyDetail:
+                'This crop cycle was cancelled. Please select an active or planned crop cycle.',
+            });
+          }
+          resolvedCropCycleId = cycle.id;
+          auditTargetLabel = `crop "${cycle.crop_name}" on plot "${plotRow.display_alias}"`;
+        } else {
+          resolvedCropCycleId = null;
+          auditTargetLabel = `plot "${plotRow.display_alias}"`;
+        }
       }
 
       // Offline-First Idempotency Check: if clientActivityId already exists in this tenant, return existing record
@@ -1410,20 +1511,22 @@ export class CropActivityService {
         `SELECT id
          FROM public.farm_activities
          WHERE tenant_id = $1::UUID
-           AND plot_id = $2::UUID
-           AND crop_cycle_id = $3::UUID
-           AND activity_type = $4
-           AND activity_date = $5::DATE
-           AND COALESCE(quantity, -1) = COALESCE($6::NUMERIC, -1)
-           AND COALESCE(duration_hours, -1) = COALESCE($7::NUMERIC, -1)
-           AND UPPER(BTRIM(COALESCE(product_material_name, ''))) = UPPER(BTRIM($8))
-           AND UPPER(BTRIM(COALESCE(description_notes, ''))) = UPPER(BTRIM($9))
+           AND farm_id = $2::UUID
+           AND plot_id IS NOT DISTINCT FROM $3::UUID
+           AND crop_cycle_id IS NOT DISTINCT FROM $4::UUID
+           AND activity_type = $5
+           AND activity_date = $6::DATE
+           AND COALESCE(quantity, -1) = COALESCE($7::NUMERIC, -1)
+           AND COALESCE(duration_hours, -1) = COALESCE($8::NUMERIC, -1)
+           AND UPPER(BTRIM(COALESCE(product_material_name, ''))) = UPPER(BTRIM($9))
+           AND UPPER(BTRIM(COALESCE(description_notes, ''))) = UPPER(BTRIM($10))
            AND created_at >= clock_timestamp() - INTERVAL '60 seconds'
          LIMIT 1`,
         [
           actor.tenantId,
-          cleanPlotId,
-          cleanCropCycleId,
+          resolvedFarmId,
+          resolvedPlotId,
+          resolvedCropCycleId,
           dto.activityType,
           activityDate,
           normalizedQty,
@@ -1438,7 +1541,7 @@ export class CropActivityService {
           errorCode: 'ERR_DUPLICATE_ACTIVITY_SUBMISSION',
           title: 'Duplicate Activity Already Recorded',
           farmerFriendlyDetail:
-            'This exact farming activity was just recorded moments ago on this plot and crop cycle. Duplicate submission prevented.',
+            'This exact farming activity was just recorded moments ago. Duplicate submission prevented.',
         });
       }
 
@@ -1451,26 +1554,27 @@ export class CropActivityService {
       const insertRes = await tx.query<FarmActivityRow>(
         `INSERT INTO public.farm_activities (
           id, tenant_id, farm_id, land_parcel_id, plot_id, crop_cycle_id,
-          client_activity_id, activity_type, activity_at, activity_date,
+          activity_scope, client_activity_id, activity_type, activity_at, activity_date,
           description_notes, quantity, unit, product_material_name,
           application_dosage, application_method, irrigation_method,
           pest_or_disease_name, material_subtype, labour_count,
           duration_hours, cost_inr, sync_status, created_by_user_id
         ) VALUES (
           $1::UUID, $2::UUID, $3::UUID, $4::UUID, $5::UUID, $6::UUID,
-          $7, $8, $9::TIMESTAMPTZ, $10::DATE,
-          $11, $12, $13, $14,
-          $15, $16, $17,
-          $18, $19, $20,
-          $21, $22, 'SYNCHRONIZED', $23::UUID
+          $7, $8, $9, $10::TIMESTAMPTZ, $11::DATE,
+          $12, $13, $14, $15,
+          $16, $17, $18,
+          $19, $20, $21,
+          $22, $23, 'SYNCHRONIZED', $24::UUID
         ) RETURNING *`,
         [
           activityId,
           actor.tenantId,
-          cycle.farm_id,
-          cycle.land_parcel_id,
-          cleanPlotId,
-          cleanCropCycleId,
+          resolvedFarmId,
+          resolvedParcelId,
+          resolvedPlotId,
+          resolvedCropCycleId,
+          activityScope,
           clientActivityId,
           dto.activityType,
           activityAtIso,
@@ -1515,10 +1619,12 @@ export class CropActivityService {
         entityType: 'FARM_ACTIVITY',
         entityId: activityId,
         actionType: 'FARM_ACTIVITY_RECORDED',
-        summaryText: `Recorded ${dto.activityType} on crop "${cycle.crop_name}"`,
+        summaryText: `Recorded ${dto.activityType} on ${auditTargetLabel}`,
         payload: {
-          plotId: cleanPlotId,
-          cropCycleId: cleanCropCycleId,
+          farmId: resolvedFarmId,
+          plotId: resolvedPlotId,
+          cropCycleId: resolvedCropCycleId,
+          activityScope,
           activityType: dto.activityType,
           activityDate,
           photoCount: savedPhotos.length,
@@ -1981,42 +2087,14 @@ export class CropActivityService {
     filters: FarmActivityFilterQueryDto = {}
   ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
     const safePage = Math.max(1, filters.page ?? 1);
-    const safePageSize = Math.min(100, Math.max(1, filters.pageSize ?? 50));
+    const safePageSize = Math.min(500, Math.max(1, filters.pageSize ?? 250));
     const offset = (safePage - 1) * safePageSize;
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const params: unknown[] = [actor.tenantId];
       let filterSql = 'WHERE tenant_id = $1::UUID';
 
-      if (filters.farmId) {
-        const cleanFarmId = this.assertUuid(filters.farmId, 'farm');
-        await this.assertFarmOperationalAccess(
-          tx,
-          actor,
-          cleanFarmId,
-          'VIEW_OPERATIONAL'
-        );
-        params.push(cleanFarmId);
-        filterSql += ` AND farm_id = $${params.length}::UUID`;
-      } else if (!filters.plotId && !filters.cropCycleId) {
-        const authorizedFarmIds =
-          await this.resolveAuthorizedOperationalFarmIds(tx, actor);
-        if (authorizedFarmIds.length === 0) {
-          return {
-            items: [],
-            totalCount: 0,
-            page: safePage,
-            pageSize: safePageSize,
-          };
-        }
-        const placeholders = authorizedFarmIds.map((fId) => {
-          params.push(fId);
-          return `$${params.length}::UUID`;
-        });
-        filterSql += ` AND farm_id IN (${placeholders.join(', ')})`;
-      }
-
-      if (filters.plotId) {
+      if (filters.plotId && filters.plotId.trim() !== '') {
         const cleanPlotId = this.assertUuid(filters.plotId, 'plot');
         const plotRes = await tx.query<{ farm_id: string }>(
           'SELECT farm_id FROM public.plots WHERE tenant_id = $1::UUID AND id = $2::UUID',
@@ -2036,11 +2114,49 @@ export class CropActivityService {
           plotRes.rows[0].farm_id,
           'VIEW_OPERATIONAL'
         );
+        if (
+          filters.farmId &&
+          filters.farmId.trim() !== '' &&
+          this.assertUuid(filters.farmId, 'farm') !== plotRes.rows[0].farm_id
+        ) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize,
+          };
+        }
         params.push(cleanPlotId);
         filterSql += ` AND plot_id = $${params.length}::UUID`;
+      } else if (filters.farmId && filters.farmId.trim() !== '') {
+        const cleanFarmId = this.assertUuid(filters.farmId, 'farm');
+        await this.assertFarmOperationalAccess(
+          tx,
+          actor,
+          cleanFarmId,
+          'VIEW_OPERATIONAL'
+        );
+        params.push(cleanFarmId);
+        filterSql += ` AND farm_id = $${params.length}::UUID`;
+      } else if (!filters.cropCycleId || filters.cropCycleId.trim() === '') {
+        const authorizedFarmIds =
+          await this.resolveAuthorizedOperationalFarmIds(tx, actor);
+        if (authorizedFarmIds.length === 0) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize,
+          };
+        }
+        const placeholders = authorizedFarmIds.map((fId) => {
+          params.push(fId);
+          return `$${params.length}::UUID`;
+        });
+        filterSql += ` AND farm_id IN (${placeholders.join(', ')})`;
       }
 
-      if (filters.cropCycleId) {
+      if (filters.cropCycleId && filters.cropCycleId.trim() !== '') {
         const cleanCycleId = this.assertUuid(
           filters.cropCycleId,
           'crop cycle'
@@ -2067,6 +2183,14 @@ export class CropActivityService {
         filterSql += ` AND crop_cycle_id = $${params.length}::UUID`;
       }
 
+      if (filters.activityScope) {
+        if (filters.activityScope === 'FARM_WIDE') {
+          filterSql += ` AND (activity_scope = 'FARM_WIDE' OR plot_id IS NULL)`;
+        } else if (filters.activityScope === 'PLOT_SPECIFIC') {
+          filterSql += ` AND (activity_scope = 'PLOT_SPECIFIC' AND plot_id IS NOT NULL)`;
+        }
+      }
+
       if (filters.activityType) {
         if (!VALID_ACTIVITY_TYPES.has(filters.activityType)) {
           throwFarmerDomainError({
@@ -2081,7 +2205,7 @@ export class CropActivityService {
         filterSql += ` AND activity_type = $${params.length}`;
       }
 
-      if (filters.fromDate) {
+      if (filters.fromDate && filters.fromDate.trim() !== '') {
         const cleanFrom = this.assertValidIsoDate(
           filters.fromDate,
           'from date'
@@ -2090,7 +2214,7 @@ export class CropActivityService {
         filterSql += ` AND activity_date >= $${params.length}::DATE`;
       }
 
-      if (filters.toDate) {
+      if (filters.toDate && filters.toDate.trim() !== '') {
         const cleanTo = this.assertValidIsoDate(filters.toDate, 'to date');
         params.push(cleanTo);
         filterSql += ` AND activity_date <= $${params.length}::DATE`;
@@ -2105,7 +2229,7 @@ export class CropActivityService {
       const rowsRes = await tx.query<FarmActivityRow>(
         `SELECT * FROM public.farm_activities
          ${filterSql}
-         ORDER BY activity_date DESC, activity_at DESC, created_at DESC
+         ORDER BY activity_date DESC, activity_at DESC, created_at DESC, id DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, safePageSize, offset]
       );
@@ -2351,14 +2475,19 @@ export class CropActivityService {
   ): FarmActivityResponseDto {
     const activityDate =
       this.normalizeDateColumn(row.activity_date) ?? '2026-01-01';
+    const activityScope: FarmActivityScope =
+      row.activity_scope === 'FARM_WIDE' || !row.plot_id
+        ? 'FARM_WIDE'
+        : 'PLOT_SPECIFIC';
 
     return {
       activityId: row.id,
       clientActivityId: row.client_activity_id,
       farmId: row.farm_id,
-      parcelId: row.land_parcel_id,
-      plotId: row.plot_id,
-      cropCycleId: row.crop_cycle_id,
+      parcelId: row.land_parcel_id ?? null,
+      plotId: row.plot_id ?? null,
+      cropCycleId: row.crop_cycle_id ?? null,
+      activityScope,
       activityType: row.activity_type,
       farmerFriendlyTypeLabel:
         ACTIVITY_TYPE_LABELS[row.activity_type]?.[locale] ??

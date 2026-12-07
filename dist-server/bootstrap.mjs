@@ -507,7 +507,11 @@ var FoundationConfigService = class {
         `ADAPTER_MODE must be local_mock or cloud_live (received: "${rawAdapterMode}").`
       );
     }
-    const rawDbEngineMode = (rawEnv.DB_ENGINE_MODE ?? "pglite_wasm").trim();
+    const isTestRunner = rawNodeEnv === "test" || Boolean(rawEnv.VITEST);
+    const hasCloudSqlSocketVars = Boolean(
+      rawEnv.SQL_HOST?.trim() && rawEnv.SQL_DB_NAME?.trim() && rawEnv.SQL_ADMIN_USER?.trim() && rawEnv.SQL_USER?.trim()
+    );
+    const rawDbEngineMode = (rawEnv.DB_ENGINE_MODE ?? (!isTestRunner && hasCloudSqlSocketVars ? "postgres_native" : "pglite_wasm")).trim();
     if (!VALID_DB_ENGINE_MODES.has(rawDbEngineMode)) {
       throw new FoundationConfigError(
         "ERR_INVALID_DB_ENGINE_MODE",
@@ -783,6 +787,9 @@ var DatabaseFoundationService = class {
     this.lastSuccessfulReadAtIso = null;
     this.lastSuccessfulWriteAtIso = null;
     this.snapshotSyncInProgress = false;
+  }
+  getActiveEngine() {
+    return this.configService.config.dbEngineMode;
   }
   getResolvedPgliteDir() {
     const rawDataDir = this.configService.config.pgliteDataDir?.trim() || "memory://";
@@ -4781,9 +4788,165 @@ function isPointStrictlyInsideRing(point, ring) {
   }
   return inside;
 }
+function isPointOnOpenSegment(p, a, b, eps = 1e-9) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= eps * eps) return false;
+  const cross = (p[0] - a[0]) * dy - (p[1] - a[1]) * dx;
+  if (Math.abs(cross) / Math.sqrt(lenSq) > eps) return false;
+  const dot = (p[0] - a[0]) * dx + (p[1] - a[1]) * dy;
+  const t = dot / lenSq;
+  return t > 1e-6 && t < 1 - 1e-6;
+}
+function signedPlanarRingArea(openVertices) {
+  let sum = 0;
+  const n = openVertices.length;
+  for (let i = 0; i < n; i += 1) {
+    const [x1, y1] = openVertices[i];
+    const [x2, y2] = openVertices[(i + 1) % n];
+    sum += x1 * y2 - x2 * y1;
+  }
+  return sum / 2;
+}
+function isPointInOrOnTriangle2D(p, a, b, c) {
+  const o1 = orient2d(a, b, p);
+  const o2 = orient2d(b, c, p);
+  const o3 = orient2d(c, a, p);
+  const hasNeg = o1 < -1e-14 || o2 < -1e-14 || o3 < -1e-14;
+  const hasPos = o1 > 1e-14 || o2 > 1e-14 || o3 > 1e-14;
+  return !(hasNeg && hasPos);
+}
+function triangulateClosedRing(closedRing) {
+  const rawOpen = closedRing.slice(0, -1);
+  if (rawOpen.length < 3) return [];
+  const ccwVertices = signedPlanarRingArea(rawOpen) >= 0 ? [...rawOpen] : [...rawOpen].reverse();
+  const remaining = [...ccwVertices];
+  const triangles = [];
+  let guard = remaining.length * 4 + 16;
+  while (remaining.length > 3 && guard > 0) {
+    guard -= 1;
+    let earFound = false;
+    const m = remaining.length;
+    for (let i = 0; i < m; i += 1) {
+      const prev = remaining[(i - 1 + m) % m];
+      const curr = remaining[i];
+      const next = remaining[(i + 1) % m];
+      if (orient2d(prev, curr, next) <= 1e-14) {
+        continue;
+      }
+      let containsOtherVertex = false;
+      for (let j = 0; j < m; j += 1) {
+        if (j === (i - 1 + m) % m || j === i || j === (i + 1) % m) continue;
+        const candidate = remaining[j];
+        if (isPointInOrOnTriangle2D(candidate, prev, curr, next)) {
+          containsOtherVertex = true;
+          break;
+        }
+      }
+      if (!containsOtherVertex) {
+        triangles.push([prev, curr, next]);
+        remaining.splice(i, 1);
+        earFound = true;
+        break;
+      }
+    }
+    if (!earFound) {
+      for (let i = 1; i < remaining.length - 1; i += 1) {
+        triangles.push([remaining[0], remaining[i], remaining[i + 1]]);
+      }
+      return triangles;
+    }
+  }
+  if (remaining.length === 3) {
+    triangles.push([remaining[0], remaining[1], remaining[2]]);
+  }
+  return triangles;
+}
+function clipPolygonByHalfPlane(polygon, edgeStart, edgeEnd) {
+  if (polygon.length === 0) return [];
+  const out = [];
+  const n = polygon.length;
+  const isInside = (pt) => orient2d(edgeStart, edgeEnd, pt) >= -1e-14;
+  const intersectLineSegment = (p1, p2) => {
+    const a1 = edgeEnd[1] - edgeStart[1];
+    const b1 = edgeStart[0] - edgeEnd[0];
+    const c1 = a1 * edgeStart[0] + b1 * edgeStart[1];
+    const a2 = p2[1] - p1[1];
+    const b2 = p1[0] - p2[0];
+    const c2 = a2 * p1[0] + b2 * p1[1];
+    const det = a1 * b2 - a2 * b1;
+    if (Math.abs(det) <= 1e-18) {
+      return p1;
+    }
+    return [(b2 * c1 - b1 * c2) / det, (a1 * c2 - a2 * c1) / det];
+  };
+  for (let i = 0; i < n; i += 1) {
+    const curr = polygon[i];
+    const prev = polygon[(i - 1 + n) % n];
+    const currIn = isInside(curr);
+    const prevIn = isInside(prev);
+    if (currIn) {
+      if (!prevIn) {
+        out.push(intersectLineSegment(prev, curr));
+      }
+      out.push(curr);
+    } else if (prevIn) {
+      out.push(intersectLineSegment(prev, curr));
+    }
+  }
+  return out;
+}
+function computePolygonIntersectionAreaSqMeters(closedRingA, closedRingB) {
+  const trisA = triangulateClosedRing(closedRingA);
+  const trisB = triangulateClosedRing(closedRingB);
+  let totalOverlapSqMeters = 0;
+  for (const triA of trisA) {
+    for (const triB of trisB) {
+      let clipped = [...triA];
+      clipped = clipPolygonByHalfPlane(clipped, triB[0], triB[1]);
+      clipped = clipPolygonByHalfPlane(clipped, triB[1], triB[2]);
+      clipped = clipPolygonByHalfPlane(clipped, triB[2], triB[0]);
+      if (clipped.length >= 3) {
+        const closedClipped = [...clipped, clipped[0]];
+        totalOverlapSqMeters += computeRingSpheroidalAreaSqMeters(closedClipped);
+      }
+    }
+  }
+  return totalOverlapSqMeters;
+}
 var GeospatialValidationService = class {
   validateAndNormalizeDecimalAreaInput(params) {
     return validateAndNormalizeDecimalAreaInput(params);
+  }
+  computePolygonGeodesicAreaHectares(boundary) {
+    if (!boundary || !Array.isArray(boundary.coordinates)) {
+      return null;
+    }
+    if (boundary.type === "Polygon") {
+      if (!Array.isArray(boundary.coordinates[0]) || boundary.coordinates[0].length < 4) {
+        return null;
+      }
+      const ring = boundary.coordinates[0];
+      const sqM = computeRingSpheroidalAreaSqMeters(ring);
+      if (!Number.isFinite(sqM) || sqM <= 0) {
+        return null;
+      }
+      return Number((sqM / 1e4).toFixed(4));
+    }
+    if (boundary.type === "MultiPolygon") {
+      let totalSqM = 0;
+      for (const poly of boundary.coordinates) {
+        if (Array.isArray(poly) && Array.isArray(poly[0]) && poly[0].length >= 4) {
+          totalSqM += computeRingSpheroidalAreaSqMeters(poly[0]);
+        }
+      }
+      if (!Number.isFinite(totalSqM) || totalSqM <= 0) {
+        return null;
+      }
+      return Number((totalSqM / 1e4).toFixed(4));
+    }
+    return null;
   }
   validateAndNormalizeRing(rawRing, entityLabel) {
     if (!Array.isArray(rawRing) || rawRing.length < 4) {
@@ -4828,6 +4991,18 @@ var GeospatialValidationService = class {
     }
     const segCount = normalized.length - 1;
     for (let i = 0; i < segCount; i += 1) {
+      for (let j = i + 1; j < segCount; j += 1) {
+        if (Math.abs(normalized[i][0] - normalized[j][0]) < 1e-8 && Math.abs(normalized[i][1] - normalized[j][1]) < 1e-8) {
+          throwFarmerDomainError({
+            status: HttpStatus2.UNPROCESSABLE_ENTITY,
+            errorCode: "ERR_INVALID_POLYGON_GEOMETRY",
+            title: "Repeated or pinched boundary corner",
+            farmerFriendlyDetail: `Your ${entityLabel} boundary has a repeated corner or pinched loop. Please adjust the corners so each corner is distinct.`
+          });
+        }
+      }
+    }
+    for (let i = 0; i < segCount; i += 1) {
       for (let j = i + 2; j < segCount; j += 1) {
         if (i === 0 && j === segCount - 1) {
           continue;
@@ -4837,7 +5012,7 @@ var GeospatialValidationService = class {
           normalized[i + 1],
           normalized[j],
           normalized[j + 1]
-        )) {
+        ) || isPointOnOpenSegment(normalized[i], normalized[j], normalized[j + 1]) || isPointOnOpenSegment(normalized[i + 1], normalized[j], normalized[j + 1]) || isPointOnOpenSegment(normalized[j], normalized[i], normalized[i + 1]) || isPointOnOpenSegment(normalized[j + 1], normalized[i], normalized[i + 1])) {
           throwFarmerDomainError({
             status: HttpStatus2.UNPROCESSABLE_ENTITY,
             errorCode: "ERR_INVALID_POLYGON_GEOMETRY",
@@ -5102,41 +5277,70 @@ var GeospatialValidationService = class {
     const parentExteriorRings = params.parentParcelBoundary.coordinates.map(
       (poly) => poly[0]
     );
-    for (const vertex of exteriorRing) {
-      const insideAnyParentPart = parentExteriorRings.some(
-        (parentRing) => isPointInsideOrOnRing(vertex, parentRing)
-      );
-      if (!insideAnyParentPart) {
+    const checkPointInParentParcel = (pt) => parentExteriorRings.some(
+      (parentRing) => isPointInsideOrOnRing(pt, parentRing)
+    );
+    for (let i = 0; i < exteriorRing.length - 1; i += 1) {
+      const v1 = exteriorRing[i];
+      const v2 = exteriorRing[i + 1];
+      const q1 = [v1[0] * 0.75 + v2[0] * 0.25, v1[1] * 0.75 + v2[1] * 0.25];
+      const mid = [(v1[0] + v2[0]) / 2, (v1[1] + v2[1]) / 2];
+      const q3 = [v1[0] * 0.25 + v2[0] * 0.75, v1[1] * 0.25 + v2[1] * 0.75];
+      if (!checkPointInParentParcel(v1) || !checkPointInParentParcel(q1) || !checkPointInParentParcel(mid) || !checkPointInParentParcel(q3)) {
         throwFarmerDomainError({
           status: HttpStatus2.UNPROCESSABLE_ENTITY,
           errorCode: "ERR_PLOT_EXTENDS_OUTSIDE_FARM",
           title: "Plot Extends Outside Your Land Parcel",
-          farmerFriendlyDetail: "One or more corners of this plot fall outside the selected land parcel boundary. Please keep the plot corners inside your land parcel."
+          farmerFriendlyDetail: "One or more corners or boundary edges of this plot fall outside the selected land parcel boundary. Please keep the plot boundary completely inside your land parcel."
         });
       }
+    }
+    let coveredByParentAreaSqM = 0;
+    for (const parentRing of parentExteriorRings) {
+      coveredByParentAreaSqM += computePolygonIntersectionAreaSqMeters(
+        exteriorRing,
+        parentRing
+      );
+    }
+    if (coveredByParentAreaSqM < exteriorAreaSqM * 0.985) {
+      throwFarmerDomainError({
+        status: HttpStatus2.UNPROCESSABLE_ENTITY,
+        errorCode: "ERR_PLOT_EXTENDS_OUTSIDE_FARM",
+        title: "Plot Extends Outside Your Land Parcel",
+        farmerFriendlyDetail: "Part of this plot boundary extends outside the selected land parcel. Please keep the plot boundary inside your land parcel."
+      });
     }
     for (const sibling of params.existingSiblingPlotBoundaries) {
       const sibRing = sibling.boundary.coordinates[0];
       if (!sibRing || sibRing.length < 4) {
         continue;
       }
+      const sibAreaSqM = computeRingSpheroidalAreaSqMeters(sibRing);
+      const overlapAreaSqM = computePolygonIntersectionAreaSqMeters(
+        exteriorRing,
+        sibRing
+      );
       const sameVertexCount = sibRing.length === exteriorRing.length;
+      let exactVertexMatch = false;
       if (sameVertexCount) {
-        const allVerticesMatch = exteriorRing.every(
+        exactVertexMatch = exteriorRing.every(
           (v, idx) => Math.abs(v[0] - sibRing[idx][0]) < 1e-6 && Math.abs(v[1] - sibRing[idx][1]) < 1e-6
         );
-        if (allVerticesMatch) {
-          throwFarmerDomainError({
-            status: HttpStatus2.UNPROCESSABLE_ENTITY,
-            errorCode: "ERR_PLOT_DUPLICATE_GEOMETRY",
-            title: "Duplicate Plot Boundary",
-            farmerFriendlyDetail: `This plot has the exact same map boundary as existing plot "${sibling.plotDisplayAlias}". If you are growing two crops together on the same plot, add both crops to "${sibling.plotDisplayAlias}" instead of drawing a duplicate plot.`
-          });
-        }
+      }
+      if (exactVertexMatch || exteriorAreaSqM > 0 && sibAreaSqM > 0 && overlapAreaSqM >= exteriorAreaSqM * 0.985 && overlapAreaSqM >= sibAreaSqM * 0.985) {
+        throwFarmerDomainError({
+          status: HttpStatus2.UNPROCESSABLE_ENTITY,
+          errorCode: "ERR_PLOT_DUPLICATE_GEOMETRY",
+          title: "Duplicate Plot Boundary",
+          farmerFriendlyDetail: `This plot has the exact same map boundary as existing plot "${sibling.plotDisplayAlias}". If you are growing two crops together on the same plot, add both crops to "${sibling.plotDisplayAlias}" instead of drawing a duplicate plot.`
+        });
       }
       const newVerticesStrictlyInSib = exteriorRing.slice(0, -1).filter((v) => isPointStrictlyInsideRing(v, sibRing)).length;
       const sibVerticesStrictlyInNew = sibRing.slice(0, -1).filter((v) => isPointStrictlyInsideRing(v, exteriorRing)).length;
-      if (newVerticesStrictlyInSib === exteriorRing.length - 1 || sibVerticesStrictlyInNew === sibRing.length - 1) {
+      const allNewVerticesInOrOnSib = exteriorRing.slice(0, -1).every((v) => isPointInsideOrOnRing(v, sibRing, 1e-7));
+      const allSibVerticesInOrOnNew = sibRing.slice(0, -1).every((v) => isPointInsideOrOnRing(v, exteriorRing, 1e-7));
+      const isContainedByArea = exteriorAreaSqM > 0 && sibAreaSqM > 0 && (overlapAreaSqM >= exteriorAreaSqM * 0.985 || overlapAreaSqM >= sibAreaSqM * 0.985);
+      if (newVerticesStrictlyInSib === exteriorRing.length - 1 || sibVerticesStrictlyInNew === sibRing.length - 1 || isContainedByArea && (allNewVerticesInOrOnSib || allSibVerticesInOrOnNew)) {
         throwFarmerDomainError({
           status: HttpStatus2.UNPROCESSABLE_ENTITY,
           errorCode: "ERR_PLOT_CONTAINED_IN_SIBLING",
@@ -5159,6 +5363,27 @@ var GeospatialValidationService = class {
         }
         if (edgesProperlyCross) break;
       }
+      let edgeInteriorCrossesSibling = false;
+      for (let i = 0; i < exteriorRing.length - 1; i += 1) {
+        const a = exteriorRing[i];
+        const b = exteriorRing[i + 1];
+        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (isPointStrictlyInsideRing(mid, sibRing)) {
+          edgeInteriorCrossesSibling = true;
+          break;
+        }
+      }
+      if (!edgeInteriorCrossesSibling) {
+        for (let j = 0; j < sibRing.length - 1; j += 1) {
+          const a = sibRing[j];
+          const b = sibRing[j + 1];
+          const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          if (isPointStrictlyInsideRing(mid, exteriorRing)) {
+            edgeInteriorCrossesSibling = true;
+            break;
+          }
+        }
+      }
       const newCentroid = [
         (minLon + maxLon) / 2,
         (minLat + maxLat) / 2
@@ -5167,7 +5392,7 @@ var GeospatialValidationService = class {
         newCentroid,
         sibRing
       );
-      if (edgesProperlyCross || newVerticesStrictlyInSib > 0 || sibVerticesStrictlyInNew > 0 || centroidInsideSibling) {
+      if (overlapAreaSqM > 0.05 || edgesProperlyCross || edgeInteriorCrossesSibling || newVerticesStrictlyInSib > 0 || sibVerticesStrictlyInNew > 0 || centroidInsideSibling) {
         throwFarmerDomainError({
           status: HttpStatus2.UNPROCESSABLE_ENTITY,
           errorCode: "ERR_PLOT_INTERIOR_OVERLAP_EXCEEDS_TOLERANCE",
@@ -5794,9 +6019,443 @@ function validateKrishiSetuNumericField(fieldKey, rawInput, options) {
   return buildValidResult(numericValue);
 }
 
+// src/shared/validation/krishisetu-identity-and-name-validation.ts
+var FARM_NAME_MESSAGES = {
+  ERR_FARM_NAME_REQUIRED: {
+    en: {
+      title: "Farm Name Required",
+      detail: "Please enter a valid farm name."
+    },
+    hi: {
+      title: "\u0916\u0947\u0924 \u0915\u093E \u0928\u093E\u092E \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948",
+      detail: "\u0915\u0943\u092A\u092F\u093E \u0905\u092A\u0928\u0947 \u0916\u0947\u0924 \u0915\u093E \u0928\u093E\u092E \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964"
+    },
+    mr: {
+      title: "\u0936\u0947\u0924\u093E\u091A\u0947 \u0928\u093E\u0935 \u0906\u0935\u0936\u094D\u092F\u0915 \u0906\u0939\u0947",
+      detail: "\u0915\u0943\u092A\u092F\u093E \u0924\u0941\u092E\u091A\u094D\u092F\u093E \u0936\u0947\u0924\u093E\u091A\u0947 \u0928\u093E\u0935 \u092A\u094D\u0930\u0935\u093F\u0937\u094D\u091F \u0915\u0930\u093E."
+    }
+  },
+  ERR_INVALID_FARM_NAME_LENGTH: {
+    en: {
+      title: "Invalid Farm Name Length",
+      detail: "Farm name must be between 2 and 120 characters long after trimming spaces."
+    },
+    hi: {
+      title: "\u0916\u0947\u0924 \u0915\u0947 \u0928\u093E\u092E \u0915\u0940 \u0932\u0902\u092C\u093E\u0908 \u0905\u092E\u093E\u0928\u094D\u092F \u0939\u0948",
+      detail: "\u0916\u0947\u0924 \u0915\u093E \u0928\u093E\u092E 2 \u0938\u0947 120 \u0905\u0915\u094D\u0937\u0930\u094B\u0902 \u0915\u0947 \u092C\u0940\u091A \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F\u0964"
+    },
+    mr: {
+      title: "\u0936\u0947\u0924\u093E\u091A\u094D\u092F\u093E \u0928\u093E\u0935\u093E\u091A\u0940 \u0932\u093E\u0902\u092C\u0940 \u0905\u0935\u0948\u0927 \u0906\u0939\u0947",
+      detail: "\u0936\u0947\u0924\u093E\u091A\u0947 \u0928\u093E\u0935 2 \u0924\u0947 120 \u0905\u0915\u094D\u0937\u0930\u093E\u0902\u0926\u0930\u092E\u094D\u092F\u093E\u0928 \u0905\u0938\u093E\u0935\u0947."
+    }
+  },
+  ERR_FARM_NAME_NUMERIC_ONLY: {
+    en: {
+      title: "Farm Name Cannot Be Numbers Only",
+      detail: 'Please include at least one letter in the farm name (English, Hindi, or Marathi). Numeric-only names like "123456" are not allowed.'
+    },
+    hi: {
+      title: "\u0916\u0947\u0924 \u0915\u093E \u0928\u093E\u092E \u0915\u0947\u0935\u0932 \u0938\u0902\u0916\u094D\u092F\u093E \u0928\u0939\u0940\u0902 \u0939\u094B \u0938\u0915\u0924\u093E",
+      detail: "\u0915\u0943\u092A\u092F\u093E \u0916\u0947\u0924 \u0915\u0947 \u0928\u093E\u092E \u092E\u0947\u0902 \u0915\u092E \u0938\u0947 \u0915\u092E \u090F\u0915 \u0905\u0915\u094D\u0937\u0930 \u0936\u093E\u092E\u093F\u0932 \u0915\u0930\u0947\u0902 (\u0939\u093F\u0902\u0926\u0940, \u092E\u0930\u093E\u0920\u0940 \u092F\u093E \u0905\u0902\u0917\u094D\u0930\u0947\u091C\u093C\u0940)\u0964 \u0915\u0947\u0935\u0932 \u0905\u0902\u0915\u094B\u0902 \u0935\u093E\u0932\u0947 \u0928\u093E\u092E \u092E\u093E\u0928\u094D\u092F \u0928\u0939\u0940\u0902 \u0939\u0948\u0902\u0964"
+    },
+    mr: {
+      title: "\u0936\u0947\u0924\u093E\u091A\u0947 \u0928\u093E\u0935 \u092B\u0915\u094D\u0924 \u0906\u0915\u0921\u0947 \u0905\u0938\u0942 \u0936\u0915\u0924 \u0928\u093E\u0939\u0940",
+      detail: "\u0915\u0943\u092A\u092F\u093E \u0936\u0947\u0924\u093E\u091A\u094D\u092F\u093E \u0928\u093E\u0935\u093E\u0924 \u0915\u093F\u092E\u093E\u0928 \u090F\u0915 \u0905\u0915\u094D\u0937\u0930 \u0935\u093E\u092A\u0930\u093E (\u092E\u0930\u093E\u0920\u0940, \u0939\u093F\u0902\u0926\u0940 \u0915\u093F\u0902\u0935\u093E \u0907\u0902\u0917\u094D\u0930\u091C\u0940). \u092B\u0915\u094D\u0924 \u0906\u0915\u0921\u094D\u092F\u093E\u0902\u091A\u0947 \u0928\u093E\u0935 \u0938\u094D\u0935\u0940\u0915\u093E\u0930\u0932\u0947 \u091C\u093E\u0924 \u0928\u093E\u0939\u0940."
+    }
+  },
+  ERR_INVALID_FARM_NAME_FORMAT: {
+    en: {
+      title: "Invalid Characters in Farm Name",
+      detail: "Farm name may contain letters (English, Hindi, Marathi), numbers, spaces, and common punctuation (- ' . , & / ( ))."
+    },
+    hi: {
+      title: "\u0916\u0947\u0924 \u0915\u0947 \u0928\u093E\u092E \u092E\u0947\u0902 \u0905\u092E\u093E\u0928\u094D\u092F \u091A\u093F\u0939\u094D\u0928",
+      detail: "\u0916\u0947\u0924 \u0915\u0947 \u0928\u093E\u092E \u092E\u0947\u0902 \u0915\u0947\u0935\u0932 \u0905\u0915\u094D\u0937\u0930 (\u0939\u093F\u0902\u0926\u0940, \u092E\u0930\u093E\u0920\u0940, \u0905\u0902\u0917\u094D\u0930\u0947\u091C\u093C\u0940), \u0905\u0902\u0915, \u0938\u094D\u092A\u0947\u0938 \u0914\u0930 \u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0935\u093F\u0930\u093E\u092E \u091A\u093F\u0939\u094D\u0928 \u0939\u094B \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964"
+    },
+    mr: {
+      title: "\u0936\u0947\u0924\u093E\u091A\u094D\u092F\u093E \u0928\u093E\u0935\u093E\u0924 \u0905\u0935\u0948\u0927 \u091A\u093F\u0928\u094D\u0939\u0947",
+      detail: "\u0936\u0947\u0924\u093E\u091A\u094D\u092F\u093E \u0928\u093E\u0935\u093E\u0924 \u092B\u0915\u094D\u0924 \u0905\u0915\u094D\u0937\u0930\u0947 (\u092E\u0930\u093E\u0920\u0940, \u0939\u093F\u0902\u0926\u0940, \u0907\u0902\u0917\u094D\u0930\u091C\u0940), \u0905\u0902\u0915, \u0938\u094D\u092A\u0947\u0938 \u0906\u0923\u093F \u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0935\u093F\u0930\u093E\u092E\u091A\u093F\u0928\u094D\u0939\u0947 \u0935\u093E\u092A\u0930\u0924\u093E \u092F\u0947\u0924\u093E\u0924."
+    }
+  }
+};
+var PLOT_NAME_MESSAGES = {
+  ERR_PLOT_NAME_REQUIRED: {
+    en: {
+      title: "Plot Name Required",
+      detail: "Please enter a name for this cultivation plot (for example: Plot A or North Onion Block)."
+    },
+    hi: {
+      title: "\u092A\u094D\u0932\u0949\u091F \u0915\u093E \u0928\u093E\u092E \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948",
+      detail: "\u0915\u0943\u092A\u092F\u093E \u0907\u0938 \u0916\u0947\u0924\u0940 \u092A\u094D\u0932\u0949\u091F \u0915\u093E \u0928\u093E\u092E \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 (\u0909\u0926\u093E\u0939\u0930\u0923: \u092A\u094D\u0932\u0949\u091F A)\u0964"
+    },
+    mr: {
+      title: "\u092A\u094D\u0932\u0949\u091F\u091A\u0947 \u0928\u093E\u0935 \u0906\u0935\u0936\u094D\u092F\u0915 \u0906\u0939\u0947",
+      detail: "\u0915\u0943\u092A\u092F\u093E \u092F\u093E \u0932\u093E\u0917\u0935\u0921 \u092A\u094D\u0932\u0949\u091F\u091A\u0947 \u0928\u093E\u0935 \u092A\u094D\u0930\u0935\u093F\u0937\u094D\u091F \u0915\u0930\u093E (\u0909\u0926\u093E. \u092A\u094D\u0932\u0949\u091F A)."
+    }
+  },
+  ERR_INVALID_PLOT_NAME_LENGTH: {
+    en: {
+      title: "Invalid Plot Name Length",
+      detail: "Plot name must be between 1 and 120 characters long."
+    },
+    hi: {
+      title: "\u092A\u094D\u0932\u0949\u091F \u0915\u0947 \u0928\u093E\u092E \u0915\u0940 \u0932\u0902\u092C\u093E\u0908 \u0905\u092E\u093E\u0928\u094D\u092F \u0939\u0948",
+      detail: "\u092A\u094D\u0932\u0949\u091F \u0915\u093E \u0928\u093E\u092E 1 \u0938\u0947 120 \u0905\u0915\u094D\u0937\u0930\u094B\u0902 \u0915\u0947 \u092C\u0940\u091A \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F\u0964"
+    },
+    mr: {
+      title: "\u092A\u094D\u0932\u0949\u091F\u091A\u094D\u092F\u093E \u0928\u093E\u0935\u093E\u091A\u0940 \u0932\u093E\u0902\u092C\u0940 \u0905\u0935\u0948\u0927 \u0906\u0939\u0947",
+      detail: "\u092A\u094D\u0932\u0949\u091F\u091A\u0947 \u0928\u093E\u0935 1 \u0924\u0947 120 \u0905\u0915\u094D\u0937\u0930\u093E\u0902\u0926\u0930\u092E\u094D\u092F\u093E\u0928 \u0905\u0938\u093E\u0935\u0947."
+    }
+  },
+  ERR_INVALID_PLOT_NAME_FORMAT: {
+    en: {
+      title: "Invalid Plot Name",
+      detail: "Plot name must include at least one letter or number and cannot contain control characters."
+    },
+    hi: {
+      title: "\u0905\u092E\u093E\u0928\u094D\u092F \u092A\u094D\u0932\u0949\u091F \u0928\u093E\u092E",
+      detail: "\u092A\u094D\u0932\u0949\u091F \u0915\u0947 \u0928\u093E\u092E \u092E\u0947\u0902 \u0915\u092E \u0938\u0947 \u0915\u092E \u090F\u0915 \u0905\u0915\u094D\u0937\u0930 \u092F\u093E \u0905\u0902\u0915 \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F\u0964"
+    },
+    mr: {
+      title: "\u0905\u0935\u0948\u0927 \u092A\u094D\u0932\u0949\u091F \u0928\u093E\u0935",
+      detail: "\u092A\u094D\u0932\u0949\u091F\u091A\u094D\u092F\u093E \u0928\u093E\u0935\u093E\u0924 \u0915\u093F\u092E\u093E\u0928 \u090F\u0915 \u0905\u0915\u094D\u0937\u0930 \u0915\u093F\u0902\u0935\u093E \u0906\u0915\u0921\u093E \u0905\u0938\u093E\u0935\u093E."
+    }
+  },
+  ERR_DUPLICATE_PLOT_NAME_IN_PARCEL: {
+    en: {
+      title: "Duplicate Plot Name in Parcel",
+      detail: "A plot with this name already exists in this land parcel. Please choose a distinct plot name within the same parcel."
+    },
+    hi: {
+      title: "\u0907\u0938 \u092D\u0942\u092E\u093F \u0916\u0902\u0921 \u092E\u0947\u0902 \u092F\u0939 \u092A\u094D\u0932\u0949\u091F \u0928\u093E\u092E \u092A\u0939\u0932\u0947 \u0938\u0947 \u092E\u094C\u091C\u0942\u0926 \u0939\u0948",
+      detail: "\u0907\u0938 \u0938\u0930\u094D\u0935\u0947/\u0917\u091F \u092D\u0942\u092E\u093F \u0916\u0902\u0921 \u092E\u0947\u0902 \u0907\u0938\u0940 \u0928\u093E\u092E \u0915\u093E \u092A\u094D\u0932\u0949\u091F \u092A\u0939\u0932\u0947 \u0938\u0947 \u0926\u0930\u094D\u091C \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0907\u0938 \u0916\u0902\u0921 \u0915\u0947 \u0932\u093F\u090F \u0905\u0932\u0917 \u092A\u094D\u0932\u0949\u091F \u0928\u093E\u092E \u091A\u0941\u0928\u0947\u0902\u0964"
+    },
+    mr: {
+      title: "\u092F\u093E \u0917\u091F/\u0938\u0930\u094D\u0935\u094D\u0939\u0947 \u0928\u0902\u092C\u0930\u092E\u0927\u094D\u092F\u0947 \u0939\u0947 \u092A\u094D\u0932\u0949\u091F \u0928\u093E\u0935 \u0906\u0927\u0940\u091A \u0905\u0938\u094D\u0924\u093F\u0924\u094D\u0935\u093E\u0924 \u0906\u0939\u0947",
+      detail: "\u092F\u093E\u091A \u0936\u0947\u0924 \u0917\u091F\u093E\u0924 \u092F\u093E \u0928\u093E\u0935\u093E\u091A\u093E \u092A\u094D\u0932\u0949\u091F \u0906\u0927\u0940\u091A \u0928\u094B\u0902\u0926\u0935\u0932\u0947\u0932\u093E \u0906\u0939\u0947. \u0915\u0943\u092A\u092F\u093E \u092F\u093E \u0917\u091F\u093E\u0924\u0940\u0932 \u092A\u094D\u0932\u0949\u091F\u0938\u093E\u0920\u0940 \u0935\u0947\u0917\u0933\u0947 \u0928\u093E\u0935 \u0928\u093F\u0935\u0921\u093E."
+    }
+  }
+};
+var MOBILE_ERROR_MESSAGES = {
+  ERR_PHONE_REQUIRED: {
+    en: {
+      title: "Mobile Number Required",
+      detail: "Please enter your 10-digit Indian mobile number."
+    },
+    hi: {
+      title: "\u092E\u094B\u092C\u093E\u0907\u0932 \u0928\u0902\u092C\u0930 \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u0948",
+      detail: "\u0915\u0943\u092A\u092F\u093E \u0905\u092A\u0928\u093E 10 \u0905\u0902\u0915\u094B\u0902 \u0915\u093E \u092D\u093E\u0930\u0924\u0940\u092F \u092E\u094B\u092C\u093E\u0907\u0932 \u0928\u0902\u092C\u0930 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902\u0964"
+    },
+    mr: {
+      title: "\u092E\u094B\u092C\u093E\u0908\u0932 \u0928\u0902\u092C\u0930 \u0906\u0935\u0936\u094D\u092F\u0915 \u0906\u0939\u0947",
+      detail: "\u0915\u0943\u092A\u092F\u093E \u0924\u0941\u092E\u091A\u093E \u0967\u0966 \u0905\u0902\u0915\u0940 \u092D\u093E\u0930\u0924\u0940\u092F \u092E\u094B\u092C\u093E\u0908\u0932 \u0928\u0902\u092C\u0930 \u092A\u094D\u0930\u0935\u093F\u0937\u094D\u091F \u0915\u0930\u093E."
+    }
+  },
+  ERR_INVALID_INDIAN_MOBILE_E164: {
+    en: {
+      title: "Invalid Indian Mobile Number",
+      detail: "Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9 (for example: 9665056381 or +91 9665056381)."
+    },
+    hi: {
+      title: "\u0905\u092E\u093E\u0928\u094D\u092F \u092D\u093E\u0930\u0924\u0940\u092F \u092E\u094B\u092C\u093E\u0907\u0932 \u0928\u0902\u092C\u0930",
+      detail: "\u0915\u0943\u092A\u092F\u093E 6, 7, 8 \u092F\u093E 9 \u0938\u0947 \u0936\u0941\u0930\u0942 \u0939\u094B\u0928\u0947 \u0935\u093E\u0932\u093E 10 \u0905\u0902\u0915\u094B\u0902 \u0915\u093E \u092E\u093E\u0928\u094D\u092F \u092D\u093E\u0930\u0924\u0940\u092F \u092E\u094B\u092C\u093E\u0907\u0932 \u0928\u0902\u092C\u0930 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 (\u0909\u0926\u093E\u0939\u0930\u0923: 9665056381 \u092F\u093E +91 9665056381)\u0964"
+    },
+    mr: {
+      title: "\u0905\u0935\u0948\u0927 \u092D\u093E\u0930\u0924\u0940\u092F \u092E\u094B\u092C\u093E\u0908\u0932 \u0928\u0902\u092C\u0930",
+      detail: "\u0915\u0943\u092A\u092F\u093E 6, 7, 8 \u0915\u093F\u0902\u0935\u093E 9 \u0928\u0947 \u0938\u0941\u0930\u0942 \u0939\u094B\u0923\u093E\u0930\u093E \u0967\u0966 \u0905\u0902\u0915\u0940 \u0935\u0948\u0927 \u092D\u093E\u0930\u0924\u0940\u092F \u092E\u094B\u092C\u093E\u0908\u0932 \u0928\u0902\u092C\u0930 \u092A\u094D\u0930\u0935\u093F\u0937\u094D\u091F \u0915\u0930\u093E (\u0909\u0926\u093E. 9665056381 \u0915\u093F\u0902\u0935\u093E +91 9665056381)."
+    }
+  }
+};
+var UNICODE_LETTER_REGEX = /\p{L}/u;
+var ALLOWED_FARM_NAME_CHARS_REGEX = /^[\p{L}\p{M}\p{N}\s\-'’.,&/():#–—]+$/u;
+var ALLOWED_PLOT_NAME_CHARS_REGEX = /^[\p{L}\p{M}\p{N}\s\-'’.,&/():#–—_]+$/u;
+function normalizeUnicodeTextNfc(raw) {
+  return raw.normalize("NFC").replace(/[\u200B-\u200D\uFEFF]/g, "").trim().replace(/\s+/g, " ");
+}
+function validateAndNormalizeFarmName(rawInput, locale = "en") {
+  const safeLocale = locale === "hi" || locale === "mr" ? locale : "en";
+  if (typeof rawInput !== "string") {
+    const msg = FARM_NAME_MESSAGES.ERR_FARM_NAME_REQUIRED[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      normalizedName: "",
+      errorCode: "ERR_FARM_NAME_REQUIRED",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  const normalized = normalizeUnicodeTextNfc(rawInput);
+  if (normalized.length === 0) {
+    const msg = FARM_NAME_MESSAGES.ERR_FARM_NAME_REQUIRED[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      normalizedName: "",
+      errorCode: "ERR_FARM_NAME_REQUIRED",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  if (normalized.length < 2 || normalized.length > 120) {
+    const msg = FARM_NAME_MESSAGES.ERR_INVALID_FARM_NAME_LENGTH[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      normalizedName: "",
+      errorCode: "ERR_INVALID_FARM_NAME_LENGTH",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  if (!UNICODE_LETTER_REGEX.test(normalized)) {
+    const msg = FARM_NAME_MESSAGES.ERR_FARM_NAME_NUMERIC_ONLY[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      normalizedName: "",
+      errorCode: "ERR_FARM_NAME_NUMERIC_ONLY",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  if (!ALLOWED_FARM_NAME_CHARS_REGEX.test(normalized)) {
+    const msg = FARM_NAME_MESSAGES.ERR_INVALID_FARM_NAME_FORMAT[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      normalizedName: "",
+      errorCode: "ERR_INVALID_FARM_NAME_FORMAT",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  return {
+    isValid: true,
+    valid: true,
+    normalizedName: normalized,
+    errorCode: null,
+    title: "",
+    farmerFriendlyMessage: ""
+  };
+}
+function computeCanonicalPlotNameKey(rawPlotName) {
+  return normalizeUnicodeTextNfc(rawPlotName).toLowerCase();
+}
+function validateAndNormalizePlotName(rawInput, locale = "en") {
+  const safeLocale = locale === "hi" || locale === "mr" ? locale : "en";
+  if (typeof rawInput !== "string") {
+    const msg = PLOT_NAME_MESSAGES.ERR_PLOT_NAME_REQUIRED[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      normalizedName: "",
+      canonicalKey: "",
+      errorCode: "ERR_PLOT_NAME_REQUIRED",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  const normalized = normalizeUnicodeTextNfc(rawInput);
+  if (normalized.length === 0) {
+    const msg = PLOT_NAME_MESSAGES.ERR_PLOT_NAME_REQUIRED[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      normalizedName: "",
+      canonicalKey: "",
+      errorCode: "ERR_PLOT_NAME_REQUIRED",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  if (normalized.length > 120) {
+    const msg = PLOT_NAME_MESSAGES.ERR_INVALID_PLOT_NAME_LENGTH[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      normalizedName: "",
+      canonicalKey: "",
+      errorCode: "ERR_INVALID_PLOT_NAME_LENGTH",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  if (!/[\p{L}\p{N}]/u.test(normalized) || !ALLOWED_PLOT_NAME_CHARS_REGEX.test(normalized)) {
+    const msg = PLOT_NAME_MESSAGES.ERR_INVALID_PLOT_NAME_FORMAT[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      normalizedName: "",
+      canonicalKey: "",
+      errorCode: "ERR_INVALID_PLOT_NAME_FORMAT",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  return {
+    isValid: true,
+    valid: true,
+    normalizedName: normalized,
+    canonicalKey: normalized.toLowerCase(),
+    errorCode: null,
+    title: "",
+    farmerFriendlyMessage: ""
+  };
+}
+function buildDuplicatePlotNameErrorMessage(conflictingPlotName, locale = "en") {
+  const safeLocale = locale === "hi" || locale === "mr" ? locale : "en";
+  const base = PLOT_NAME_MESSAGES.ERR_DUPLICATE_PLOT_NAME_IN_PARCEL[safeLocale];
+  if (safeLocale === "hi") {
+    const detail2 = `\u0907\u0938 \u092D\u0942\u092E\u093F \u0916\u0902\u0921 \u092E\u0947\u0902 "${conflictingPlotName}" \u0928\u093E\u092E \u0915\u093E \u092A\u094D\u0932\u0949\u091F \u092A\u0939\u0932\u0947 \u0938\u0947 \u092E\u094C\u091C\u0942\u0926 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0907\u0938 \u0916\u0902\u0921 \u0915\u0947 \u092D\u0940\u0924\u0930 \u0905\u0932\u0917 \u092A\u094D\u0932\u0949\u091F \u0928\u093E\u092E \u091A\u0941\u0928\u0947\u0902\u0964`;
+    return {
+      title: base.title,
+      detail: detail2,
+      farmerFriendlyMessage: detail2
+    };
+  }
+  if (safeLocale === "mr") {
+    const detail2 = `\u092F\u093E \u0936\u0947\u0924 \u0917\u091F\u093E\u0924 "${conflictingPlotName}" \u0928\u093E\u0935\u093E\u091A\u093E \u092A\u094D\u0932\u0949\u091F \u0906\u0927\u0940\u091A \u0905\u0938\u094D\u0924\u093F\u0924\u094D\u0935\u093E\u0924 \u0906\u0939\u0947. \u0915\u0943\u092A\u092F\u093E \u092F\u093E \u0917\u091F\u093E\u0938\u093E\u0920\u0940 \u0935\u0947\u0917\u0933\u0947 \u092A\u094D\u0932\u0949\u091F \u0928\u093E\u0935 \u0928\u093F\u0935\u0921\u093E.`;
+    return {
+      title: base.title,
+      detail: detail2,
+      farmerFriendlyMessage: detail2
+    };
+  }
+  const detail = `A plot named "${conflictingPlotName}" already exists in this land parcel. Please choose a unique plot name within this parcel.`;
+  return {
+    title: base.title,
+    detail,
+    farmerFriendlyMessage: detail
+  };
+}
+function normalizeAndValidateIndianMobileE164(rawInput, locale = "en") {
+  const safeLocale = locale === "hi" || locale === "mr" ? locale : "en";
+  if (typeof rawInput !== "string") {
+    const msg = MOBILE_ERROR_MESSAGES.ERR_PHONE_REQUIRED[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      phoneE164: null,
+      subscriber10Digit: null,
+      errorCode: "ERR_PHONE_REQUIRED",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  const trimmed = rawInput.normalize("NFC").trim();
+  if (trimmed.length === 0) {
+    const msg = MOBILE_ERROR_MESSAGES.ERR_PHONE_REQUIRED[safeLocale];
+    return {
+      isValid: false,
+      valid: false,
+      phoneE164: null,
+      subscriber10Digit: null,
+      errorCode: "ERR_PHONE_REQUIRED",
+      title: msg.title,
+      farmerFriendlyMessage: msg.detail
+    };
+  }
+  const invalidMsg = MOBILE_ERROR_MESSAGES.ERR_INVALID_INDIAN_MOBILE_E164[safeLocale];
+  const invalidResult = {
+    isValid: false,
+    valid: false,
+    phoneE164: null,
+    subscriber10Digit: null,
+    errorCode: "ERR_INVALID_INDIAN_MOBILE_E164",
+    title: invalidMsg.title,
+    farmerFriendlyMessage: invalidMsg.detail
+  };
+  if (!/^\+?[0-9][0-9\s-]*[0-9]$/.test(trimmed)) {
+    return invalidResult;
+  }
+  if (/--/.test(trimmed)) {
+    return invalidResult;
+  }
+  let remainder;
+  if (trimmed.startsWith("+")) {
+    if (!trimmed.startsWith("+91")) {
+      return invalidResult;
+    }
+    remainder = trimmed.slice(3).replace(/^[\s-]+/, "");
+    if (remainder.startsWith("0")) {
+      return invalidResult;
+    }
+  } else {
+    if (trimmed.startsWith("0")) {
+      remainder = trimmed.slice(1).replace(/^[\s-]+/, "");
+      if (remainder.startsWith("0")) {
+        return invalidResult;
+      }
+    } else {
+      remainder = trimmed;
+    }
+  }
+  const subscriberDigits = remainder.replace(/[\s-]/g, "");
+  if (!/^[6-9][0-9]{9}$/.test(subscriberDigits)) {
+    return invalidResult;
+  }
+  return {
+    isValid: true,
+    valid: true,
+    phoneE164: `+91${subscriberDigits}`,
+    subscriber10Digit: subscriberDigits,
+    errorCode: null,
+    title: "",
+    farmerFriendlyMessage: ""
+  };
+}
+function reconcileAndAuditMobileIdentities(records) {
+  let alreadyCanonicalCount = 0;
+  const normalizedUpdateCandidates = [];
+  const invalidFormatRecords = [];
+  const byCanonicalPhone = /* @__PURE__ */ new Map();
+  for (const row of records) {
+    const res = normalizeAndValidateIndianMobileE164(row.phoneRaw, "en");
+    if (!res.isValid || !res.phoneE164) {
+      invalidFormatRecords.push({
+        id: row.id,
+        rawPhone: row.phoneRaw,
+        reason: res.farmerFriendlyMessage ?? "Invalid Indian mobile number format"
+      });
+      continue;
+    }
+    if (row.phoneRaw === res.phoneE164) {
+      alreadyCanonicalCount += 1;
+    } else {
+      normalizedUpdateCandidates.push({
+        id: row.id,
+        previousPhone: row.phoneRaw,
+        canonicalPhoneE164: res.phoneE164
+      });
+    }
+    const existingList = byCanonicalPhone.get(res.phoneE164) ?? [];
+    if (!existingList.some((item) => item.id === row.id)) {
+      existingList.push(row);
+    }
+    byCanonicalPhone.set(res.phoneE164, existingList);
+  }
+  const duplicateIdentityGroups = [];
+  for (const [canonicalPhoneE164, group] of byCanonicalPhone.entries()) {
+    if (group.length > 1) {
+      duplicateIdentityGroups.push({
+        canonicalPhoneE164,
+        conflictingRecords: group
+      });
+    }
+  }
+  return {
+    totalInspected: records.length,
+    alreadyCanonicalCount,
+    normalizedUpdateCandidates,
+    invalidFormatRecords,
+    duplicateIdentityGroups,
+    canSafelyApplyUniqueConstraint: invalidFormatRecords.length === 0 && duplicateIdentityGroups.length === 0
+  };
+}
+
 // src/backend/core-domain/services/core-domain.service.ts
 var UUID_REGEX3 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-var E164_INDIA_PHONE_REGEX2 = /^\+91[6-9]\d{9}$/;
 var GLOBAL_AUTH_OTP_TENANT_ID = "00000000-0000-7000-8000-000000000001";
 var DEFAULT_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 var PARCEL_LIFECYCLE_TRANSITIONS = {
@@ -5876,41 +6535,54 @@ function formatParcelFarmerBadge(status, locale) {
   };
   return badges[status]?.[locale] ?? badges[status]?.en ?? status;
 }
-function normalizeIndianMobilePhoneE164(phoneRaw) {
-  if (!phoneRaw || typeof phoneRaw !== "string") {
+function normalizeIndianMobilePhoneE164(phoneRaw, locale = "en") {
+  const result = normalizeAndValidateIndianMobileE164(phoneRaw, locale);
+  if (!result.valid || !result.phoneE164) {
     throwFarmerDomainError({
       status: HttpStatus3.BAD_REQUEST,
       errorCode: "ERR_INVALID_PHONE_NUMBER",
-      title: "Invalid Mobile Number",
-      farmerFriendlyDetail: "Please enter a valid 10-digit Indian mobile number starting with +91."
+      title: result.title ?? "Invalid Mobile Number",
+      farmerFriendlyDetail: result.farmerFriendlyMessage ?? "Please enter a valid 10-digit Indian mobile number starting with +91 (digits 6-9)."
     });
   }
-  const trimmed = phoneRaw.trim();
-  if (!/^\+?[\d\s-]+$/.test(trimmed)) {
-    throwFarmerDomainError({
-      status: HttpStatus3.BAD_REQUEST,
-      errorCode: "ERR_INVALID_PHONE_NUMBER",
-      title: "Invalid Mobile Number",
-      farmerFriendlyDetail: "Please enter a valid 10-digit Indian mobile number starting with +91 (digits 6-9)."
-    });
-  }
-  const digitsOnly = trimmed.replace(/[\s+-]/g, "");
-  const normalized = digitsOnly.length === 10 ? `+91${digitsOnly}` : digitsOnly.length === 11 && digitsOnly.startsWith("0") ? `+91${digitsOnly.slice(1)}` : digitsOnly.length === 12 && digitsOnly.startsWith("91") ? `+${digitsOnly}` : trimmed;
-  if (!E164_INDIA_PHONE_REGEX2.test(normalized)) {
-    throwFarmerDomainError({
-      status: HttpStatus3.BAD_REQUEST,
-      errorCode: "ERR_INVALID_PHONE_NUMBER",
-      title: "Invalid Mobile Number",
-      farmerFriendlyDetail: "Please enter a valid 10-digit Indian mobile number starting with +91 (digits 6-9)."
-    });
-  }
-  return normalized;
+  return result.phoneE164;
 }
 var CoreDomainService = class {
   constructor(db, spatialValidator, integrations) {
     this.db = db;
     this.spatialValidator = spatialValidator;
     this.integrations = integrations;
+    this.parcelMutationLocks = /* @__PURE__ */ new Map();
+  }
+  async withParcelSerializationLock(parcelLockKey, task) {
+    const previous = this.parcelMutationLocks.get(parcelLockKey) ?? Promise.resolve();
+    let releaseCurrent;
+    const current = new Promise((resolve6) => {
+      releaseCurrent = resolve6;
+    });
+    const chained = previous.catch(() => void 0).then(() => current);
+    this.parcelMutationLocks.set(parcelLockKey, chained);
+    await previous.catch(() => void 0);
+    try {
+      return await task();
+    } finally {
+      releaseCurrent();
+      if (this.parcelMutationLocks.get(parcelLockKey) === chained) {
+        this.parcelMutationLocks.delete(parcelLockKey);
+      }
+    }
+  }
+  async auditExistingMobileIdentities() {
+    const identitiesRes = await this.db.queryAsAppUser(
+      `SELECT id::TEXT, phone_e164, display_name FROM public.user_identities ORDER BY created_at ASC`
+    );
+    return reconcileAndAuditMobileIdentities(
+      identitiesRes.rows.map((r) => ({
+        id: r.id,
+        phoneRaw: r.phone_e164,
+        displayName: r.display_name
+      }))
+    );
   }
   normalizeDeclaredAreaHectares(params) {
     if (params.declaredAreaValue !== void 0 && params.declaredAreaValue !== null && String(params.declaredAreaValue).trim() !== "") {
@@ -5929,8 +6601,8 @@ var CoreDomainService = class {
   hashSessionToken(rawToken) {
     return createHash9("sha256").update(rawToken.trim()).digest("hex");
   }
-  normalizePhoneE164(phoneRaw) {
-    return normalizeIndianMobilePhoneE164(phoneRaw);
+  normalizePhoneE164(phoneRaw, locale = "en") {
+    return normalizeIndianMobilePhoneE164(phoneRaw, locale);
   }
   async queryAuthorizedWorkspacesForPhone(phoneE164, activeTenantId) {
     const res = await this.db.queryAsAppUser(
@@ -7128,7 +7800,19 @@ var CoreDomainService = class {
   // 2. FARM CRUD & OPERATIONAL MANAGEMENT ASSIGNMENTS
   // ============================================================================
   async createFarm(actor, dto) {
-    const farmName = this.assertNonEmptyText(dto.farmName, "farm name");
+    const farmNameValidation = validateAndNormalizeFarmName(
+      dto.farmName,
+      actor.locale
+    );
+    if (!farmNameValidation.valid || !farmNameValidation.normalizedName) {
+      throwFarmerDomainError({
+        status: HttpStatus3.BAD_REQUEST,
+        errorCode: farmNameValidation.errorCode ?? "ERR_FARM_NAME_EMPTY",
+        title: farmNameValidation.title ?? "Invalid Farm Name",
+        farmerFriendlyDetail: farmNameValidation.farmerFriendlyMessage ?? "Please enter a valid farm name containing at least one letter."
+      });
+    }
+    const farmName = farmNameValidation.normalizedName;
     const stateCode = this.assertNonEmptyText(
       dto.stateCode,
       "state code",
@@ -7387,7 +8071,22 @@ var CoreDomainService = class {
           farmerFriendlyDetail: "The requested farm was not found."
         });
       }
-      const nextName = dto.farmName ? this.assertNonEmptyText(dto.farmName, "farm name") : curr.display_alias;
+      let nextName = curr.display_alias;
+      if (dto.farmName !== void 0) {
+        const farmNameValidation = validateAndNormalizeFarmName(
+          dto.farmName,
+          actor.locale
+        );
+        if (!farmNameValidation.valid || !farmNameValidation.normalizedName) {
+          throwFarmerDomainError({
+            status: HttpStatus3.BAD_REQUEST,
+            errorCode: farmNameValidation.errorCode ?? "ERR_FARM_NAME_EMPTY",
+            title: farmNameValidation.title ?? "Invalid Farm Name",
+            farmerFriendlyDetail: farmNameValidation.farmerFriendlyMessage ?? "Please enter a valid farm name containing at least one letter."
+          });
+        }
+        nextName = farmNameValidation.normalizedName;
+      }
       const nextDistrict = dto.districtName ? this.assertNonEmptyText(dto.districtName, "district name") : curr.district_name;
       const nextTaluka = dto.talukaName ? this.assertNonEmptyText(dto.talukaName, "taluka name") : curr.taluka_name;
       const nextVillage = dto.villageName ? this.assertNonEmptyText(dto.villageName, "village name") : curr.village_name;
@@ -8785,179 +9484,357 @@ var CoreDomainService = class {
   // ============================================================================
   // 4. PLOT CRUD & SPATIAL CONTAINMENT / SIBLING-OVERLAP VALIDATION
   // ============================================================================
+  async validatePlotBoundaryWithNativePostgis(tx, params) {
+    if (this.db.getActiveEngine() !== "postgres_native") {
+      return;
+    }
+    const candidateJson = JSON.stringify(params.candidateBoundaryGeoJson);
+    const parentParcelJson = JSON.stringify(params.parentParcelBoundaryGeoJson);
+    const geomCheckRes = await tx.query(
+      `WITH cand AS (
+         SELECT ST_SetSRID(ST_GeomFromGeoJSON($1::TEXT), 4326) AS g
+       ),
+       par AS (
+         SELECT ST_SetSRID(ST_GeomFromGeoJSON($2::TEXT), 4326) AS g
+       )
+       SELECT
+         ST_IsValid(cand.g) AS is_valid,
+         ST_IsValidReason(cand.g) AS valid_reason,
+         ST_CoveredBy(
+           cand.g,
+           ST_Buffer(par.g::geography, 0.75)::geometry
+         ) AS covered_by_parcel,
+         CASE
+           WHEN ST_IsValid(cand.g) AND ST_IsValid(par.g) AND ST_Area(cand.g::geography, true) > 0
+             THEN (ST_Area(ST_Intersection(cand.g, par.g)::geography, true) / ST_Area(cand.g::geography, true))::TEXT
+           ELSE '0'
+         END AS covered_area_ratio
+       FROM cand, par`,
+      [candidateJson, parentParcelJson]
+    );
+    const geomRow = geomCheckRes.rows[0];
+    if (!geomRow || !geomRow.is_valid) {
+      throwFarmerDomainError({
+        status: HttpStatus3.UNPROCESSABLE_ENTITY,
+        errorCode: "ERR_INVALID_POLYGON_GEOMETRY",
+        title: "Boundary Lines Cross Each Other",
+        farmerFriendlyDetail: `Your plot boundary lines cross over each other (${geomRow?.valid_reason ?? "Self-intersection"}). Please redraw the corners in order around the edge of your plot.`
+      });
+    }
+    const coveredRatio = Number(geomRow.covered_area_ratio ?? 0);
+    if (!geomRow.covered_by_parcel && coveredRatio < 0.985) {
+      throwFarmerDomainError({
+        status: HttpStatus3.UNPROCESSABLE_ENTITY,
+        errorCode: "ERR_PLOT_EXTENDS_OUTSIDE_FARM",
+        title: "Plot Extends Outside Your Land Parcel",
+        farmerFriendlyDetail: "One or more corners or boundary edges of this plot fall outside the selected land parcel boundary. Please keep the plot boundary completely inside your land parcel."
+      });
+    }
+    const siblingOverlapRes = await tx.query(
+      `WITH cand AS (
+         SELECT ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON($3::TEXT), 4326)) AS g
+       )
+       SELECT
+         p.id::TEXT AS sibling_id,
+         p.display_alias AS sibling_alias,
+         ST_Equals(cand.g, COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))) AS is_equal,
+         ST_Within(cand.g, COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))) AS cand_within_sib,
+         ST_Within(COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326)), cand.g) AS sib_within_cand,
+         ST_Touches(cand.g, COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))) AS touches_only,
+         ST_Relate(cand.g, COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326)), 'T********') AS interior_intersects,
+         ST_Area(
+           ST_Intersection(
+             cand.g,
+             ST_MakeValid(COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326)))
+           )::geography,
+           true
+         )::TEXT AS overlap_sq_m,
+         ST_Area(cand.g::geography, true)::TEXT AS cand_area_sq_m,
+         ST_Area(COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))::geography, true)::TEXT AS sib_area_sq_m
+       FROM public.plots p, cand
+       WHERE p.tenant_id = $1::UUID
+         AND p.land_parcel_id = $2::UUID
+         AND p.plot_status <> 'ARCHIVED'
+         AND ($4::UUID IS NULL OR p.id <> $4::UUID)
+         AND ST_Intersects(
+           cand.g,
+           COALESCE(p.geom, ST_SetSRID(ST_GeomFromGeoJSON(p.boundary_geojson::TEXT), 4326))
+         )`,
+      [
+        params.tenantId,
+        params.parcelId,
+        candidateJson,
+        params.excludePlotId
+      ]
+    );
+    for (const row of siblingOverlapRes.rows) {
+      const overlapSqM = Number(row.overlap_sq_m ?? 0);
+      const candAreaSqM = Number(row.cand_area_sq_m ?? 0);
+      const sibAreaSqM = Number(row.sib_area_sq_m ?? 0);
+      if (row.touches_only && overlapSqM <= 0.05) {
+        continue;
+      }
+      if (row.is_equal || candAreaSqM > 0 && sibAreaSqM > 0 && overlapSqM >= candAreaSqM * 0.985 && overlapSqM >= sibAreaSqM * 0.985) {
+        throwFarmerDomainError({
+          status: HttpStatus3.UNPROCESSABLE_ENTITY,
+          errorCode: "ERR_PLOT_DUPLICATE_GEOMETRY",
+          title: "Duplicate Plot Boundary",
+          farmerFriendlyDetail: `This plot has the exact same map boundary as existing plot "${row.sibling_alias}". If you are growing two crops together on the same plot, add both crops to "${row.sibling_alias}" instead of drawing a duplicate plot.`
+        });
+      }
+      if (row.cand_within_sib || row.sib_within_cand || candAreaSqM > 0 && overlapSqM >= candAreaSqM * 0.985 || sibAreaSqM > 0 && overlapSqM >= sibAreaSqM * 0.985) {
+        throwFarmerDomainError({
+          status: HttpStatus3.UNPROCESSABLE_ENTITY,
+          errorCode: "ERR_PLOT_CONTAINED_IN_SIBLING",
+          title: "Plot Is Inside Another Existing Plot",
+          farmerFriendlyDetail: `This plot boundary is completely inside existing plot "${row.sibling_alias}". Plots cannot be nested inside each other.`
+        });
+      }
+      if (row.interior_intersects && overlapSqM > 0.05) {
+        throwFarmerDomainError({
+          status: HttpStatus3.UNPROCESSABLE_ENTITY,
+          errorCode: "ERR_PLOT_INTERIOR_OVERLAP_EXCEEDS_TOLERANCE",
+          title: "Plot Overlaps With Another Plot",
+          farmerFriendlyDetail: `This plot overlaps with existing plot "${row.sibling_alias}". Adjacent plots can share a common bund line, but their interiors cannot overlap.`
+        });
+      }
+    }
+  }
   async createPlot(actor, dto) {
     const cleanFarmId = this.assertUuid(dto.farmId, "farm");
     const cleanParcelId = this.assertUuid(dto.parcelId, "land parcel");
-    const plotName = this.assertNonEmptyText(dto.plotName, "plot name");
+    const plotNameValidation = validateAndNormalizePlotName(
+      dto.plotName,
+      actor.locale
+    );
+    if (!plotNameValidation.valid || !plotNameValidation.normalizedName || !plotNameValidation.canonicalKey) {
+      throwFarmerDomainError({
+        status: HttpStatus3.BAD_REQUEST,
+        errorCode: plotNameValidation.errorCode ?? "ERR_PLOT_NAME_EMPTY",
+        title: plotNameValidation.title ?? "Invalid Plot Name",
+        farmerFriendlyDetail: plotNameValidation.farmerFriendlyMessage ?? "Please enter a valid plot name."
+      });
+    }
+    const plotName = plotNameValidation.normalizedName;
+    const canonicalPlotNameKey = plotNameValidation.canonicalKey;
     const normalizedDeclaredAreaHa = this.normalizeDeclaredAreaHectares({
       declaredAreaHectares: dto.declaredAreaHectares,
       declaredAreaValue: dto.declaredAreaValue,
       declaredAreaUnit: dto.declaredAreaUnit,
       entityLabel: "cultivation plot"
     });
-    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
-      await this.assertFarmAccessPermission(
-        tx,
-        actor,
-        cleanFarmId,
-        "MODIFY_OPERATIONAL"
-      );
-      const parcelRes = await tx.query(
-        `SELECT id, farm_id, display_alias, state_code, lifecycle_status, declared_area_hectares, boundary_geojson
-         FROM public.land_parcels
-         WHERE tenant_id = $1::UUID AND id = $2::UUID`,
-        [actor.tenantId, cleanParcelId]
-      );
-      const parcel = parcelRes.rows[0];
-      if (!parcel || parcel.farm_id !== cleanFarmId) {
-        throwFarmerDomainError({
-          status: HttpStatus3.NOT_FOUND,
-          errorCode: "ERR_PARCEL_NOT_FOUND",
-          title: "Land Parcel Not Found in Farm",
-          farmerFriendlyDetail: "Please select a valid land parcel belonging to this farm."
-        });
-      }
-      if (parcel.lifecycle_status === "DISPUTED" || parcel.lifecycle_status === "ARCHIVED") {
-        throwFarmerDomainError({
-          status: HttpStatus3.UNPROCESSABLE_ENTITY,
-          errorCode: "ERR_PARCEL_LIFECYCLE_BLOCKS_PLOT_CREATION",
-          title: "Cannot Add Plot to Restricted Land Parcel",
-          farmerFriendlyDetail: parcel.lifecycle_status === "DISPUTED" ? "This land parcel is currently under dispute review. New cultivation plots cannot be added until the dispute is resolved." : "This land parcel is archived and inactive. Please select an active land parcel."
-        });
-      }
-      const siblingRes = await tx.query(
-        `SELECT id, land_parcel_id, display_alias, declared_area_hectares, boundary_geojson
-         FROM public.plots
-         WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND plot_status <> 'ARCHIVED'`,
-        [actor.tenantId, cleanFarmId]
-      );
-      const duplicatePlotByName = siblingRes.rows.find(
-        (s) => s.land_parcel_id === cleanParcelId && s.display_alias.trim().toUpperCase() === plotName.trim().toUpperCase()
-      );
-      if (duplicatePlotByName) {
-        throwFarmerDomainError({
-          status: HttpStatus3.CONFLICT,
-          errorCode: "ERR_DUPLICATE_PLOT_IN_PARCEL",
-          title: "Duplicate Plot Name in Parcel",
-          farmerFriendlyDetail: `An active cultivation plot named "${plotName}" already exists in "${parcel.display_alias}". Please choose a distinct plot name.`
-        });
-      }
-      const spatial = this.spatialValidator.validatePlotBoundary({
-        boundary: dto.boundaryGeoJson,
-        declaredAreaHectares: normalizedDeclaredAreaHa,
-        areaDiscrepancyAcknowledged: dto.areaDiscrepancyAcknowledged,
-        ownerOverrideReason: dto.ownerOverrideReason,
-        parentParcelBoundary: parcel.boundary_geojson,
-        existingSiblingPlotBoundaries: siblingRes.rows.map((s) => ({
-          plotId: s.id,
-          plotDisplayAlias: s.display_alias,
-          boundary: s.boundary_geojson
-        }))
-      });
-      const parcelDeclaredHa = Number(parcel.declared_area_hectares);
-      const allocatedParcelPlotsHa = siblingRes.rows.filter((s) => s.land_parcel_id === cleanParcelId).reduce((acc, s) => acc + Number(s.declared_area_hectares ?? 0), 0);
-      const remainingParcelHa = Number(
-        Math.max(0, parcelDeclaredHa - allocatedParcelPlotsHa).toFixed(4)
-      );
-      if (spatial.declaredAreaHectares > parcelDeclaredHa + 5e-3 || allocatedParcelPlotsHa + spatial.declaredAreaHectares > parcelDeclaredHa + 5e-3) {
-        throwFarmerDomainError({
-          status: HttpStatus3.UNPROCESSABLE_ENTITY,
-          errorCode: "ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA",
-          title: "Plot Area Exceeds Available Land Area",
-          farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcel.display_alias}").`
-        });
-      }
-      const tenantRes = await tx.query(
-        "SELECT tenant_code FROM public.tenants WHERE id = $1::UUID",
-        [actor.tenantId]
-      );
-      const tenantCode = tenantRes.rows[0]?.tenant_code ?? "KRS";
-      const plotId = generateUuidV7();
-      const plotCode = dto.plotCode?.trim().toUpperCase() || `PLT-${plotId.replace(/-/g, "").slice(-6).toUpperCase()}`;
-      const publicDisplayId = buildPublicDisplayId(
-        tenantCode,
-        parcel.state_code,
-        "PLT",
-        plotId
-      );
-      const plotStatus = dto.initialStatus ?? "ACTIVE";
-      const soilType = dto.soilType?.trim() || "BLACK_COTTON_REGUR";
-      const irrigationSource = dto.irrigationSource?.trim() || "DRIP_IRRIGATION";
-      const slopeCategory = dto.slopeCategory?.trim() || "FLAT_0_TO_2_PCT";
-      const insertRes = await tx.query(
-        `INSERT INTO public.plots (
-          id, tenant_id, farm_id, land_parcel_id, plot_code, public_display_id, display_alias,
-          plot_status, soil_type, irrigation_source, slope_category,
-          declared_area_hectares, computed_area_hectares, area_discrepancy_pct,
-          area_discrepancy_acknowledged, area_validation_status,
-          boundary_geojson, bbox_min_lon, bbox_min_lat, bbox_max_lon, bbox_max_lat
-        ) VALUES (
-          $1::UUID, $2::UUID, $3::UUID, $4::UUID, $5, $6, $7,
-          $8, $9, $10, $11,
-          $12, $13, $14,
-          $15, $16,
-          $17::JSONB, $18, $19, $20, $21
-        ) RETURNING created_at, updated_at`,
-        [
-          plotId,
-          actor.tenantId,
+    return this.withParcelSerializationLock(
+      `${actor.tenantId}:${cleanParcelId}`,
+      () => this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+        await this.assertFarmAccessPermission(
+          tx,
+          actor,
           cleanFarmId,
-          cleanParcelId,
-          plotCode,
+          "MODIFY_OPERATIONAL"
+        );
+        const parcelRes = await tx.query(
+          `SELECT id, farm_id, display_alias, state_code, lifecycle_status, declared_area_hectares, boundary_geojson
+             FROM public.land_parcels
+             WHERE tenant_id = $1::UUID AND id = $2::UUID
+             FOR UPDATE`,
+          [actor.tenantId, cleanParcelId]
+        );
+        const parcel = parcelRes.rows[0];
+        if (!parcel || parcel.farm_id !== cleanFarmId) {
+          throwFarmerDomainError({
+            status: HttpStatus3.NOT_FOUND,
+            errorCode: "ERR_PARCEL_NOT_FOUND",
+            title: "Land Parcel Not Found in Farm",
+            farmerFriendlyDetail: "Please select a valid land parcel belonging to this farm."
+          });
+        }
+        if (parcel.lifecycle_status === "DISPUTED" || parcel.lifecycle_status === "ARCHIVED") {
+          throwFarmerDomainError({
+            status: HttpStatus3.UNPROCESSABLE_ENTITY,
+            errorCode: "ERR_PARCEL_LIFECYCLE_BLOCKS_PLOT_CREATION",
+            title: "Cannot Add Plot to Restricted Land Parcel",
+            farmerFriendlyDetail: parcel.lifecycle_status === "DISPUTED" ? "This land parcel is currently under dispute review. New cultivation plots cannot be added until the dispute is resolved." : "This land parcel is archived and inactive. Please select an active land parcel."
+          });
+        }
+        const siblingRes = await tx.query(
+          `SELECT id, land_parcel_id, display_alias, declared_area_hectares, boundary_geojson
+             FROM public.plots
+             WHERE tenant_id = $1::UUID
+               AND farm_id = $2::UUID
+               AND land_parcel_id = $3::UUID
+               AND plot_status <> 'ARCHIVED'
+             FOR UPDATE`,
+          [actor.tenantId, cleanFarmId, cleanParcelId]
+        );
+        const duplicatePlotByName = siblingRes.rows.find(
+          (s) => computeCanonicalPlotNameKey(s.display_alias) === canonicalPlotNameKey
+        );
+        if (duplicatePlotByName) {
+          const dupMsg = buildDuplicatePlotNameErrorMessage(
+            plotName,
+            actor.locale
+          );
+          throwFarmerDomainError({
+            status: HttpStatus3.CONFLICT,
+            errorCode: "ERR_DUPLICATE_PLOT_IN_PARCEL",
+            title: dupMsg.title,
+            farmerFriendlyDetail: dupMsg.detail
+          });
+        }
+        const spatial = this.spatialValidator.validatePlotBoundary({
+          boundary: dto.boundaryGeoJson,
+          declaredAreaHectares: normalizedDeclaredAreaHa,
+          areaDiscrepancyAcknowledged: dto.areaDiscrepancyAcknowledged,
+          ownerOverrideReason: dto.ownerOverrideReason,
+          parentParcelBoundary: parcel.boundary_geojson,
+          existingSiblingPlotBoundaries: siblingRes.rows.map((s) => ({
+            plotId: s.id,
+            plotDisplayAlias: s.display_alias,
+            boundary: s.boundary_geojson
+          }))
+        });
+        await this.validatePlotBoundaryWithNativePostgis(tx, {
+          tenantId: actor.tenantId,
+          parcelId: cleanParcelId,
+          excludePlotId: null,
+          candidateBoundaryGeoJson: spatial.normalizedGeoJson,
+          parentParcelBoundaryGeoJson: parcel.boundary_geojson
+        });
+        const parcelDeclaredHa = Number(parcel.declared_area_hectares);
+        const allocatedParcelPlotsHa = siblingRes.rows.reduce(
+          (acc, s) => acc + Number(s.declared_area_hectares ?? 0),
+          0
+        );
+        const remainingParcelHa = Number(
+          Math.max(0, parcelDeclaredHa - allocatedParcelPlotsHa).toFixed(4)
+        );
+        if (spatial.declaredAreaHectares > parcelDeclaredHa + 5e-3 || allocatedParcelPlotsHa + spatial.declaredAreaHectares > parcelDeclaredHa + 5e-3) {
+          throwFarmerDomainError({
+            status: HttpStatus3.UNPROCESSABLE_ENTITY,
+            errorCode: "ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA",
+            title: "Plot Area Exceeds Available Land Area",
+            farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcel.display_alias}").`
+          });
+        }
+        const tenantRes = await tx.query(
+          "SELECT tenant_code FROM public.tenants WHERE id = $1::UUID",
+          [actor.tenantId]
+        );
+        const tenantCode = tenantRes.rows[0]?.tenant_code ?? "KRS";
+        const plotId = generateUuidV7();
+        const plotCode = dto.plotCode?.trim().toUpperCase() || `PLT-${plotId.replace(/-/g, "").slice(-6).toUpperCase()}`;
+        const publicDisplayId = buildPublicDisplayId(
+          tenantCode,
+          parcel.state_code,
+          "PLT",
+          plotId
+        );
+        const plotStatus = dto.initialStatus ?? "ACTIVE";
+        const soilType = dto.soilType?.trim() || "BLACK_COTTON_REGUR";
+        const irrigationSource = dto.irrigationSource?.trim() || "DRIP_IRRIGATION";
+        const slopeCategory = dto.slopeCategory?.trim() || "FLAT_0_TO_2_PCT";
+        let insertRes;
+        try {
+          insertRes = await tx.query(
+            `INSERT INTO public.plots (
+                id, tenant_id, farm_id, land_parcel_id, plot_code, public_display_id, display_alias,
+                plot_status, soil_type, irrigation_source, slope_category,
+                declared_area_hectares, computed_area_hectares, area_discrepancy_pct,
+                area_discrepancy_acknowledged, area_validation_status,
+                boundary_geojson, bbox_min_lon, bbox_min_lat, bbox_max_lon, bbox_max_lat
+              ) VALUES (
+                $1::UUID, $2::UUID, $3::UUID, $4::UUID, $5, $6, $7,
+                $8, $9, $10, $11,
+                $12, $13, $14,
+                $15, $16,
+                $17::JSONB, $18, $19, $20, $21
+              ) RETURNING created_at, updated_at`,
+            [
+              plotId,
+              actor.tenantId,
+              cleanFarmId,
+              cleanParcelId,
+              plotCode,
+              publicDisplayId,
+              plotName,
+              plotStatus,
+              soilType,
+              irrigationSource,
+              slopeCategory,
+              spatial.declaredAreaHectares,
+              spatial.computedAreaHectares,
+              spatial.areaDiscrepancyPct,
+              Boolean(dto.areaDiscrepancyAcknowledged),
+              spatial.areaValidationStatus,
+              JSON.stringify(spatial.normalizedGeoJson),
+              spatial.boundingBox.minLon,
+              spatial.boundingBox.minLat,
+              spatial.boundingBox.maxLon,
+              spatial.boundingBox.maxLat
+            ]
+          );
+        } catch (err) {
+          const pgCode = err?.code;
+          const constraint = err?.constraint ?? "";
+          if (pgCode === "23505" && (constraint.includes("uq_plots_parcel_name") || constraint.includes("plots_parcel_name"))) {
+            const dupMsg = buildDuplicatePlotNameErrorMessage(
+              plotName,
+              actor.locale
+            );
+            throwFarmerDomainError({
+              status: HttpStatus3.CONFLICT,
+              errorCode: "ERR_DUPLICATE_PLOT_IN_PARCEL",
+              title: dupMsg.title,
+              farmerFriendlyDetail: dupMsg.detail
+            });
+          }
+          throw err;
+        }
+        if (this.db.getActiveEngine() === "postgres_native") {
+          await tx.query(
+            `UPDATE public.plots
+               SET geom = ST_SetSRID(ST_GeomFromGeoJSON(boundary_geojson::TEXT), 4326)
+               WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+            [actor.tenantId, plotId]
+          );
+        }
+        await this.appendDomainAuditEvent(tx, {
+          tenantId: actor.tenantId,
+          actorUserId: actor.userId,
+          entityType: "PLOT",
+          entityId: plotId,
+          actionType: "PLOT_CREATED",
+          summaryText: `Created cultivation plot "${plotName}" (${spatial.computedAreaHectares} ha)`,
+          payload: {
+            plotCode,
+            farmId: cleanFarmId,
+            parcelId: cleanParcelId,
+            computedAreaHectares: spatial.computedAreaHectares
+          }
+        });
+        return {
+          plotId,
+          farmId: cleanFarmId,
+          parcelId: cleanParcelId,
           publicDisplayId,
+          plotCode,
           plotName,
           plotStatus,
+          farmerFriendlyStatusLabel: plotStatus === "ACTIVE" ? "Ready for Cultivation" : plotStatus === "FALLOW" ? "Resting / Fallow" : "Draft Plot",
           soilType,
           irrigationSource,
           slopeCategory,
-          spatial.declaredAreaHectares,
-          spatial.computedAreaHectares,
-          spatial.areaDiscrepancyPct,
-          Boolean(dto.areaDiscrepancyAcknowledged),
-          spatial.areaValidationStatus,
-          JSON.stringify(spatial.normalizedGeoJson),
-          spatial.boundingBox.minLon,
-          spatial.boundingBox.minLat,
-          spatial.boundingBox.maxLon,
-          spatial.boundingBox.maxLat
-        ]
-      );
-      await this.appendDomainAuditEvent(tx, {
-        tenantId: actor.tenantId,
-        actorUserId: actor.userId,
-        entityType: "PLOT",
-        entityId: plotId,
-        actionType: "PLOT_CREATED",
-        summaryText: `Created cultivation plot "${plotName}" (${spatial.computedAreaHectares} ha)`,
-        payload: {
-          plotCode,
-          farmId: cleanFarmId,
-          parcelId: cleanParcelId,
-          computedAreaHectares: spatial.computedAreaHectares
-        }
-      });
-      return {
-        plotId,
-        farmId: cleanFarmId,
-        parcelId: cleanParcelId,
-        publicDisplayId,
-        plotCode,
-        plotName,
-        plotStatus,
-        farmerFriendlyStatusLabel: plotStatus === "ACTIVE" ? "Ready for Cultivation" : plotStatus === "FALLOW" ? "Resting / Fallow" : "Draft Plot",
-        soilType,
-        irrigationSource,
-        slopeCategory,
-        declaredAreaHectares: spatial.declaredAreaHectares,
-        computedAreaHectares: spatial.computedAreaHectares,
-        areaDiscrepancyPct: spatial.areaDiscrepancyPct,
-        areaValidationStatus: spatial.areaValidationStatus,
-        boundaryGeoJson: spatial.normalizedGeoJson,
-        createdAtIso: new Date(insertRes.rows[0].created_at).toISOString(),
-        updatedAtIso: new Date(insertRes.rows[0].updated_at).toISOString(),
-        feedback: buildFarmerFeedback("PLOT_SAVED_SUCCESS", actor.locale)
-      };
-    });
+          declaredAreaHectares: spatial.declaredAreaHectares,
+          computedAreaHectares: spatial.computedAreaHectares,
+          areaDiscrepancyPct: spatial.areaDiscrepancyPct,
+          areaValidationStatus: spatial.areaValidationStatus,
+          boundaryGeoJson: spatial.normalizedGeoJson,
+          createdAtIso: new Date(insertRes.rows[0].created_at).toISOString(),
+          updatedAtIso: new Date(insertRes.rows[0].updated_at).toISOString(),
+          feedback: buildFarmerFeedback("PLOT_SAVED_SUCCESS", actor.locale)
+        };
+      })
+    );
   }
   async getPlotById(actor, plotId) {
     const cleanPlotId = this.assertUuid(plotId, "plot");
@@ -9051,170 +9928,258 @@ var CoreDomainService = class {
   }
   async updatePlot(actor, plotId, dto) {
     const cleanPlotId = this.assertUuid(plotId, "plot");
-    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
-      const currRes = await tx.query(
-        `SELECT * FROM public.plots WHERE tenant_id = $1::UUID AND id = $2::UUID`,
-        [actor.tenantId, cleanPlotId]
-      );
-      const curr = currRes.rows[0];
-      if (!curr) {
-        throwFarmerDomainError({
-          status: HttpStatus3.NOT_FOUND,
-          errorCode: "ERR_PLOT_NOT_FOUND",
-          title: "Plot Not Found",
-          farmerFriendlyDetail: "The requested cultivation plot was not found."
-        });
-      }
-      await this.assertFarmAccessPermission(
-        tx,
-        actor,
-        curr.farm_id,
-        "MODIFY_OPERATIONAL"
-      );
-      const nextPlotName = dto.plotName ? this.assertNonEmptyText(dto.plotName, "plot name") : curr.display_alias;
-      const nextStatus = dto.plotStatus ?? curr.plot_status;
-      if (nextStatus !== "ARCHIVED") {
-        const dupPlotRes = await tx.query(
-          `SELECT id FROM public.plots
-           WHERE tenant_id = $1::UUID
-             AND land_parcel_id = $2::UUID
-             AND id <> $3::UUID
-             AND UPPER(BTRIM(display_alias)) = UPPER(BTRIM($4))
-             AND plot_status <> 'ARCHIVED'
-           LIMIT 1`,
-          [actor.tenantId, curr.land_parcel_id, cleanPlotId, nextPlotName]
+    const lookupParcelId = await this.db.withTenantTransaction(
+      actor.tenantId,
+      async (tx) => {
+        const res = await tx.query(
+          `SELECT land_parcel_id FROM public.plots WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, cleanPlotId]
         );
-        if (dupPlotRes.rows[0]) {
+        return res.rows[0]?.land_parcel_id ?? null;
+      }
+    );
+    if (!lookupParcelId) {
+      throwFarmerDomainError({
+        status: HttpStatus3.NOT_FOUND,
+        errorCode: "ERR_PLOT_NOT_FOUND",
+        title: "Plot Not Found",
+        farmerFriendlyDetail: "The requested cultivation plot was not found."
+      });
+    }
+    return this.withParcelSerializationLock(
+      `${actor.tenantId}:${lookupParcelId}`,
+      () => this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+        const currRes = await tx.query(
+          `SELECT * FROM public.plots
+             WHERE tenant_id = $1::UUID AND id = $2::UUID
+             FOR UPDATE`,
+          [actor.tenantId, cleanPlotId]
+        );
+        const curr = currRes.rows[0];
+        if (!curr) {
           throwFarmerDomainError({
-            status: HttpStatus3.CONFLICT,
-            errorCode: "ERR_DUPLICATE_PLOT_IN_PARCEL",
-            title: "Duplicate Plot Name in Parcel",
-            farmerFriendlyDetail: `An active cultivation plot named "${nextPlotName}" already exists in this land parcel.`
+            status: HttpStatus3.NOT_FOUND,
+            errorCode: "ERR_PLOT_NOT_FOUND",
+            title: "Plot Not Found",
+            farmerFriendlyDetail: "The requested cultivation plot was not found."
           });
         }
-      }
-      const hasAreaInput = dto.declaredAreaHectares !== void 0 || dto.declaredAreaValue !== void 0 && dto.declaredAreaValue !== null && String(dto.declaredAreaValue).trim() !== "";
-      let nextDeclared = hasAreaInput ? this.normalizeDeclaredAreaHectares({
-        declaredAreaHectares: dto.declaredAreaHectares,
-        declaredAreaValue: dto.declaredAreaValue,
-        declaredAreaUnit: dto.declaredAreaUnit,
-        entityLabel: "cultivation plot"
-      }) : Number(curr.declared_area_hectares);
-      let nextComputed = Number(curr.computed_area_hectares);
-      let nextDiscrepancy = Number(curr.area_discrepancy_pct);
-      let nextAck = dto.areaDiscrepancyAcknowledged ?? curr.area_discrepancy_acknowledged;
-      let nextValStatus = curr.area_validation_status;
-      let nextBoundary = curr.boundary_geojson;
-      let minLon = Number(curr.bbox_min_lon);
-      let minLat = Number(curr.bbox_min_lat);
-      let maxLon = Number(curr.bbox_max_lon);
-      let maxLat = Number(curr.bbox_max_lat);
-      if (dto.boundaryGeoJson || hasAreaInput) {
+        await this.assertFarmAccessPermission(
+          tx,
+          actor,
+          curr.farm_id,
+          "MODIFY_OPERATIONAL"
+        );
         const parcelRes = await tx.query(
-          `SELECT display_alias, declared_area_hectares, boundary_geojson
-           FROM public.land_parcels
-           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          `SELECT id, display_alias, declared_area_hectares, boundary_geojson
+             FROM public.land_parcels
+             WHERE tenant_id = $1::UUID AND id = $2::UUID
+             FOR UPDATE`,
           [actor.tenantId, curr.land_parcel_id]
         );
+        let nextPlotName = curr.display_alias;
+        if (dto.plotName !== void 0) {
+          const plotNameValidation = validateAndNormalizePlotName(
+            dto.plotName,
+            actor.locale
+          );
+          if (!plotNameValidation.valid || !plotNameValidation.normalizedName || !plotNameValidation.canonicalKey) {
+            throwFarmerDomainError({
+              status: HttpStatus3.BAD_REQUEST,
+              errorCode: plotNameValidation.errorCode ?? "ERR_PLOT_NAME_EMPTY",
+              title: plotNameValidation.title ?? "Invalid Plot Name",
+              farmerFriendlyDetail: plotNameValidation.farmerFriendlyMessage ?? "Please enter a valid plot name."
+            });
+          }
+          nextPlotName = plotNameValidation.normalizedName;
+        }
+        const nextStatus = dto.plotStatus ?? curr.plot_status;
         const siblingRes = await tx.query(
           `SELECT id, land_parcel_id, display_alias, declared_area_hectares, boundary_geojson
-           FROM public.plots
-           WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND id <> $3::UUID AND plot_status <> 'ARCHIVED'`,
-          [actor.tenantId, curr.farm_id, cleanPlotId]
+             FROM public.plots
+             WHERE tenant_id = $1::UUID
+               AND farm_id = $2::UUID
+               AND land_parcel_id = $3::UUID
+               AND id <> $4::UUID
+               AND plot_status <> 'ARCHIVED'
+             FOR UPDATE`,
+          [actor.tenantId, curr.farm_id, curr.land_parcel_id, cleanPlotId]
         );
-        const spatial = this.spatialValidator.validatePlotBoundary({
-          boundary: dto.boundaryGeoJson ?? curr.boundary_geojson,
-          declaredAreaHectares: nextDeclared,
-          areaDiscrepancyAcknowledged: nextAck,
-          ownerOverrideReason: dto.ownerOverrideReason,
-          parentParcelBoundary: parcelRes.rows[0].boundary_geojson,
-          existingSiblingPlotBoundaries: siblingRes.rows.map((s) => ({
-            plotId: s.id,
-            plotDisplayAlias: s.display_alias,
-            boundary: s.boundary_geojson
-          }))
-        });
-        nextDeclared = spatial.declaredAreaHectares;
-        nextComputed = spatial.computedAreaHectares;
-        nextDiscrepancy = spatial.areaDiscrepancyPct;
-        nextValStatus = spatial.areaValidationStatus;
-        nextBoundary = spatial.normalizedGeoJson;
-        minLon = spatial.boundingBox.minLon;
-        minLat = spatial.boundingBox.minLat;
-        maxLon = spatial.boundingBox.maxLon;
-        maxLat = spatial.boundingBox.maxLat;
-        const parcelDeclaredHa = Number(
-          parcelRes.rows[0].declared_area_hectares
-        );
-        const siblingPlotsHa = siblingRes.rows.filter((s) => s.land_parcel_id === curr.land_parcel_id).reduce((acc, s) => acc + Number(s.declared_area_hectares ?? 0), 0);
-        const remainingParcelHa = Number(
-          Math.max(0, parcelDeclaredHa - siblingPlotsHa).toFixed(4)
-        );
-        if (nextDeclared > parcelDeclaredHa + 5e-3 || siblingPlotsHa + nextDeclared > parcelDeclaredHa + 5e-3) {
-          throwFarmerDomainError({
-            status: HttpStatus3.UNPROCESSABLE_ENTITY,
-            errorCode: "ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA",
-            title: "Plot Area Exceeds Available Land Area",
-            farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcelRes.rows[0].display_alias}").`
-          });
+        if (nextStatus !== "ARCHIVED") {
+          const nextCanonicalNameKey = computeCanonicalPlotNameKey(nextPlotName);
+          const duplicateSibling = siblingRes.rows.find(
+            (s) => computeCanonicalPlotNameKey(s.display_alias) === nextCanonicalNameKey
+          );
+          if (duplicateSibling) {
+            const dupMsg = buildDuplicatePlotNameErrorMessage(
+              nextPlotName,
+              actor.locale
+            );
+            throwFarmerDomainError({
+              status: HttpStatus3.CONFLICT,
+              errorCode: "ERR_DUPLICATE_PLOT_IN_PARCEL",
+              title: dupMsg.title,
+              farmerFriendlyDetail: dupMsg.detail
+            });
+          }
         }
-      }
-      const updateRes = await tx.query(
-        `UPDATE public.plots
-         SET display_alias = $3,
-             plot_status = $4,
-             soil_type = $5,
-             irrigation_source = $6,
-             declared_area_hectares = $7,
-             computed_area_hectares = $8,
-             area_discrepancy_pct = $9,
-             area_discrepancy_acknowledged = $10,
-             area_validation_status = $11,
-             boundary_geojson = $12::JSONB,
-             bbox_min_lon = $13,
-             bbox_min_lat = $14,
-             bbox_max_lon = $15,
-             bbox_max_lat = $16,
-             version = version + 1,
-             updated_at = clock_timestamp(),
-             archived_at = COALESCE($17::TIMESTAMPTZ, archived_at)
-         WHERE tenant_id = $1::UUID AND id = $2::UUID
-         RETURNING *`,
-        [
-          actor.tenantId,
-          cleanPlotId,
-          nextPlotName,
-          nextStatus,
-          dto.soilType?.trim() || curr.soil_type,
-          dto.irrigationSource?.trim() || curr.irrigation_source,
-          nextDeclared,
-          nextComputed,
-          nextDiscrepancy,
-          Boolean(nextAck),
-          nextValStatus,
-          JSON.stringify(nextBoundary),
-          minLon,
-          minLat,
-          maxLon,
-          maxLat,
-          nextStatus === "ARCHIVED" ? (/* @__PURE__ */ new Date()).toISOString() : null
-        ]
-      );
-      await this.appendDomainAuditEvent(tx, {
-        tenantId: actor.tenantId,
-        actorUserId: actor.userId,
-        entityType: "PLOT",
-        entityId: cleanPlotId,
-        actionType: "PLOT_UPDATED",
-        summaryText: `Updated plot "${updateRes.rows[0].display_alias}"`,
-        payload: { nextStatus, nextComputed }
-      });
-      const mapped = this.mapPlotRowToDto(updateRes.rows[0]);
-      return {
-        ...mapped,
-        feedback: buildFarmerFeedback("PLOT_SAVED_SUCCESS", actor.locale)
-      };
-    });
+        const hasAreaInput = dto.declaredAreaHectares !== void 0 || dto.declaredAreaValue !== void 0 && dto.declaredAreaValue !== null && String(dto.declaredAreaValue).trim() !== "";
+        let nextDeclared = hasAreaInput ? this.normalizeDeclaredAreaHectares({
+          declaredAreaHectares: dto.declaredAreaHectares,
+          declaredAreaValue: dto.declaredAreaValue,
+          declaredAreaUnit: dto.declaredAreaUnit,
+          entityLabel: "cultivation plot"
+        }) : Number(curr.declared_area_hectares);
+        let nextComputed = Number(curr.computed_area_hectares);
+        let nextDiscrepancy = Number(curr.area_discrepancy_pct);
+        const nextAck = dto.areaDiscrepancyAcknowledged ?? curr.area_discrepancy_acknowledged;
+        let nextValStatus = curr.area_validation_status;
+        let nextBoundary = curr.boundary_geojson;
+        let minLon = Number(curr.bbox_min_lon);
+        let minLat = Number(curr.bbox_min_lat);
+        let maxLon = Number(curr.bbox_max_lon);
+        let maxLat = Number(curr.bbox_max_lat);
+        if (dto.boundaryGeoJson || hasAreaInput) {
+          const candidateBoundary = dto.boundaryGeoJson ?? curr.boundary_geojson;
+          if (!hasAreaInput && dto.boundaryGeoJson) {
+            const recomputedHa = this.spatialValidator.computePolygonGeodesicAreaHectares(
+              dto.boundaryGeoJson
+            );
+            if (recomputedHa !== null && recomputedHa > 0 && Math.abs(nextDeclared - recomputedHa) / recomputedHa > 0.05) {
+              nextDeclared = recomputedHa;
+            }
+          }
+          const spatial = this.spatialValidator.validatePlotBoundary({
+            boundary: candidateBoundary,
+            declaredAreaHectares: nextDeclared,
+            areaDiscrepancyAcknowledged: nextAck,
+            ownerOverrideReason: dto.ownerOverrideReason,
+            parentParcelBoundary: parcelRes.rows[0].boundary_geojson,
+            existingSiblingPlotBoundaries: siblingRes.rows.map((s) => ({
+              plotId: s.id,
+              plotDisplayAlias: s.display_alias,
+              boundary: s.boundary_geojson
+            }))
+          });
+          await this.validatePlotBoundaryWithNativePostgis(tx, {
+            tenantId: actor.tenantId,
+            parcelId: curr.land_parcel_id,
+            excludePlotId: cleanPlotId,
+            candidateBoundaryGeoJson: spatial.normalizedGeoJson,
+            parentParcelBoundaryGeoJson: parcelRes.rows[0].boundary_geojson
+          });
+          nextDeclared = spatial.declaredAreaHectares;
+          nextComputed = spatial.computedAreaHectares;
+          nextDiscrepancy = spatial.areaDiscrepancyPct;
+          nextValStatus = spatial.areaValidationStatus;
+          nextBoundary = spatial.normalizedGeoJson;
+          minLon = spatial.boundingBox.minLon;
+          minLat = spatial.boundingBox.minLat;
+          maxLon = spatial.boundingBox.maxLon;
+          maxLat = spatial.boundingBox.maxLat;
+          const parcelDeclaredHa = Number(
+            parcelRes.rows[0].declared_area_hectares
+          );
+          const siblingPlotsHa = siblingRes.rows.reduce(
+            (acc, s) => acc + Number(s.declared_area_hectares ?? 0),
+            0
+          );
+          const remainingParcelHa = Number(
+            Math.max(0, parcelDeclaredHa - siblingPlotsHa).toFixed(4)
+          );
+          if (nextDeclared > parcelDeclaredHa + 5e-3 || siblingPlotsHa + nextDeclared > parcelDeclaredHa + 5e-3) {
+            throwFarmerDomainError({
+              status: HttpStatus3.UNPROCESSABLE_ENTITY,
+              errorCode: "ERR_PLOT_AREA_EXCEEDS_PARCEL_AREA",
+              title: "Plot Area Exceeds Available Land Area",
+              farmerFriendlyDetail: `Plot area cannot be greater than the available land area (${remainingParcelHa.toFixed(4)} ha remaining out of ${parcelDeclaredHa.toFixed(4)} ha in "${parcelRes.rows[0].display_alias}").`
+            });
+          }
+        }
+        let updateRes;
+        try {
+          updateRes = await tx.query(
+            `UPDATE public.plots
+               SET display_alias = $3,
+                   plot_status = $4,
+                   soil_type = $5,
+                   irrigation_source = $6,
+                   declared_area_hectares = $7,
+                   computed_area_hectares = $8,
+                   area_discrepancy_pct = $9,
+                   area_discrepancy_acknowledged = $10,
+                   area_validation_status = $11,
+                   boundary_geojson = $12::JSONB,
+                   bbox_min_lon = $13,
+                   bbox_min_lat = $14,
+                   bbox_max_lon = $15,
+                   bbox_max_lat = $16,
+                   version = version + 1,
+                   updated_at = clock_timestamp(),
+                   archived_at = COALESCE($17::TIMESTAMPTZ, archived_at)
+               WHERE tenant_id = $1::UUID AND id = $2::UUID
+               RETURNING *`,
+            [
+              actor.tenantId,
+              cleanPlotId,
+              nextPlotName,
+              nextStatus,
+              dto.soilType?.trim() || curr.soil_type,
+              dto.irrigationSource?.trim() || curr.irrigation_source,
+              nextDeclared,
+              nextComputed,
+              nextDiscrepancy,
+              Boolean(nextAck),
+              nextValStatus,
+              JSON.stringify(nextBoundary),
+              minLon,
+              minLat,
+              maxLon,
+              maxLat,
+              nextStatus === "ARCHIVED" ? (/* @__PURE__ */ new Date()).toISOString() : null
+            ]
+          );
+        } catch (err) {
+          const pgCode = err?.code;
+          const constraint = err?.constraint ?? "";
+          if (pgCode === "23505" && (constraint.includes("uq_plots_parcel_name") || constraint.includes("plots_parcel_name"))) {
+            const dupMsg = buildDuplicatePlotNameErrorMessage(
+              nextPlotName,
+              actor.locale
+            );
+            throwFarmerDomainError({
+              status: HttpStatus3.CONFLICT,
+              errorCode: "ERR_DUPLICATE_PLOT_IN_PARCEL",
+              title: dupMsg.title,
+              farmerFriendlyDetail: dupMsg.detail
+            });
+          }
+          throw err;
+        }
+        if (this.db.getActiveEngine() === "postgres_native") {
+          await tx.query(
+            `UPDATE public.plots
+               SET geom = ST_SetSRID(ST_GeomFromGeoJSON(boundary_geojson::TEXT), 4326)
+               WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+            [actor.tenantId, cleanPlotId]
+          );
+        }
+        await this.appendDomainAuditEvent(tx, {
+          tenantId: actor.tenantId,
+          actorUserId: actor.userId,
+          entityType: "PLOT",
+          entityId: cleanPlotId,
+          actionType: "PLOT_UPDATED",
+          summaryText: `Updated plot "${updateRes.rows[0].display_alias}"`,
+          payload: { nextStatus, nextComputed }
+        });
+        const mapped = this.mapPlotRowToDto(updateRes.rows[0]);
+        return {
+          ...mapped,
+          feedback: buildFarmerFeedback("PLOT_SAVED_SUCCESS", actor.locale)
+        };
+      })
+    );
   }
   // ============================================================================
   // INTERNAL ROW MAPPERS
@@ -10881,8 +11846,19 @@ var CropActivityService = class {
     }
   }
   async recordFarmActivity(actor, dto) {
-    const cleanPlotId = this.assertUuid(dto.plotId, "cultivation plot");
-    const cleanCropCycleId = this.assertUuid(dto.cropCycleId, "crop cycle");
+    const isFarmWide = dto.activityScope === "FARM_WIDE" || (dto.plotId === void 0 || dto.plotId === null || dto.plotId.trim() === "") && Boolean(dto.farmId && dto.farmId.trim() !== "");
+    const activityScope = isFarmWide ? "FARM_WIDE" : "PLOT_SPECIFIC";
+    const cleanFarmIdInput = dto.farmId && dto.farmId.trim() !== "" ? this.assertUuid(dto.farmId, "farm") : null;
+    const cleanPlotId = isFarmWide ? null : this.assertUuid(dto.plotId ?? void 0, "cultivation plot");
+    const cleanCropCycleId = !isFarmWide && dto.cropCycleId && dto.cropCycleId.trim() !== "" ? this.assertUuid(dto.cropCycleId, "crop cycle") : null;
+    if (isFarmWide && !cleanFarmIdInput) {
+      throwFarmerDomainError({
+        status: HttpStatus5.BAD_REQUEST,
+        errorCode: "ERR_INVALID_UUID_IDENTIFIER",
+        title: "Select Farm for Farm-Wide Activity",
+        farmerFriendlyDetail: "Please select a farm when recording a farm-wide activity."
+      });
+    }
     const activityDate = this.assertValidIsoDate(
       dto.activityDate,
       "activity date"
@@ -10890,33 +11866,91 @@ var CropActivityService = class {
     this.validateTypeSpecificActivityInputs(dto);
     const activityAtIso = dto.activityTimeIso && !Number.isNaN(Date.parse(dto.activityTimeIso)) ? new Date(dto.activityTimeIso).toISOString() : `${activityDate}T08:00:00.000Z`;
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
-      const cycleRes = await tx.query(
-        `SELECT * FROM public.crop_cycles
-         WHERE tenant_id = $1::UUID AND id = $2::UUID`,
-        [actor.tenantId, cleanCropCycleId]
-      );
-      const cycle = cycleRes.rows[0];
-      if (!cycle || cycle.plot_id !== cleanPlotId) {
-        throwFarmerDomainError({
-          status: HttpStatus5.NOT_FOUND,
-          errorCode: "ERR_CROP_CYCLE_NOT_FOUND_ON_PLOT",
-          title: "Crop Cycle Not Found on Plot",
-          farmerFriendlyDetail: "The selected crop cycle could not be found on this cultivation plot."
-        });
-      }
-      await this.assertFarmOperationalAccess(
-        tx,
-        actor,
-        cycle.farm_id,
-        "RECORD_OPERATIONAL_ACTIVITY"
-      );
-      if (cycle.lifecycle_status === "CANCELLED") {
-        throwFarmerDomainError({
-          status: HttpStatus5.UNPROCESSABLE_ENTITY,
-          errorCode: "ERR_CROP_CYCLE_CANCELLED_NO_ACTIVITIES",
-          title: "Cannot Record Activity on Cancelled Crop",
-          farmerFriendlyDetail: "This crop cycle was cancelled. Please select an active or planned crop cycle."
-        });
+      let resolvedFarmId;
+      let resolvedParcelId = null;
+      let resolvedPlotId = null;
+      let resolvedCropCycleId = null;
+      let auditTargetLabel;
+      if (isFarmWide) {
+        const farmRes = await tx.query(
+          `SELECT id, display_alias FROM public.farms
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, cleanFarmIdInput]
+        );
+        const farmRow = farmRes.rows[0];
+        if (!farmRow) {
+          throwFarmerDomainError({
+            status: HttpStatus5.NOT_FOUND,
+            errorCode: "ERR_FARM_NOT_FOUND",
+            title: "Farm Not Found",
+            farmerFriendlyDetail: "The selected farm could not be found in your workspace."
+          });
+        }
+        await this.assertFarmOperationalAccess(
+          tx,
+          actor,
+          farmRow.id,
+          "RECORD_OPERATIONAL_ACTIVITY"
+        );
+        resolvedFarmId = farmRow.id;
+        resolvedParcelId = null;
+        resolvedPlotId = null;
+        resolvedCropCycleId = null;
+        auditTargetLabel = `farm "${farmRow.display_alias}" (farm-wide)`;
+      } else {
+        const plotRes = await tx.query(
+          `SELECT id, farm_id, land_parcel_id, display_alias
+           FROM public.plots
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, cleanPlotId]
+        );
+        const plotRow = plotRes.rows[0];
+        if (!plotRow || cleanFarmIdInput && plotRow.farm_id !== cleanFarmIdInput) {
+          throwFarmerDomainError({
+            status: HttpStatus5.NOT_FOUND,
+            errorCode: "ERR_PLOT_NOT_FOUND",
+            title: "Cultivation Plot Not Found",
+            farmerFriendlyDetail: "The selected cultivation plot could not be found in this farm."
+          });
+        }
+        await this.assertFarmOperationalAccess(
+          tx,
+          actor,
+          plotRow.farm_id,
+          "RECORD_OPERATIONAL_ACTIVITY"
+        );
+        resolvedFarmId = plotRow.farm_id;
+        resolvedParcelId = plotRow.land_parcel_id;
+        resolvedPlotId = plotRow.id;
+        if (cleanCropCycleId) {
+          const cycleRes = await tx.query(
+            `SELECT * FROM public.crop_cycles
+             WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+            [actor.tenantId, cleanCropCycleId]
+          );
+          const cycle = cycleRes.rows[0];
+          if (!cycle || cycle.plot_id !== cleanPlotId) {
+            throwFarmerDomainError({
+              status: HttpStatus5.NOT_FOUND,
+              errorCode: "ERR_CROP_CYCLE_NOT_FOUND_ON_PLOT",
+              title: "Crop Cycle Not Found on Plot",
+              farmerFriendlyDetail: "The selected crop cycle could not be found on this cultivation plot."
+            });
+          }
+          if (cycle.lifecycle_status === "CANCELLED") {
+            throwFarmerDomainError({
+              status: HttpStatus5.UNPROCESSABLE_ENTITY,
+              errorCode: "ERR_CROP_CYCLE_CANCELLED_NO_ACTIVITIES",
+              title: "Cannot Record Activity on Cancelled Crop",
+              farmerFriendlyDetail: "This crop cycle was cancelled. Please select an active or planned crop cycle."
+            });
+          }
+          resolvedCropCycleId = cycle.id;
+          auditTargetLabel = `crop "${cycle.crop_name}" on plot "${plotRow.display_alias}"`;
+        } else {
+          resolvedCropCycleId = null;
+          auditTargetLabel = `plot "${plotRow.display_alias}"`;
+        }
       }
       const clientActivityId = dto.clientActivityId?.trim() || `act-${generateUuidV7()}`;
       const existingActRes = await tx.query(
@@ -10967,20 +12001,22 @@ var CropActivityService = class {
         `SELECT id
          FROM public.farm_activities
          WHERE tenant_id = $1::UUID
-           AND plot_id = $2::UUID
-           AND crop_cycle_id = $3::UUID
-           AND activity_type = $4
-           AND activity_date = $5::DATE
-           AND COALESCE(quantity, -1) = COALESCE($6::NUMERIC, -1)
-           AND COALESCE(duration_hours, -1) = COALESCE($7::NUMERIC, -1)
-           AND UPPER(BTRIM(COALESCE(product_material_name, ''))) = UPPER(BTRIM($8))
-           AND UPPER(BTRIM(COALESCE(description_notes, ''))) = UPPER(BTRIM($9))
+           AND farm_id = $2::UUID
+           AND plot_id IS NOT DISTINCT FROM $3::UUID
+           AND crop_cycle_id IS NOT DISTINCT FROM $4::UUID
+           AND activity_type = $5
+           AND activity_date = $6::DATE
+           AND COALESCE(quantity, -1) = COALESCE($7::NUMERIC, -1)
+           AND COALESCE(duration_hours, -1) = COALESCE($8::NUMERIC, -1)
+           AND UPPER(BTRIM(COALESCE(product_material_name, ''))) = UPPER(BTRIM($9))
+           AND UPPER(BTRIM(COALESCE(description_notes, ''))) = UPPER(BTRIM($10))
            AND created_at >= clock_timestamp() - INTERVAL '60 seconds'
          LIMIT 1`,
         [
           actor.tenantId,
-          cleanPlotId,
-          cleanCropCycleId,
+          resolvedFarmId,
+          resolvedPlotId,
+          resolvedCropCycleId,
           dto.activityType,
           activityDate,
           normalizedQty,
@@ -10994,7 +12030,7 @@ var CropActivityService = class {
           status: HttpStatus5.CONFLICT,
           errorCode: "ERR_DUPLICATE_ACTIVITY_SUBMISSION",
           title: "Duplicate Activity Already Recorded",
-          farmerFriendlyDetail: "This exact farming activity was just recorded moments ago on this plot and crop cycle. Duplicate submission prevented."
+          farmerFriendlyDetail: "This exact farming activity was just recorded moments ago. Duplicate submission prevented."
         });
       }
       const activityId = generateUuidV7();
@@ -11002,26 +12038,27 @@ var CropActivityService = class {
       const insertRes = await tx.query(
         `INSERT INTO public.farm_activities (
           id, tenant_id, farm_id, land_parcel_id, plot_id, crop_cycle_id,
-          client_activity_id, activity_type, activity_at, activity_date,
+          activity_scope, client_activity_id, activity_type, activity_at, activity_date,
           description_notes, quantity, unit, product_material_name,
           application_dosage, application_method, irrigation_method,
           pest_or_disease_name, material_subtype, labour_count,
           duration_hours, cost_inr, sync_status, created_by_user_id
         ) VALUES (
           $1::UUID, $2::UUID, $3::UUID, $4::UUID, $5::UUID, $6::UUID,
-          $7, $8, $9::TIMESTAMPTZ, $10::DATE,
-          $11, $12, $13, $14,
-          $15, $16, $17,
-          $18, $19, $20,
-          $21, $22, 'SYNCHRONIZED', $23::UUID
+          $7, $8, $9, $10::TIMESTAMPTZ, $11::DATE,
+          $12, $13, $14, $15,
+          $16, $17, $18,
+          $19, $20, $21,
+          $22, $23, 'SYNCHRONIZED', $24::UUID
         ) RETURNING *`,
         [
           activityId,
           actor.tenantId,
-          cycle.farm_id,
-          cycle.land_parcel_id,
-          cleanPlotId,
-          cleanCropCycleId,
+          resolvedFarmId,
+          resolvedParcelId,
+          resolvedPlotId,
+          resolvedCropCycleId,
+          activityScope,
           clientActivityId,
           dto.activityType,
           activityAtIso,
@@ -11061,10 +12098,12 @@ var CropActivityService = class {
         entityType: "FARM_ACTIVITY",
         entityId: activityId,
         actionType: "FARM_ACTIVITY_RECORDED",
-        summaryText: `Recorded ${dto.activityType} on crop "${cycle.crop_name}"`,
+        summaryText: `Recorded ${dto.activityType} on ${auditTargetLabel}`,
         payload: {
-          plotId: cleanPlotId,
-          cropCycleId: cleanCropCycleId,
+          farmId: resolvedFarmId,
+          plotId: resolvedPlotId,
+          cropCycleId: resolvedCropCycleId,
+          activityScope,
           activityType: dto.activityType,
           activityDate,
           photoCount: savedPhotos.length
@@ -11427,38 +12466,12 @@ var CropActivityService = class {
   }
   async listFarmActivities(actor, filters = {}) {
     const safePage = Math.max(1, filters.page ?? 1);
-    const safePageSize = Math.min(100, Math.max(1, filters.pageSize ?? 50));
+    const safePageSize = Math.min(500, Math.max(1, filters.pageSize ?? 250));
     const offset = (safePage - 1) * safePageSize;
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const params = [actor.tenantId];
       let filterSql = "WHERE tenant_id = $1::UUID";
-      if (filters.farmId) {
-        const cleanFarmId = this.assertUuid(filters.farmId, "farm");
-        await this.assertFarmOperationalAccess(
-          tx,
-          actor,
-          cleanFarmId,
-          "VIEW_OPERATIONAL"
-        );
-        params.push(cleanFarmId);
-        filterSql += ` AND farm_id = $${params.length}::UUID`;
-      } else if (!filters.plotId && !filters.cropCycleId) {
-        const authorizedFarmIds = await this.resolveAuthorizedOperationalFarmIds(tx, actor);
-        if (authorizedFarmIds.length === 0) {
-          return {
-            items: [],
-            totalCount: 0,
-            page: safePage,
-            pageSize: safePageSize
-          };
-        }
-        const placeholders = authorizedFarmIds.map((fId) => {
-          params.push(fId);
-          return `$${params.length}::UUID`;
-        });
-        filterSql += ` AND farm_id IN (${placeholders.join(", ")})`;
-      }
-      if (filters.plotId) {
+      if (filters.plotId && filters.plotId.trim() !== "") {
         const cleanPlotId = this.assertUuid(filters.plotId, "plot");
         const plotRes = await tx.query(
           "SELECT farm_id FROM public.plots WHERE tenant_id = $1::UUID AND id = $2::UUID",
@@ -11478,10 +12491,43 @@ var CropActivityService = class {
           plotRes.rows[0].farm_id,
           "VIEW_OPERATIONAL"
         );
+        if (filters.farmId && filters.farmId.trim() !== "" && this.assertUuid(filters.farmId, "farm") !== plotRes.rows[0].farm_id) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize
+          };
+        }
         params.push(cleanPlotId);
         filterSql += ` AND plot_id = $${params.length}::UUID`;
+      } else if (filters.farmId && filters.farmId.trim() !== "") {
+        const cleanFarmId = this.assertUuid(filters.farmId, "farm");
+        await this.assertFarmOperationalAccess(
+          tx,
+          actor,
+          cleanFarmId,
+          "VIEW_OPERATIONAL"
+        );
+        params.push(cleanFarmId);
+        filterSql += ` AND farm_id = $${params.length}::UUID`;
+      } else if (!filters.cropCycleId || filters.cropCycleId.trim() === "") {
+        const authorizedFarmIds = await this.resolveAuthorizedOperationalFarmIds(tx, actor);
+        if (authorizedFarmIds.length === 0) {
+          return {
+            items: [],
+            totalCount: 0,
+            page: safePage,
+            pageSize: safePageSize
+          };
+        }
+        const placeholders = authorizedFarmIds.map((fId) => {
+          params.push(fId);
+          return `$${params.length}::UUID`;
+        });
+        filterSql += ` AND farm_id IN (${placeholders.join(", ")})`;
       }
-      if (filters.cropCycleId) {
+      if (filters.cropCycleId && filters.cropCycleId.trim() !== "") {
         const cleanCycleId = this.assertUuid(
           filters.cropCycleId,
           "crop cycle"
@@ -11507,6 +12553,13 @@ var CropActivityService = class {
         params.push(cleanCycleId);
         filterSql += ` AND crop_cycle_id = $${params.length}::UUID`;
       }
+      if (filters.activityScope) {
+        if (filters.activityScope === "FARM_WIDE") {
+          filterSql += ` AND (activity_scope = 'FARM_WIDE' OR plot_id IS NULL)`;
+        } else if (filters.activityScope === "PLOT_SPECIFIC") {
+          filterSql += ` AND (activity_scope = 'PLOT_SPECIFIC' AND plot_id IS NOT NULL)`;
+        }
+      }
       if (filters.activityType) {
         if (!VALID_ACTIVITY_TYPES.has(filters.activityType)) {
           throwFarmerDomainError({
@@ -11519,7 +12572,7 @@ var CropActivityService = class {
         params.push(filters.activityType);
         filterSql += ` AND activity_type = $${params.length}`;
       }
-      if (filters.fromDate) {
+      if (filters.fromDate && filters.fromDate.trim() !== "") {
         const cleanFrom = this.assertValidIsoDate(
           filters.fromDate,
           "from date"
@@ -11527,7 +12580,7 @@ var CropActivityService = class {
         params.push(cleanFrom);
         filterSql += ` AND activity_date >= $${params.length}::DATE`;
       }
-      if (filters.toDate) {
+      if (filters.toDate && filters.toDate.trim() !== "") {
         const cleanTo = this.assertValidIsoDate(filters.toDate, "to date");
         params.push(cleanTo);
         filterSql += ` AND activity_date <= $${params.length}::DATE`;
@@ -11540,7 +12593,7 @@ var CropActivityService = class {
       const rowsRes = await tx.query(
         `SELECT * FROM public.farm_activities
          ${filterSql}
-         ORDER BY activity_date DESC, activity_at DESC, created_at DESC
+         ORDER BY activity_date DESC, activity_at DESC, created_at DESC, id DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, safePageSize, offset]
       );
@@ -11716,13 +12769,15 @@ var CropActivityService = class {
   }
   mapFarmActivityRowToDto(row, photos, locale, deduplicatedRetry) {
     const activityDate = this.normalizeDateColumn(row.activity_date) ?? "2026-01-01";
+    const activityScope = row.activity_scope === "FARM_WIDE" || !row.plot_id ? "FARM_WIDE" : "PLOT_SPECIFIC";
     return {
       activityId: row.id,
       clientActivityId: row.client_activity_id,
       farmId: row.farm_id,
-      parcelId: row.land_parcel_id,
-      plotId: row.plot_id,
-      cropCycleId: row.crop_cycle_id,
+      parcelId: row.land_parcel_id ?? null,
+      plotId: row.plot_id ?? null,
+      cropCycleId: row.crop_cycle_id ?? null,
+      activityScope,
       activityType: row.activity_type,
       farmerFriendlyTypeLabel: ACTIVITY_TYPE_LABELS[row.activity_type]?.[locale] ?? ACTIVITY_TYPE_LABELS[row.activity_type]?.en ?? row.activity_type,
       activityDate,
@@ -11904,7 +12959,7 @@ var CropActivityController = class {
       dto ?? {}
     );
   }
-  async listFarmActivities(tenantId, userId, locale, authorization, farmId, plotId, cropCycleId, activityType, fromDate, toDate, page, pageSize) {
+  async listFarmActivities(tenantId, userId, locale, authorization, farmId, plotId, cropCycleId, activityScope, activityType, fromDate, toDate, page, pageSize) {
     const actor = await this.extractActorContext(
       tenantId,
       userId,
@@ -11915,11 +12970,44 @@ var CropActivityController = class {
       farmId,
       plotId,
       cropCycleId,
+      activityScope,
       activityType,
       fromDate,
       toDate,
       page: page ? Number.parseInt(page, 10) : 1,
-      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 250
+    });
+  }
+  async listActivitiesForFarm(farmId, tenantId, userId, locale, authorization, plotId, cropCycleId, activityScope, activityType, fromDate, toDate, page, pageSize) {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.cropActivityService.listFarmActivities(actor, {
+      farmId,
+      plotId,
+      cropCycleId,
+      activityScope,
+      activityType,
+      fromDate,
+      toDate,
+      page: page ? Number.parseInt(page, 10) : 1,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 250
+    });
+  }
+  async recordFarmWideActivity(farmId, tenantId, userId, locale, authorization, dto) {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.cropActivityService.recordFarmActivity(actor, {
+      ...dto ?? {},
+      farmId,
+      activityScope: dto?.plotId ? "PLOT_SPECIFIC" : "FARM_WIDE"
     });
   }
   async getFarmActivity(activityId, tenantId, userId, locale, authorization) {
@@ -11957,7 +13045,7 @@ var CropActivityController = class {
       fromDate,
       toDate,
       page: page ? Number.parseInt(page, 10) : 1,
-      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 250
     });
   }
   async recordCropCycleActivity(cropCycleId, tenantId, userId, locale, authorization, dto) {
@@ -11986,7 +13074,7 @@ var CropActivityController = class {
       fromDate,
       toDate,
       page: page ? Number.parseInt(page, 10) : 1,
-      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 50
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 250
     });
   }
   async recordPlotActivity(plotId, tenantId, userId, locale, authorization, dto) {
@@ -12135,12 +13223,39 @@ __decorateClass([
   __decorateParam(4, Query2("farmId")),
   __decorateParam(5, Query2("plotId")),
   __decorateParam(6, Query2("cropCycleId")),
-  __decorateParam(7, Query2("activityType")),
-  __decorateParam(8, Query2("fromDate")),
-  __decorateParam(9, Query2("toDate")),
-  __decorateParam(10, Query2("page")),
-  __decorateParam(11, Query2("pageSize"))
+  __decorateParam(7, Query2("activityScope")),
+  __decorateParam(8, Query2("activityType")),
+  __decorateParam(9, Query2("fromDate")),
+  __decorateParam(10, Query2("toDate")),
+  __decorateParam(11, Query2("page")),
+  __decorateParam(12, Query2("pageSize"))
 ], CropActivityController.prototype, "listFarmActivities", 1);
+__decorateClass([
+  Get2("farms/:farmId/activities"),
+  __decorateParam(0, Param2("farmId")),
+  __decorateParam(1, Headers2("x-tenant-id")),
+  __decorateParam(2, Headers2("x-user-id")),
+  __decorateParam(3, Headers2("x-locale")),
+  __decorateParam(4, Headers2("authorization")),
+  __decorateParam(5, Query2("plotId")),
+  __decorateParam(6, Query2("cropCycleId")),
+  __decorateParam(7, Query2("activityScope")),
+  __decorateParam(8, Query2("activityType")),
+  __decorateParam(9, Query2("fromDate")),
+  __decorateParam(10, Query2("toDate")),
+  __decorateParam(11, Query2("page")),
+  __decorateParam(12, Query2("pageSize"))
+], CropActivityController.prototype, "listActivitiesForFarm", 1);
+__decorateClass([
+  Post2("farms/:farmId/activities"),
+  HttpCode2(HttpStatus6.CREATED),
+  __decorateParam(0, Param2("farmId")),
+  __decorateParam(1, Headers2("x-tenant-id")),
+  __decorateParam(2, Headers2("x-user-id")),
+  __decorateParam(3, Headers2("x-locale")),
+  __decorateParam(4, Headers2("authorization")),
+  __decorateParam(5, Body2())
+], CropActivityController.prototype, "recordFarmWideActivity", 1);
 __decorateClass([
   Get2("activities/:activityId"),
   __decorateParam(0, Param2("activityId")),

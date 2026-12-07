@@ -157,6 +157,10 @@ export class DatabaseFoundationService implements OnModuleDestroy {
     private readonly configService: FoundationConfigService
   ) {}
 
+  public getActiveEngine(): DbEngineMode {
+    return this.configService.config.dbEngineMode;
+  }
+
   public getResolvedPgliteDir(): string {
     const rawDataDir =
       this.configService.config.pgliteDataDir?.trim() || 'memory://';

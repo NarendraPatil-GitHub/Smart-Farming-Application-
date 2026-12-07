@@ -28,6 +28,9 @@ import {
   mapAuthSessionDtoToActiveSession,
 } from '../api/krishisetu-api.client';
 import { FarmerTranslations } from '../i18n/farmer-translations';
+import {
+  normalizeAndValidateIndianMobileE164,
+} from '../../shared/validation/krishisetu-identity-and-name-validation';
 
 // ============================================================================
 // GC-01.5: REUSABLE FARMER VOICE INPUT COMPONENT (NEVER AUTO-SUBMITS FORMS)
@@ -1014,12 +1017,20 @@ export const FarmStaffManagementModal: React.FC<
 
   const handleAddStaffSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const mobileCheck = normalizeAndValidateIndianMobileE164(
+      phoneE164,
+      session.locale
+    );
+    if (!mobileCheck.isValid || !mobileCheck.phoneE164) {
+      setErrorMsg(mobileCheck.farmerFriendlyMessage);
+      return;
+    }
     setIsSubmitting(true);
     setErrorMsg(null);
     try {
       const added = await apiClient.addFarmStaff(session, farm.farmId, {
         displayName: displayName.trim(),
-        phoneE164: phoneE164.trim(),
+        phoneE164: mobileCheck.phoneE164,
         assignedRole,
         relationshipLabel: relationshipLabel.trim() || undefined,
         canAccessOperationalData: true,

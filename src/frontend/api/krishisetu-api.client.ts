@@ -870,10 +870,15 @@ export class KrishiSetuApiClient {
     session: ActiveFarmerSession,
     filters?: FarmActivityFilterQueryDto
   ): Promise<PaginatedListResponse<FarmActivityResponseDto>> {
-    const params = new URLSearchParams({ page: '1', pageSize: '100' });
+    const params = new URLSearchParams({
+      page: String(filters?.page ?? 1),
+      pageSize: String(filters?.pageSize ?? 250),
+    });
     if (filters?.farmId) params.set('farmId', filters.farmId);
     if (filters?.plotId) params.set('plotId', filters.plotId);
     if (filters?.cropCycleId) params.set('cropCycleId', filters.cropCycleId);
+    if (filters?.activityScope)
+      params.set('activityScope', filters.activityScope);
     if (filters?.activityType) params.set('activityType', filters.activityType);
     if (filters?.fromDate) params.set('fromDate', filters.fromDate);
     if (filters?.toDate) params.set('toDate', filters.toDate);
