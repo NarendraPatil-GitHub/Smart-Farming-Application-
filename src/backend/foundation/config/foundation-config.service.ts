@@ -189,7 +189,6 @@ export class FoundationConfigService {
     const hasCloudSqlSocketVars = Boolean(
       rawEnv.SQL_HOST?.trim() &&
         rawEnv.SQL_DB_NAME?.trim() &&
-        rawEnv.SQL_ADMIN_USER?.trim() &&
         rawEnv.SQL_USER?.trim()
     );
     const rawDbEngineMode = (
@@ -262,17 +261,20 @@ export class FoundationConfigService {
     const rawAppUserUrl = rawEnv.DB_APP_USER_URL?.trim() || '';
     const sqlHost = rawEnv.SQL_HOST?.trim() || null;
     const sqlDbName = rawEnv.SQL_DB_NAME?.trim() || null;
-    const sqlAdminUser = rawEnv.SQL_ADMIN_USER?.trim() || null;
-    const sqlAdminPassword = rawEnv.SQL_ADMIN_PASSWORD ?? null;
     const sqlAppUser = rawEnv.SQL_USER?.trim() || null;
     const sqlAppPassword = rawEnv.SQL_PASSWORD ?? null;
+    const explicitSqlAdminUser = rawEnv.SQL_ADMIN_USER?.trim() || null;
+    const sqlAdminUser = explicitSqlAdminUser ?? sqlAppUser;
+    const sqlAdminPassword =
+      rawEnv.SQL_ADMIN_PASSWORD ??
+      (explicitSqlAdminUser ? null : sqlAppPassword);
 
     let dbMigratorUrl: string | null = null;
     let dbAppUserUrl: string | null = null;
 
     if (rawDbEngineMode === 'postgres_native') {
       const hasCloudSqlSocketEnv = Boolean(
-        sqlHost && sqlDbName && sqlAdminUser && sqlAppUser
+        sqlHost && sqlDbName && sqlAppUser
       );
 
       if (!rawMigratorUrl && !hasCloudSqlSocketEnv) {
@@ -337,7 +339,7 @@ export class FoundationConfigService {
             `REQ-P0-DB-002 Violation: SQL_USER cannot connect as superuser role "${appRole}".`
           );
         }
-        if (adminRole === appRole) {
+        if (explicitSqlAdminUser && adminRole === appRole) {
           throw new FoundationConfigError(
             'ERR_DB_ROLE_SEPARATION_VIOLATION',
             `REQ-P0-DB-002 Violation: SQL_ADMIN_USER ("${adminRole}") and SQL_USER ("${appRole}") must be distinct database principals.`
@@ -356,9 +358,14 @@ export class FoundationConfigService {
     const dbCapacityCritPct = Number.parseFloat(
       rawEnv.DB_CAPACITY_CRIT_PCT ?? '85'
     );
+    const defaultPhotoByteaFallback =
+      rawDbEngineMode === 'postgres_native' ? 'true' : 'false';
     const photoDbByteaFallbackEnabled =
-      (rawEnv.PHOTO_DB_BYTEA_FALLBACK_ENABLED ?? 'false').trim().toLowerCase() ===
-      'true';
+      (
+        rawEnv.PHOTO_DB_BYTEA_FALLBACK_ENABLED ?? defaultPhotoByteaFallback
+      )
+        .trim()
+        .toLowerCase() === 'true';
 
     const rawPort = Number.parseInt(rawEnv.PORT ?? '3000', 10);
     if (Number.isNaN(rawPort) || rawPort <= 0 || rawPort > 65535) {

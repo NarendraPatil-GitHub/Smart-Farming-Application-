@@ -1,0 +1,23 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-2aa3796610d1",
+  "latencyMs": 0,
+  "tenantId": "01a25752-1e6e-7e43-abb7-175ce3419af9",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a25752-1e6e-7e43-abb7-175ce3419af9/activities/01a25752-3e46-752d-a1eb-b021cca23007/01a25752-3f12-7ba7-be6c-078821420e03-dr-fertigation-tank.png",
+  "sizeBytes": 96,
+  "mimeType": "image/png",
+  "sha256Checksum": "969f65656683898b8670f87ef8dbac41752cded937747be1bf02388a6c7dfe61",
+  "eTag": "\"969f65656683898b8670f87ef8dbac41\"",
+  "createdAtIso": "2026-12-08 20:22:17.972553+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "activityId": "01a25752-3e46-752d-a1eb-b021cca23007",
+    "uploadedByUserId": "01a25752-1e6f-7133-80e9-86a3f472373a"
+  }
+}

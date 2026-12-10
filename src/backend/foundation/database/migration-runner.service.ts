@@ -75,6 +75,20 @@ export class MigrationRunnerService implements OnModuleInit {
   }
 
   public async ensureLedgerTable(): Promise<void> {
+    const existsRes = await this.databaseService.queryAsMigrator<{
+      table_exists: boolean;
+    }>(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM information_schema.tables
+         WHERE table_schema = 'public'
+           AND table_name = 'schema_migrations'
+       ) AS table_exists`
+    );
+    if (existsRes.rows[0]?.table_exists) {
+      return;
+    }
+
     await this.databaseService.execAsMigrator(`
       CREATE TABLE IF NOT EXISTS public.schema_migrations (
         version VARCHAR(64) PRIMARY KEY,
@@ -214,7 +228,13 @@ export class MigrationRunnerService implements OnModuleInit {
     };
 
     if (!customMigrationsDir) {
-      await this.databaseService.reconcileDurableSnapshotIfNeeded();
+      if (this.configService.config.dbEngineMode === 'postgres_native') {
+        void this.databaseService
+          .reconcileDurableSnapshotIfNeeded()
+          .catch(() => undefined);
+      } else {
+        await this.databaseService.reconcileDurableSnapshotIfNeeded();
+      }
     }
 
     return this.lastReport;

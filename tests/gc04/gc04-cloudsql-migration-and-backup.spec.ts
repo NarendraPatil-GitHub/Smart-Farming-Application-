@@ -180,15 +180,9 @@ describe('GC-04 — Cloud SQL Provisioning, Capacity Monitoring, Encrypted Backu
     >;
 
     for (const [tableName, rows] of Object.entries(preTables)) {
-      if (rows.length > 0) {
-        const exportRes = await dbService.queryAsMigrator<{
-          row_json: Record<string, unknown>;
-        }>(
-          'SELECT row_json FROM public.app_migrator_export_table_rows($1)',
-          [tableName]
-        );
-        expect(exportRes.rows.length).toBeGreaterThanOrEqual(rows.length);
-      }
+      if (rows.length === 0) continue;
+      const exportedRows = await backupService.exportAllRowsForTable(tableName);
+      expect(exportedRows.length).toBeGreaterThanOrEqual(rows.length);
     }
 
     // Verify existing farmer identity (+919890123456) was reconciled into Cloud SQL

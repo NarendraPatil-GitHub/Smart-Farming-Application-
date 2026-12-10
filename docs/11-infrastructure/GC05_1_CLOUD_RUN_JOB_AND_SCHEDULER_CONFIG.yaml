@@ -1,0 +1,88 @@
+# GC-05.1 — External Backup Durability & Scheduled Recovery Infrastructure Manifest
+# Project: eng-xerocopy-tlczw
+# Region: asia-south1 (Mumbai)
+
+apiVersion: infrastructure.krishisetu.in/v1
+kind: ExternalBackupAndSchedulerSpecification
+metadata:
+  name: krishisetu-gc05-1-backup-and-scheduler
+  project: eng-xerocopy-tlczw
+  region: asia-south1
+spec:
+  externalStorageBucket:
+    bucketName: krishisetu-backups-eng-xerocopy-tlczw-asia-south1
+    location: asia-south1
+    storageClass: STANDARD
+    uniformBucketLevelAccess: true
+    publicAccessPrevention: enforced
+    versioningEnabled: true
+    encryption:
+      applicationLayer: AES-256-GCM (PBKDF2-HMAC-SHA256, 100,000 iterations)
+      storageLayer: Google-managed AES-256 at rest
+    lifecycleRules:
+      - action:
+          type: Delete
+        condition:
+          ageDays: 30
+          matchesPrefix:
+            - database-backups/
+            - media-backups/
+    leastPrivilegeIamBindings:
+      - serviceAccount: krishisetu-backup-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+        roles:
+          - roles/storage.objectAdmin # Restricted via bucket-level IAM exclusively to gs://krishisetu-backups-eng-xerocopy-tlczw-asia-south1
+      - deniedPrincipals:
+          - allUsers
+          - allAuthenticatedUsers
+
+  cloudRunJob:
+    name: krishisetu-scheduled-backup-job
+    region: asia-south1
+    serviceAccount: krishisetu-backup-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+    parallelism: 1
+    taskCount: 1
+    maxRetries: 2
+    timeoutSeconds: 600
+    command:
+      - npm
+      - run
+      - backup:export
+    env:
+      - name: NODE_ENV
+        value: production
+      - name: DB_ENGINE_MODE
+        value: postgres_native
+      - name: GCS_BACKUP_BUCKET
+        value: krishisetu-backups-eng-xerocopy-tlczw-asia-south1
+      - name: GCS_BACKUP_REGION
+        value: asia-south1
+      - name: BACKUP_SCHEDULE_INTERVAL_MINUTES
+        value: "360"
+      - name: BACKUP_IN_PROCESS_TIMER_ENABLED
+        value: "false"
+
+  cloudSchedulerJob:
+    name: krishisetu-backup-scheduler-6h
+    region: asia-south1
+    schedule: "0 */6 * * *"
+    timeZone: "Asia/Kolkata"
+    attemptDeadline: "540s"
+    retryConfig:
+      retryCount: 2
+      minBackoffDuration: "15s"
+      maxBackoffDuration: "120s"
+      maxDoublings: 3
+    target:
+      type: CLOUD_RUN_JOB_EXECUTION
+      uri: "https://asia-south1-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/eng-xerocopy-tlczw/jobs/krishisetu-scheduled-backup-job:run"
+      httpMethod: POST
+      oauthToken:
+        serviceAccountEmail: krishisetu-scheduler-invoker-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+        scope: "https://www.googleapis.com/auth/cloud-platform"
+
+  webApplicationScaleToZeroGuarantee:
+    serviceName: krishisetu-smart-farm-platform
+    minInstances: 0
+    inProcessBackupTimerEnabled: false
+    scheduledOrchestrationMode: EXTERNAL_CLOUD_RUN_JOB_AND_CLOUD_SCHEDULER
+    concurrencyProtection: pg_try_advisory_lock(8492017501)

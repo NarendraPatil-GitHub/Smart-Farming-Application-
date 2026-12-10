@@ -1,0 +1,23 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-f063fad3a969",
+  "latencyMs": 0,
+  "tenantId": "01a25755-ecac-74e7-8b2c-5dfb2ad84e11",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a25755-ecac-74e7-8b2c-5dfb2ad84e11/activities/01a25756-06fd-7281-aec1-8b3eca843bdb/01a25756-07c8-749a-82e8-ea41e33186ff-dr-canopy-pruning.png",
+  "sizeBytes": 70,
+  "mimeType": "image/png",
+  "sha256Checksum": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+  "eTag": "\"6b7fa434f92a8b80aab02d9bf1a12e49\"",
+  "createdAtIso": "2026-12-08 20:26:25.96267+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "activityId": "01a25756-06fd-7281-aec1-8b3eca843bdb",
+    "uploadedByUserId": "01a25755-ecad-7f17-b8ed-94ae1856a5df"
+  }
+}

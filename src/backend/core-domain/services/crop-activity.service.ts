@@ -1566,7 +1566,9 @@ export class CropActivityService {
           $16, $17, $18,
           $19, $20, $21,
           $22, $23, 'SYNCHRONIZED', $24::UUID
-        ) RETURNING *`,
+        )
+        ON CONFLICT (tenant_id, client_activity_id) DO NOTHING
+        RETURNING *`,
         [
           activityId,
           actor.tenantId,
@@ -1596,6 +1598,35 @@ export class CropActivityService {
           actor.userId,
         ]
       );
+
+      if (!insertRes.rows[0]) {
+        const concurrentExistingRes = await tx.query<FarmActivityRow>(
+          `SELECT * FROM public.farm_activities
+           WHERE tenant_id = $1::UUID AND client_activity_id = $2`,
+          [actor.tenantId, clientActivityId]
+        );
+        const concurrentRow = concurrentExistingRes.rows[0];
+        if (concurrentRow) {
+          const existingPhotos = await this.loadActivityPhotos(
+            tx,
+            actor.tenantId,
+            concurrentRow.id
+          );
+          const mappedConcurrent = this.mapFarmActivityRowToDto(
+            concurrentRow,
+            existingPhotos,
+            actor.locale,
+            true
+          );
+          return {
+            ...mappedConcurrent,
+            feedback: buildFarmerFeedback(
+              'FARM_ACTIVITY_RECORDED_SUCCESS',
+              actor.locale
+            ),
+          };
+        }
+      }
 
       // Process optional photo attachments via FILE_OBJECT_STORAGE port
       const savedPhotos: ActivityPhotoResponseDto[] = [];
@@ -1663,12 +1694,14 @@ export class CropActivityService {
     activityId: string,
     photoInput: ActivityPhotoAttachmentInputDto
   ): Promise<ActivityPhotoResponseDto> {
+    this.db.recordPhotoUploadAttempt();
     const fileName = this.assertNonEmptyText(
       photoInput.fileName,
       'photo file name',
       160
     );
     if (!photoInput.base64Content || photoInput.base64Content.trim() === '') {
+      this.db.recordFailedPhotoUpload('ERR_PHOTO_CONTENT_EMPTY');
       throwFarmerDomainError({
         status: HttpStatus.BAD_REQUEST,
         errorCode: 'ERR_PHOTO_CONTENT_EMPTY',
@@ -1681,6 +1714,7 @@ export class CropActivityService {
       .trim()
       .replace(/^data:[^;]+;base64,/, '');
     if (!strippedBase64) {
+      this.db.recordFailedPhotoUpload('ERR_PHOTO_CONTENT_EMPTY');
       throwFarmerDomainError({
         status: HttpStatus.BAD_REQUEST,
         errorCode: 'ERR_PHOTO_CONTENT_EMPTY',
@@ -1690,6 +1724,7 @@ export class CropActivityService {
     }
     const contentBuffer = Buffer.from(strippedBase64, 'base64');
     if (contentBuffer.byteLength === 0) {
+      this.db.recordFailedPhotoUpload('ERR_PHOTO_CONTENT_EMPTY');
       throwFarmerDomainError({
         status: HttpStatus.BAD_REQUEST,
         errorCode: 'ERR_PHOTO_CONTENT_EMPTY',
@@ -1813,6 +1848,7 @@ export class CropActivityService {
       };
     } catch (err) {
       if (err instanceof IntegrationAdapterError) {
+        this.db.recordFailedPhotoUpload(err.errorCode);
         throwFarmerDomainError({
           status:
             err.httpStatusEquivalent === 415
@@ -1824,6 +1860,7 @@ export class CropActivityService {
             'Please attach a valid JPEG, PNG, or WebP photo within the permitted file size limit.',
         });
       }
+      this.db.recordFailedPhotoUpload('ERR_PHOTO_UPLOAD_FAILED');
       throw err;
     }
   }
@@ -1867,7 +1904,28 @@ export class CropActivityService {
         const base64Str = Buffer.from(storedObj.content).toString('base64');
         previewDataUrl = `data:${r.mime_type};base64,${base64Str}`;
       } catch {
-        previewDataUrl = undefined;
+        const recovered = await this.db.recoverObjectBinaryIfMissing(
+          r.scoped_object_key
+        );
+        if (recovered) {
+          try {
+            await storagePort.putObject({
+              tenantId,
+              bucketPurpose: 'MEDIA_EVIDENCE',
+              objectKey: r.storage_object_key,
+              content: recovered,
+              mimeType: r.mime_type,
+              expectedSha256: r.sha256_checksum.trim(),
+              idempotencyKey: `recover-${r.id}`,
+            });
+          } catch {
+            // Ignore cache re-population error
+          }
+          const base64Str = Buffer.from(recovered).toString('base64');
+          previewDataUrl = `data:${r.mime_type};base64,${base64Str}`;
+        } else {
+          previewDataUrl = undefined;
+        }
       }
 
       const sizeNum = Number(r.size_bytes);
@@ -1949,7 +2007,10 @@ export class CropActivityService {
   }
 
   /**
-   * GC-02: Authenticated retrieval of persisted activity photo content from FILE_OBJECT_STORAGE.
+   * GC-02 / GC-05: Authenticated retrieval of persisted activity photo content from FILE_OBJECT_STORAGE
+   * with automatic Cloud Run instance-replacement recovery from Cloud SQL `public.storage_object_blobs`,
+   * missing-object detection (`ERR_STORAGE_OBJECT_BINARY_MISSING`), and SHA-256 integrity verification
+   * (`ERR_STORAGE_CHECKSUM_MISMATCH`).
    */
   public async getActivityPhotoContent(
     actor: RequestActorContext,
@@ -2016,16 +2077,81 @@ export class CropActivityService {
 
       const storagePort =
         this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
-      const storedObj = await storagePort.getObject({
-        tenantId: actor.tenantId,
-        bucketPurpose: 'MEDIA_EVIDENCE',
-        objectKey: photo.storage_object_key,
-      });
+      const expectedSha256 = photo.sha256_checksum.trim().toLowerCase();
+      let contentBytes: Uint8Array | null = null;
 
-      const computedSha256 = createHash('sha256')
-        .update(storedObj.content)
-        .digest('hex');
-      const base64Content = Buffer.from(storedObj.content).toString('base64');
+      try {
+        const storedObj = await storagePort.getObject({
+          tenantId: actor.tenantId,
+          bucketPurpose: 'MEDIA_EVIDENCE',
+          objectKey: photo.storage_object_key,
+        });
+        contentBytes = storedObj.content;
+      } catch {
+        const recovered = await this.db.recoverObjectBinaryIfMissing(
+          photo.scoped_object_key
+        );
+        if (recovered) {
+          contentBytes = recovered;
+          try {
+            await storagePort.putObject({
+              tenantId: actor.tenantId,
+              bucketPurpose: 'MEDIA_EVIDENCE',
+              objectKey: photo.storage_object_key,
+              content: recovered,
+              mimeType: photo.mime_type,
+              expectedSha256,
+              idempotencyKey: `recover-${photo.id}`,
+            });
+          } catch {
+            // Ignore cache re-population error
+          }
+        }
+      }
+
+      if (!contentBytes || contentBytes.byteLength === 0) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_STORAGE_OBJECT_BINARY_MISSING',
+          title: 'Photo Binary Missing from Object Storage',
+          farmerFriendlyDetail:
+            'The photo record exists, but its image binary could not be located in object storage or the recovery vault.',
+        });
+      }
+
+      let computedSha256 = createHash('sha256')
+        .update(contentBytes)
+        .digest('hex')
+        .toLowerCase();
+
+      if (computedSha256 !== expectedSha256) {
+        // Attempt self-healing from verified database blob / snapshot before failing
+        const recovered = await this.db.recoverObjectBinaryIfMissing(
+          photo.scoped_object_key
+        );
+        if (recovered) {
+          const recoveredSha = createHash('sha256')
+            .update(recovered)
+            .digest('hex')
+            .toLowerCase();
+          if (recoveredSha === expectedSha256) {
+            contentBytes = recovered;
+            computedSha256 = recoveredSha;
+          }
+        }
+      }
+
+      if (computedSha256 !== expectedSha256) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errorCode: 'ERR_STORAGE_CHECKSUM_MISMATCH',
+          title: 'Photo Checksum Verification Failed',
+          farmerFriendlyDetail:
+            'The stored photo binary failed SHA-256 integrity verification against its recorded database checksum.',
+        });
+      }
+
+      const base64Content = Buffer.from(contentBytes).toString('base64');
       const sizeNum = Number(photo.size_bytes);
 
       return {
@@ -2037,7 +2163,7 @@ export class CropActivityService {
         sizeBytes: sizeNum,
         fileSizeBytes: sizeNum,
         sha256Checksum: photo.sha256_checksum,
-        sha256Verified: computedSha256 === photo.sha256_checksum,
+        sha256Verified: computedSha256 === expectedSha256,
         storageObjectKey: photo.storage_object_key,
         scopedObjectKey: photo.scoped_object_key,
         caption: photo.caption,

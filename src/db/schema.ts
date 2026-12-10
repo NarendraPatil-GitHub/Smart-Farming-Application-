@@ -1,5 +1,7 @@
+import { sql } from 'drizzle-orm';
 import {
   pgTable,
+  pgPolicy,
   uuid,
   varchar,
   integer,
@@ -57,8 +59,14 @@ export const tenants = pgTable(
   },
   (table) => ({
     tenantsTenantCodeKey: unique('tenants_tenant_code_key').on(table.tenantCode),
+    rlsTenantsIsolation: pgPolicy('rls_tenants_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`id = public.app_current_tenant_id()`,
+      withCheck: sql`id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const tenantEntitlements = pgTable(
   'tenant_entitlements',
@@ -78,8 +86,14 @@ export const tenantEntitlements = pgTable(
   },
   (table) => ({
     tenantEntitlementsTenantIdKey: unique('tenant_entitlements_tenant_id_key').on(table.tenantId),
+    rlsTenantEntitlementsIsolation: pgPolicy('rls_tenant_entitlements_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const userIdentities = pgTable(
   'user_identities',
@@ -119,14 +133,20 @@ export const userAccounts = pgTable(
     archivedAt: timestamp('archived_at', { withTimezone: true }),
   },
   (table) => ({
-    pk: primaryKey({ columns: [table.tenantId, table.id] }),
-    uqUserAccountsTenantId: unique('uq_user_accounts_tenant_id').on(table.tenantId, table.id),
+    pk: primaryKey({ columns: [table.id, table.tenantId] }),
+    uqUserAccountsTenantId: unique('uq_user_accounts_tenant_id').on(table.id, table.tenantId),
     uqUserAccountsTenantPublicDisplayId: unique('uq_user_accounts_tenant_public_display_id').on(
-      table.tenantId,
-      table.publicDisplayId
+      table.publicDisplayId,
+      table.tenantId
     ),
+    rlsUserAccountsIsolation: pgPolicy('rls_user_accounts_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const tenantMemberships = pgTable(
   'tenant_memberships',
@@ -145,8 +165,14 @@ export const tenantMemberships = pgTable(
   },
   (table) => ({
     uqTenantMembershipsTenantUser: unique('uq_tenant_memberships_tenant_user').on(table.tenantId, table.userId),
+    rlsTenantMembershipsIsolation: pgPolicy('rls_tenant_memberships_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const authSessions = pgTable(
   'auth_sessions',
@@ -197,10 +223,16 @@ export const farms = pgTable(
   },
   (table) => ({
     farmsPublicDisplayIdKey: unique('farms_public_display_id_key').on(table.publicDisplayId),
-    uqFarmsTenantCode: unique('uq_farms_tenant_code').on(table.tenantId, table.farmCode),
-    uqFarmsTenantId: unique('uq_farms_tenant_id').on(table.tenantId, table.id),
+    uqFarmsTenantCode: unique('uq_farms_tenant_code').on(table.farmCode, table.tenantId),
+    uqFarmsTenantId: unique('uq_farms_tenant_id').on(table.id, table.tenantId),
+    rlsFarmsIsolation: pgPolicy('rls_farms_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const farmManagementAssignments = pgTable(
   'farm_management_assignments',
@@ -213,7 +245,7 @@ export const farmManagementAssignments = pgTable(
     canAccessOperationalData: boolean('can_access_operational_data').default(true).notNull(),
     canAccessFinancialData: boolean('can_access_financial_data').default(false).notNull(),
     canModifyParcelsAndPlots: boolean('can_modify_parcels_and_plots').default(false).notNull(),
-    validFrom: date('valid_from').notNull(),
+    validFrom: date('valid_from').defaultNow().notNull(),
     validTo: date('valid_to'),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     status: varchar('status', { length: 24 }).default('ACTIVE').notNull(),
@@ -224,9 +256,15 @@ export const farmManagementAssignments = pgTable(
     relationshipLabel: varchar('relationship_label', { length: 64 }),
   },
   (table) => ({
-    uqFarmAssignmentsTenantId: unique('uq_farm_assignments_tenant_id').on(table.tenantId, table.id),
+    uqFarmAssignmentsTenantId: unique('uq_farm_assignments_tenant_id').on(table.id, table.tenantId),
+    rlsFarmAssignmentsIsolation: pgPolicy('rls_farm_assignments_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const landParcels = pgTable(
   'land_parcels',
@@ -267,10 +305,16 @@ export const landParcels = pgTable(
   },
   (table) => ({
     landParcelsPublicDisplayIdKey: unique('land_parcels_public_display_id_key').on(table.publicDisplayId),
-    uqLandParcelsTenantCode: unique('uq_land_parcels_tenant_code').on(table.tenantId, table.parcelCode),
-    uqLandParcelsTenantId: unique('uq_land_parcels_tenant_id').on(table.tenantId, table.id),
+    uqLandParcelsTenantCode: unique('uq_land_parcels_tenant_code').on(table.parcelCode, table.tenantId),
+    uqLandParcelsTenantId: unique('uq_land_parcels_tenant_id').on(table.id, table.tenantId),
+    rlsLandParcelsIsolation: pgPolicy('rls_land_parcels_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const landRelationships = pgTable(
   'land_relationships',
@@ -281,19 +325,25 @@ export const landRelationships = pgTable(
     holderUserId: uuid('holder_user_id'),
     holderDisplayName: varchar('holder_display_name', { length: 160 }).notNull(),
     relationshipType: varchar('relationship_type', { length: 32 }).notNull(),
-    ownershipSharePct: numeric('ownership_share_pct', { precision: 5, scale: 2 }).notNull(),
+    ownershipSharePct: numeric('ownership_share_pct', { precision: 5, scale: 2 }).default('100.00').notNull(),
     grantsOperationalAccess: boolean('grants_operational_access').default(false).notNull(),
     grantsFinancialAccess: boolean('grants_financial_access').default(false).notNull(),
     verificationStatus: varchar('verification_status', { length: 24 }).default('PENDING_DOCS').notNull(),
-    validFrom: date('valid_from').notNull(),
+    validFrom: date('valid_from').defaultNow().notNull(),
     validTo: date('valid_to'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({
-    uqLandRelationshipsTenantId: unique('uq_land_relationships_tenant_id').on(table.tenantId, table.id),
+    uqLandRelationshipsTenantId: unique('uq_land_relationships_tenant_id').on(table.id, table.tenantId),
+    rlsLandRelationshipsIsolation: pgPolicy('rls_land_relationships_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const plots = pgTable(
   'plots',
@@ -327,10 +377,16 @@ export const plots = pgTable(
   },
   (table) => ({
     plotsPublicDisplayIdKey: unique('plots_public_display_id_key').on(table.publicDisplayId),
-    uqPlotsTenantCode: unique('uq_plots_tenant_code').on(table.tenantId, table.plotCode),
-    uqPlotsTenantId: unique('uq_plots_tenant_id').on(table.tenantId, table.id),
+    uqPlotsTenantCode: unique('uq_plots_tenant_code').on(table.plotCode, table.tenantId),
+    uqPlotsTenantId: unique('uq_plots_tenant_id').on(table.id, table.tenantId),
+    rlsPlotsIsolation: pgPolicy('rls_plots_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const cropCycles = pgTable(
   'crop_cycles',
@@ -358,10 +414,16 @@ export const cropCycles = pgTable(
   },
   (table) => ({
     cropCyclesPublicDisplayIdKey: unique('crop_cycles_public_display_id_key').on(table.publicDisplayId),
-    uqCropCyclesTenantCode: unique('uq_crop_cycles_tenant_code').on(table.tenantId, table.cropCycleCode),
-    uqCropCyclesTenantId: unique('uq_crop_cycles_tenant_id').on(table.tenantId, table.id),
+    uqCropCyclesTenantCode: unique('uq_crop_cycles_tenant_code').on(table.cropCycleCode, table.tenantId),
+    uqCropCyclesTenantId: unique('uq_crop_cycles_tenant_id').on(table.id, table.tenantId),
+    rlsCropCyclesIsolation: pgPolicy('rls_crop_cycles_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const farmActivities = pgTable(
   'farm_activities',
@@ -375,8 +437,8 @@ export const farmActivities = pgTable(
     activityScope: varchar('activity_scope', { length: 24 }).default('PLOT_SPECIFIC').notNull(),
     clientActivityId: varchar('client_activity_id', { length: 96 }).notNull(),
     activityType: varchar('activity_type', { length: 48 }).notNull(),
-    activityAt: timestamp('activity_at', { withTimezone: true }).notNull(),
-    activityDate: date('activity_date').notNull(),
+    activityAt: timestamp('activity_at', { withTimezone: true }).defaultNow().notNull(),
+    activityDate: date('activity_date').defaultNow().notNull(),
     descriptionNotes: text('description_notes'),
     quantity: numeric('quantity', { precision: 12, scale: 3 }),
     unit: varchar('unit', { length: 32 }),
@@ -397,12 +459,18 @@ export const farmActivities = pgTable(
   },
   (table) => ({
     uqFarmActivitiesClientIdempotency: unique('uq_farm_activities_client_idempotency').on(
-      table.tenantId,
-      table.clientActivityId
+      table.clientActivityId,
+      table.tenantId
     ),
-    uqFarmActivitiesTenantId: unique('uq_farm_activities_tenant_id').on(table.tenantId, table.id),
+    uqFarmActivitiesTenantId: unique('uq_farm_activities_tenant_id').on(table.id, table.tenantId),
+    rlsFarmActivitiesIsolation: pgPolicy('rls_farm_activities_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const farmActivityPhotos = pgTable(
   'farm_activity_photos',
@@ -421,9 +489,15 @@ export const farmActivityPhotos = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({
-    uqFarmActivityPhotosTenantId: unique('uq_farm_activity_photos_tenant_id').on(table.tenantId, table.id),
+    uqFarmActivityPhotosTenantId: unique('uq_farm_activity_photos_tenant_id').on(table.id, table.tenantId),
+    rlsFarmActivityPhotosIsolation: pgPolicy('rls_farm_activity_photos_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const harvestRecords = pgTable(
   'harvest_records',
@@ -451,7 +525,7 @@ export const harvestRecords = pgTable(
     harvestingMethod: varchar('harvesting_method', { length: 48 }),
     labourCount: integer('labour_count'),
     harvestCostInr: numeric('harvest_cost_inr', { precision: 12, scale: 2 }),
-    harvestNotes: text('harvest_notes').notNull(),
+    harvestNotes: text('harvest_notes').default('').notNull(),
     additionalNotes: text('additional_notes'),
     linkedFarmActivityId: uuid('linked_farm_activity_id'),
     syncStatus: varchar('sync_status', { length: 24 }).default('SYNCHRONIZED').notNull(),
@@ -463,13 +537,19 @@ export const harvestRecords = pgTable(
   (table) => ({
     harvestRecordsPublicDisplayIdKey: unique('harvest_records_public_display_id_key').on(table.publicDisplayId),
     uqHarvestRecordsClientIdempotency: unique('uq_harvest_records_client_idempotency').on(
-      table.tenantId,
-      table.clientHarvestId
+      table.clientHarvestId,
+      table.tenantId
     ),
-    uqHarvestRecordsTenantCode: unique('uq_harvest_records_tenant_code').on(table.tenantId, table.harvestCode),
-    uqHarvestRecordsTenantId: unique('uq_harvest_records_tenant_id').on(table.tenantId, table.id),
+    uqHarvestRecordsTenantCode: unique('uq_harvest_records_tenant_code').on(table.harvestCode, table.tenantId),
+    uqHarvestRecordsTenantId: unique('uq_harvest_records_tenant_id').on(table.id, table.tenantId),
+    rlsHarvestRecordsIsolation: pgPolicy('rls_harvest_records_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const harvestRecordPhotos = pgTable(
   'harvest_record_photos',
@@ -488,9 +568,15 @@ export const harvestRecordPhotos = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({
-    uqHarvestRecordPhotosTenantId: unique('uq_harvest_record_photos_tenant_id').on(table.tenantId, table.id),
+    uqHarvestRecordPhotosTenantId: unique('uq_harvest_record_photos_tenant_id').on(table.id, table.tenantId),
+    rlsHarvestRecordPhotosIsolation: pgPolicy('rls_harvest_record_photos_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const produceLots = pgTable(
   'produce_lots',
@@ -533,11 +619,17 @@ export const produceLots = pgTable(
     version: integer('version').default(1).notNull(),
   },
   (table) => ({
-    uqProduceLotsClientIdempotency: unique('uq_produce_lots_client_idempotency').on(table.tenantId, table.clientLotId),
-    uqProduceLotsTenantCode: unique('uq_produce_lots_tenant_code').on(table.tenantId, table.lotCode),
-    uqProduceLotsTenantId: unique('uq_produce_lots_tenant_id').on(table.tenantId, table.id),
+    uqProduceLotsClientIdempotency: unique('uq_produce_lots_client_idempotency').on(table.clientLotId, table.tenantId),
+    uqProduceLotsTenantCode: unique('uq_produce_lots_tenant_code').on(table.lotCode, table.tenantId),
+    uqProduceLotsTenantId: unique('uq_produce_lots_tenant_id').on(table.id, table.tenantId),
+    rlsProduceLotsIsolation: pgPolicy('rls_produce_lots_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const produceLotPhotos = pgTable(
   'produce_lot_photos',
@@ -556,9 +648,15 @@ export const produceLotPhotos = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({
-    uqProduceLotPhotosTenantId: unique('uq_produce_lot_photos_tenant_id').on(table.tenantId, table.id),
+    uqProduceLotPhotosTenantId: unique('uq_produce_lot_photos_tenant_id').on(table.id, table.tenantId),
+    rlsProduceLotPhotosIsolation: pgPolicy('rls_produce_lot_photos_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
   })
-);
+).enableRLS();
 
 export const storageObjectBlobs = pgTable('storage_object_blobs', {
   scopedObjectKey: varchar('scoped_object_key', { length: 320 }).primaryKey(),
@@ -596,15 +694,75 @@ export const systemBackupManifests = pgTable('system_backup_manifests', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
-export const domainAuditEvents = pgTable('domain_audit_events', {
-  id: uuid('id').primaryKey(),
-  tenantId: uuid('tenant_id').notNull(),
-  actorUserId: uuid('actor_user_id').notNull(),
-  entityType: varchar('entity_type', { length: 48 }).notNull(),
-  entityId: uuid('entity_id').notNull(),
-  actionType: varchar('action_type', { length: 64 }).notNull(),
-  summaryText: varchar('summary_text', { length: 255 }).notNull(),
-  payloadJson: jsonb('payload_json').notNull(),
-  eventSha256: char('event_sha256', { length: 64 }).notNull(),
-  occurredAt: timestamp('occurred_at', { withTimezone: true }).defaultNow().notNull(),
+export const domainAuditEvents = pgTable(
+  'domain_audit_events',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull(),
+    actorUserId: uuid('actor_user_id').notNull(),
+    entityType: varchar('entity_type', { length: 48 }).notNull(),
+    entityId: uuid('entity_id').notNull(),
+    actionType: varchar('action_type', { length: 64 }).notNull(),
+    summaryText: varchar('summary_text', { length: 255 }).notNull(),
+    payloadJson: jsonb('payload_json').default({}).notNull(),
+    eventSha256: char('event_sha256', { length: 64 }).notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  () => ({
+    rlsDomainAuditEventsIsolation: pgPolicy('rls_domain_audit_events_isolation', {
+      for: 'all',
+      to: 'public',
+      using: sql`tenant_id = public.app_current_tenant_id()`,
+      withCheck: sql`tenant_id = public.app_current_tenant_id()`,
+    }),
+  })
+).enableRLS();
+
+export const externalBackupArchives = pgTable('external_backup_archives', {
+  backupCode: varchar('backup_code', { length: 96 }).primaryKey(),
+  archiveKind: varchar('archive_kind', { length: 32 }).notNull(),
+  provider: varchar('provider', { length: 64 }).notNull(),
+  bucketName: varchar('bucket_name', { length: 128 }).notNull(),
+  region: varchar('region', { length: 32 }).notNull(),
+  objectName: varchar('object_name', { length: 255 }).notNull(),
+  storageClass: varchar('storage_class', { length: 32 }).default('STANDARD').notNull(),
+  encryptionAlgorithm: varchar('encryption_algorithm', { length: 32 }).default('AES-256-GCM').notNull(),
+  sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+  sha256Checksum: char('sha256_checksum', { length: 64 }).notNull(),
+  md5Base64: varchar('md5_base64', { length: 48 }).notNull(),
+  remoteChecksumVerified: boolean('remote_checksum_verified').default(true).notNull(),
+  gcsObjectUploaded: boolean('gcs_object_uploaded').default(false).notNull(),
+  gcsGenerationId: varchar('gcs_generation_id', { length: 64 }),
+  retentionDays: integer('retention_days').default(30).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  serviceAccountEmail: varchar('service_account_email', { length: 160 }).notNull(),
+  manifestMetadata: jsonb('manifest_metadata').default({}).notNull(),
+  encryptedPayloadText: text('encrypted_payload_text').notNull(),
+  uploadedAt: timestamp('uploaded_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const scheduledBackupExecutions = pgTable('scheduled_backup_executions', {
+  scheduleSlotKey: varchar('schedule_slot_key', { length: 96 }).primaryKey(),
+  executionId: varchar('execution_id', { length: 96 }).notNull(),
+  triggerSource: varchar('trigger_source', { length: 64 }).notNull(),
+  status: varchar('status', { length: 32 }).notNull(),
+  attemptCount: integer('attempt_count').default(1).notNull(),
+  dbBackupCode: varchar('db_backup_code', { length: 96 }),
+  mediaBackupCode: varchar('media_backup_code', { length: 96 }),
+  startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  errorMessage: text('error_message'),
+  executionSummary: jsonb('execution_summary').default({}).notNull(),
+});
+
+export const backupFailureAlerts = pgTable('backup_failure_alerts', {
+  alertId: varchar('alert_id', { length: 96 }).primaryKey(),
+  scheduleSlotKey: varchar('schedule_slot_key', { length: 96 }).notNull(),
+  triggerSource: varchar('trigger_source', { length: 64 }).notNull(),
+  alertSeverity: varchar('alert_severity', { length: 24 }).default('CRITICAL').notNull(),
+  errorCode: varchar('error_code', { length: 64 }).notNull(),
+  errorMessage: text('error_message').notNull(),
+  attemptCount: integer('attempt_count').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+

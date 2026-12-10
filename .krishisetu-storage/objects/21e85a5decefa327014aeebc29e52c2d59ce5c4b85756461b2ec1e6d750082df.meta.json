@@ -1,0 +1,23 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-21e85a5decef",
+  "latencyMs": 0,
+  "tenantId": "01a2574d-66cb-7f35-9bc1-bb271bdf3d32",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a2574d-66cb-7f35-9bc1-bb271bdf3d32/activities/01a2574d-810d-741f-9707-591adbc87cb0/01a2574d-81d9-7002-aec6-5394b01fac48-drip-valve-pressure.png",
+  "sizeBytes": 70,
+  "mimeType": "image/png",
+  "sha256Checksum": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+  "eTag": "\"6b7fa434f92a8b80aab02d9bf1a12e49\"",
+  "createdAtIso": "2026-12-08 20:17:07.389968+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "activityId": "01a2574d-810d-741f-9707-591adbc87cb0",
+    "uploadedByUserId": "01a2574d-66cb-7f36-b6d1-f10decc0c1ef"
+  }
+}

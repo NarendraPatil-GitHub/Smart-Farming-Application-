@@ -368,8 +368,13 @@ export function App(props: KrishiSetuAppProps) {
   };
 
   const loadAllWorkspaceData = useCallback(
-    async (activeSession: ActiveFarmerSession) => {
-      setIsLoadingData(true);
+    async (
+      activeSession: ActiveFarmerSession,
+      options?: { silent?: boolean }
+    ) => {
+      if (!options?.silent) {
+        setIsLoadingData(true);
+      }
       try {
         await apiClient.ensureSessionReady(activeSession);
         const [
@@ -1073,7 +1078,10 @@ export function App(props: KrishiSetuAppProps) {
         notes: farmNotesInput.trim() || undefined,
       });
 
-      await loadAllWorkspaceData(session);
+      setFarms((prev) => [
+        created,
+        ...prev.filter((f) => f.farmId !== created.farmId),
+      ]);
       setSelectedFarmId(created.farmId);
       setActiveModal(null);
       setActiveScreen('FARM_DETAIL');
@@ -1084,6 +1092,7 @@ export function App(props: KrishiSetuAppProps) {
           created.feedback?.nextStepHint ??
           `Your farm "${created.farmName}" has been saved. Next step: add your 7/12 land parcel.`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1140,7 +1149,9 @@ export function App(props: KrishiSetuAppProps) {
         notes: farmNotesInput.trim(),
       });
 
-      await loadAllWorkspaceData(session);
+      setFarms((prev) =>
+        prev.map((f) => (f.farmId === updated.farmId ? updated : f))
+      );
       setActiveModal(null);
       setBannerMessage({
         type: 'success',
@@ -1149,6 +1160,7 @@ export function App(props: KrishiSetuAppProps) {
           updated.feedback?.nextStepHint ??
           `Updated details for "${updated.farmName}".`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1211,7 +1223,10 @@ export function App(props: KrishiSetuAppProps) {
         grantLandownerFinancialAccess: parcelGrantFinancial,
       });
 
-      await loadAllWorkspaceData(session);
+      setParcels((prev) => [
+        created,
+        ...prev.filter((p) => p.parcelId !== created.parcelId),
+      ]);
       setSelectedFarmId(parentFarm.farmId);
       setSelectedParcelId(created.parcelId);
       setActiveModal(null);
@@ -1223,6 +1238,7 @@ export function App(props: KrishiSetuAppProps) {
           created.feedback?.nextStepHint ??
           `Saved "${created.parcelName}" (Survey/Gat ${created.surveyOrGatNumber}). You can now add cultivation plots.`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1283,7 +1299,9 @@ export function App(props: KrishiSetuAppProps) {
         }
       );
 
-      await loadAllWorkspaceData(session);
+      setParcels((prev) =>
+        prev.map((p) => (p.parcelId === updated.parcelId ? updated : p))
+      );
       setActiveModal(null);
       setBannerMessage({
         type: 'success',
@@ -1292,6 +1310,7 @@ export function App(props: KrishiSetuAppProps) {
           updated.feedback?.nextStepHint ??
           `Updated "${updated.parcelName}" (Survey/Gat ${updated.surveyOrGatNumber}).`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1322,7 +1341,9 @@ export function App(props: KrishiSetuAppProps) {
         targetLifecycleStatus: targetStatus,
         disputeReason: disputeNote,
       });
-      await loadAllWorkspaceData(session);
+      setParcels((prev) =>
+        prev.map((p) => (p.parcelId === updated.parcelId ? updated : p))
+      );
       setBannerMessage({
         type: 'success',
         title: updated.feedback?.message ?? 'Land Status Updated',
@@ -1330,6 +1351,7 @@ export function App(props: KrishiSetuAppProps) {
           updated.feedback?.nextStepHint ??
           `Land status updated to ${updated.farmerFriendlyStatusBadge}.`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1431,7 +1453,10 @@ export function App(props: KrishiSetuAppProps) {
           plotStatusInput === 'ARCHIVED' ? 'ACTIVE' : plotStatusInput,
       });
 
-      await loadAllWorkspaceData(session);
+      setPlots((prev) => [
+        created,
+        ...prev.filter((p) => p.plotId !== created.plotId),
+      ]);
       setSelectedFarmId(parentParcelForPlotModal.farmId);
       setSelectedParcelId(parentParcelForPlotModal.parcelId);
       setActiveModal(null);
@@ -1443,6 +1468,7 @@ export function App(props: KrishiSetuAppProps) {
           created.feedback?.nextStepHint ??
           `Created plot "${created.plotName}" (${created.computedAreaHectares} ha).`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1508,7 +1534,9 @@ export function App(props: KrishiSetuAppProps) {
         plotStatus: plotStatusInput,
       });
 
-      await loadAllWorkspaceData(session);
+      setPlots((prev) =>
+        prev.map((p) => (p.plotId === updated.plotId ? updated : p))
+      );
       setActiveModal(null);
       setEditingPlotId(null);
       setBannerMessage({
@@ -1518,6 +1546,7 @@ export function App(props: KrishiSetuAppProps) {
           updated.feedback?.nextStepHint ??
           `Updated plot "${updated.plotName}" (${updated.farmerFriendlyStatusLabel}).`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1574,7 +1603,10 @@ export function App(props: KrishiSetuAppProps) {
     setBannerMessage(null);
     try {
       const created = await apiClient.createCropCycle(session, dto);
-      await loadAllWorkspaceData(session);
+      setCropCycles((prev) => [
+        created,
+        ...prev.filter((c) => c.cropCycleId !== created.cropCycleId),
+      ]);
       setActiveModal(null);
       setBannerMessage({
         type: 'success',
@@ -1583,6 +1615,7 @@ export function App(props: KrishiSetuAppProps) {
           created.feedback?.nextStepHint ??
           `Started "${created.cropName}" (${created.farmerFriendlyStatusLabel}). You can now record farming activities.`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1625,7 +1658,10 @@ export function App(props: KrishiSetuAppProps) {
 
     try {
       const created = await apiClient.recordActivity(session, dto);
-      await loadAllWorkspaceData(session);
+      setActivities((prev) => [
+        created,
+        ...prev.filter((a) => a.activityId !== created.activityId),
+      ]);
       setActiveModal(null);
       setBannerMessage({
         type: 'success',
@@ -1634,6 +1670,7 @@ export function App(props: KrishiSetuAppProps) {
           created.feedback?.nextStepHint ??
           `Recorded ${created.farmerFriendlyTypeLabel} on ${created.activityDate}.`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1657,7 +1694,11 @@ export function App(props: KrishiSetuAppProps) {
     setBannerMessage(null);
     try {
       const completed = await apiClient.completeCropCycle(session, cropCycleId);
-      await loadAllWorkspaceData(session);
+      setCropCycles((prev) =>
+        prev.map((c) =>
+          c.cropCycleId === completed.cropCycleId ? completed : c
+        )
+      );
       setBannerMessage({
         type: 'success',
         title: completed.feedback?.message ?? 'Harvest Completed',
@@ -1665,6 +1706,7 @@ export function App(props: KrishiSetuAppProps) {
           completed.feedback?.nextStepHint ??
           `Crop "${completed.cropName}" marked as completed. The plot is ready for the next season.`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1693,7 +1735,7 @@ export function App(props: KrishiSetuAppProps) {
         await apiClient.recordActivity(session, item.payload);
         removePendingOfflineActivity(session.tenantId, item.clientActivityId);
       }
-      await loadAllWorkspaceData(session);
+      await loadAllWorkspaceData(session, { silent: true });
       setBannerMessage({
         type: 'success',
         title: 'Offline Activities Synchronized',
@@ -1792,7 +1834,9 @@ export function App(props: KrishiSetuAppProps) {
             photos: dto.photos,
           }
         );
-        await loadAllWorkspaceData(session);
+        setHarvests((prev) =>
+          prev.map((h) => (h.harvestId === updated.harvestId ? updated : h))
+        );
         setEditingHarvest(null);
         setActiveModal(null);
         setBannerMessage({
@@ -1802,6 +1846,7 @@ export function App(props: KrishiSetuAppProps) {
             updated.feedback?.nextStepHint ??
             `Updated harvest record for ${updated.cropName}.`,
         });
+        void loadAllWorkspaceData(session, { silent: true });
         return updated;
       } catch (err) {
         setBannerMessage({
@@ -1839,7 +1884,10 @@ export function App(props: KrishiSetuAppProps) {
 
     try {
       const created = await apiClient.createHarvest(session, dto);
-      await loadAllWorkspaceData(session);
+      setHarvests((prev) => [
+        created,
+        ...prev.filter((h) => h.harvestId !== created.harvestId),
+      ]);
       setBannerMessage({
         type: 'success',
         title: created.feedback?.message ?? 'Harvest Recorded',
@@ -1847,6 +1895,7 @@ export function App(props: KrishiSetuAppProps) {
           created.feedback?.nextStepHint ??
           `Recorded ${created.quantity} ${created.unit} of ${created.cropName}.`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
       return created;
     } catch (err) {
       setBannerMessage({
@@ -1874,7 +1923,10 @@ export function App(props: KrishiSetuAppProps) {
     setBannerMessage(null);
     try {
       const created = await apiClient.createProduceLot(session, dto);
-      await loadAllWorkspaceData(session);
+      setProduceLots((prev) => [
+        created,
+        ...prev.filter((l) => l.lotId !== created.lotId),
+      ]);
       setActiveModal(null);
       setBannerMessage({
         type: 'success',
@@ -1883,6 +1935,7 @@ export function App(props: KrishiSetuAppProps) {
           created.feedback?.nextStepHint ??
           `Created lot ${created.publicDisplayId} (${created.quantity} ${created.unit}).`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1909,7 +1962,9 @@ export function App(props: KrishiSetuAppProps) {
     setBannerMessage(null);
     try {
       const updated = await apiClient.updateProduceLot(session, lotId, dto);
-      await loadAllWorkspaceData(session);
+      setProduceLots((prev) =>
+        prev.map((l) => (l.lotId === updated.lotId ? updated : l))
+      );
       setEditingProduceLot(null);
       setActiveModal(null);
       setBannerMessage({
@@ -1919,6 +1974,7 @@ export function App(props: KrishiSetuAppProps) {
           updated.feedback?.nextStepHint ??
           `Updated lot ${updated.publicDisplayId} (${updated.farmerFriendlyStatusLabel}).`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1949,7 +2005,9 @@ export function App(props: KrishiSetuAppProps) {
         lotId,
         dto
       );
-      await loadAllWorkspaceData(session);
+      setProduceLots((prev) =>
+        prev.map((l) => (l.lotId === updated.lotId ? updated : l))
+      );
       setStorageTargetLot(null);
       setActiveModal(null);
       setBannerMessage({
@@ -1959,6 +2017,7 @@ export function App(props: KrishiSetuAppProps) {
           updated.feedback?.nextStepHint ??
           `Saved storage information for ${updated.publicDisplayId}.`,
       });
+      void loadAllWorkspaceData(session, { silent: true });
     } catch (err) {
       setBannerMessage({
         type: 'error',

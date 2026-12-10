@@ -4,6 +4,7 @@ export default defineConfig({
   schema: './src/db/schema.ts',
   out: './drizzle',
   dialect: 'postgresql',
+  schemaFilter: ['public'],
   extensionsFilters: ['postgis'],
   dbCredentials: {
     user: process.env.SQL_ADMIN_USER,

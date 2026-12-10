@@ -4,6 +4,7 @@ import { IntegrationsModule } from '../integrations/integrations.module';
 import { FoundationConfigService } from './config/foundation-config.service';
 import { BackupRecoveryService } from './database/backup-recovery.service';
 import { DatabaseFoundationService } from './database/database-foundation.service';
+import { ExternalBackupStorageService } from './database/external-backup-storage.service';
 import { MigrationRunnerService } from './database/migration-runner.service';
 import { HealthController } from './health/health.controller';
 import { ProductionSafetyGuardService } from './security/production-safety-guard.service';
@@ -32,6 +33,7 @@ export class FoundationModule {
         ProductionSafetyGuardService,
         DatabaseFoundationService,
         MigrationRunnerService,
+        ExternalBackupStorageService,
         BackupRecoveryService,
       ],
       exports: [
@@ -39,6 +41,7 @@ export class FoundationModule {
         ProductionSafetyGuardService,
         DatabaseFoundationService,
         MigrationRunnerService,
+        ExternalBackupStorageService,
         BackupRecoveryService,
         integrationsDynamicModule,
         CoreDomainModule,

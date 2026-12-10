@@ -1,0 +1,23 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-c39600a144aa",
+  "latencyMs": 0,
+  "tenantId": "01a2573d-19c3-7f33-8802-19b76beed47c",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a2573d-19c3-7f33-8802-19b76beed47c/activities/01a2573d-33c2-74a4-9036-b276ef750001/01a2573d-348b-7acc-a0d6-33fed6c0a103-instance-a-upload.png",
+  "sizeBytes": 70,
+  "mimeType": "image/png",
+  "sha256Checksum": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+  "eTag": "\"6b7fa434f92a8b80aab02d9bf1a12e49\"",
+  "createdAtIso": "2026-12-08 19:59:19.018175+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "activityId": "01a2573d-33c2-74a4-9036-b276ef750001",
+    "uploadedByUserId": "01a2573d-19c3-7f34-a932-99bc4521af34"
+  }
+}

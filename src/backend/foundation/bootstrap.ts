@@ -27,6 +27,7 @@ export async function createFoundationApp(
   app.use(json({ limit: '25mb' }));
   app.use(urlencoded({ limit: '25mb', extended: true }));
   app.useGlobalFilters(new Rfc9457ProblemDetailsFilter());
+  app.enableShutdownHooks();
   await app.init();
   return app;
 }

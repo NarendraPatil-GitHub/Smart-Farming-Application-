@@ -1,20 +1,35 @@
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
+  Body,
   Controller,
   Get,
   Headers,
+  HttpCode,
   HttpException,
   HttpStatus,
   Inject,
+  Post,
   Query,
 } from '@nestjs/common';
 import { FoundationConfigService } from '../config/foundation-config.service';
 import {
+  BackupRecoveryService,
+  BackupTelemetryStatus,
+  IndependentScheduledBackupJobResult,
+  ScheduleHealthProbeResult,
+} from '../database/backup-recovery.service';
+import {
   DatabaseCapabilityReport,
   DatabaseCapacityUsageReport,
   DatabaseFoundationService,
+  OperationalTelemetryMetrics,
+  PhotoStorageIntegrityReport,
 } from '../database/database-foundation.service';
+import {
+  ExternalBackupStorageService,
+  ExternalBackupCostAndConfigReport,
+} from '../database/external-backup-storage.service';
 import {
   MigrationRunnerService,
   MigrationSummaryReport,
@@ -40,7 +55,7 @@ export interface PublicReadinessResponse {
 }
 
 export interface SafePersistenceDiagnosticsResponse {
-  readonly status: 'HEALTHY';
+  readonly status: 'HEALTHY' | 'WARNING' | 'CRITICAL';
   readonly databaseConnectivity: 'UP';
   readonly storageConnectivity: 'UP';
   readonly migrationStatus: {
@@ -61,12 +76,65 @@ export interface SafePersistenceDiagnosticsResponse {
     readonly durableMirrorStorageWritable: boolean;
     readonly databaseBlobTableReady: boolean;
   };
-  readonly databaseCapacityMonitoring?: DatabaseCapacityUsageReport;
-  readonly latestBackupStatus?: {
+  readonly databaseCapacityMonitoring: Omit<
+    DatabaseCapacityUsageReport,
+    'databaseName'
+  >;
+  readonly latestBackupStatus: {
     readonly backupCount: number;
     readonly latestBackupCode: string | null;
     readonly latestBackupCreatedAtIso: string | null;
     readonly latestBackupRestoreVerified: boolean;
+    readonly backupSuccessCount: number;
+    readonly backupFailureCount: number;
+    readonly lastBackupAttemptAtIso: string | null;
+    readonly lastBackupAttemptStatus: 'SUCCESS' | 'FAILED' | 'NONE';
+    readonly independentMediaBackupCount: number;
+    readonly lastMediaBackupCode: string | null;
+    readonly lastMediaBackupAtIso: string | null;
+    readonly scheduledBackupActive: boolean;
+    readonly scheduledBackupIntervalMinutes: number;
+    readonly scheduledOrchestrationMode:
+      | 'EXTERNAL_CLOUD_RUN_JOB_AND_CLOUD_SCHEDULER'
+      | 'IN_PROCESS_TIMER';
+    readonly inProcessTimerActive: boolean;
+    readonly scaleToZeroCompatible: boolean;
+  };
+  readonly externalBackupStorage: {
+    readonly externalOffContainerStorageActive: boolean;
+    readonly region: string;
+    readonly storageClass: string;
+    readonly totalExternalArchivesCount: number;
+    readonly remoteChecksumVerificationEnforced: boolean;
+    readonly publicUrlExposureAllowed: false;
+    readonly encryptionAlgorithm: 'AES-256-GCM';
+    readonly localContainerFilesRole: 'EPHEMERAL_STAGING_CACHE_ONLY';
+  };
+  readonly scheduleHealth: ScheduleHealthProbeResult;
+  readonly operationalIntegrityChecks: {
+    readonly databaseConnectivity: 'UP';
+    readonly migrationVersion: string | null;
+    readonly databaseStorageUtilizationPct: number;
+    readonly failedDatabaseTransactionsCount: number;
+    readonly lastFailedTransactionAtIso: string | null;
+    readonly lastFailedTransactionErrorCode: string | null;
+    readonly totalTransactionsExecuted: number;
+    readonly failedPhotoUploadsCount: number;
+    readonly lastFailedPhotoUploadAtIso: string | null;
+    readonly lastFailedPhotoUploadErrorCode: string | null;
+    readonly totalPhotoUploadsAttempted: number;
+    readonly missingPhotoBinariesCount: number;
+    readonly verifiedPhotoBinariesCount: number;
+    readonly totalReferencedPhotos: number;
+    readonly photoChecksumMismatchCount: number;
+    readonly photoStorageIntegrityStatus: 'HEALTHY' | 'WARNING' | 'CRITICAL';
+    readonly databaseBackupStatus: 'SUCCESS' | 'FAILED' | 'NONE';
+    readonly lastSuccessfulBackupCode: string | null;
+    readonly lastSuccessfulBackupAtIso: string | null;
+    readonly storageCapacityWarningStatus: 'HEALTHY' | 'WARNING' | 'CRITICAL';
+    readonly storageCapacityWarningMessage: string | null;
+    readonly connectionPoolRecoveryCount: number;
+    readonly lastConnectionRecoveryAtIso: string | null;
   };
   readonly databaseReadWriteProbe: {
     readonly readProbeSucceeded: boolean;
@@ -86,19 +154,16 @@ export interface DetailedDiagnosticsResponse {
   readonly safetyGuard: SafetyGuardReport;
   readonly database: DatabaseCapabilityReport;
   readonly migrations: MigrationSummaryReport;
+  readonly operationalMetrics?: OperationalTelemetryMetrics;
+  readonly photoIntegrity?: PhotoStorageIntegrityReport;
+  readonly backupTelemetry?: BackupTelemetryStatus;
+  readonly externalStorageCostAndConfig?: ExternalBackupCostAndConfigReport;
+  readonly scheduleHealth?: ScheduleHealthProbeResult;
   readonly timestamp: string;
 }
 
 /**
- * WU-P0-29 / GC-03 Hardened Foundation Health, Readiness, Persistence Diagnostics & Authorized Diagnostics Controller
- * (`SECURITY-HARDENING-01`):
- * - `GET /api/v1/health/live`: Minimal public liveness probe (`status: 'UP'`).
- * - `GET /api/v1/health/ready`: Minimal public readiness probe returning high-level dependency readiness.
- * - `GET /api/v1/health/persistence`: Safe operational persistence diagnostics reporting database connectivity,
- *   storage connectivity, migration status, persistence configuration, object storage availability, and last
- *   successful database read/write checks without exposing secrets, tokens, OTP values, or farmer PII.
- * - `GET /api/v1/health/diagnostics`: Restricted internal/CI diagnostics endpoint protected by constant-time
- *   `x-diagnostics-token` verification (`INTERNAL_DIAGNOSTICS_TOKEN`).
+ * WU-P0-29 / GC-03 / GC-05 / GC-05.1 Hardened Foundation Health, Readiness, Persistence & Data Integrity Monitoring Controller
  */
 @Controller('api/v1/health')
 export class HealthController {
@@ -109,6 +174,10 @@ export class HealthController {
     private readonly databaseService: DatabaseFoundationService,
     @Inject(MigrationRunnerService)
     private readonly migrationRunner: MigrationRunnerService,
+    @Inject(BackupRecoveryService)
+    private readonly backupService: BackupRecoveryService,
+    @Inject(ExternalBackupStorageService)
+    private readonly externalStorageService: ExternalBackupStorageService,
     @Inject(ProductionSafetyGuardService)
     private readonly safetyGuardService: ProductionSafetyGuardService
   ) {}
@@ -231,15 +300,25 @@ export class HealthController {
         ? migrations.appliedVersions[migrations.appliedVersions.length - 1]
         : null;
 
-    const databaseCapacityMonitoring =
-      await this.databaseService.probeCapacityUsage();
+    const rawCapacity = await this.databaseService.probeCapacityUsage();
+    const { databaseName: _omittedDbName, ...safeCapacityMonitoring } =
+      rawCapacity;
 
-    let latestBackupStatus = {
-      backupCount: 0,
-      latestBackupCode: null as string | null,
-      latestBackupCreatedAtIso: null as string | null,
-      latestBackupRestoreVerified: false,
-    };
+    const operationalMetrics = this.databaseService.getOperationalMetrics();
+    const photoIntegrity =
+      await this.databaseService.probePhotoStorageIntegrity();
+    const backupTelemetry = this.backupService.getBackupTelemetryStatus();
+    const scheduleHealth = await this.backupService.probeScheduleHealth();
+    const externalCostConfig =
+      await this.externalStorageService.getExternalStorageCostAndConfigReport();
+
+    let manifestBackupCount = 0;
+    let latestBackupCode: string | null =
+      backupTelemetry.lastSuccessfulBackupCode;
+    let latestBackupCreatedAtIso: string | null =
+      backupTelemetry.lastSuccessfulBackupAtIso ??
+      scheduleHealth.lastSuccessfulBackupAtIso;
+    let latestBackupRestoreVerified = false;
 
     try {
       const backupRes = await this.databaseService.query<{
@@ -259,16 +338,22 @@ export class HealthController {
       );
       const bRow = backupRes.rows[0];
       if (bRow) {
-        latestBackupStatus = {
-          backupCount: Number(bRow.total_count ?? 1),
-          latestBackupCode: bRow.backup_code,
-          latestBackupCreatedAtIso: bRow.created_at,
-          latestBackupRestoreVerified: Boolean(bRow.restore_verified),
-        };
+        manifestBackupCount = Number(bRow.total_count ?? 1);
+        latestBackupCode = bRow.backup_code;
+        latestBackupCreatedAtIso = bRow.created_at;
+        latestBackupRestoreVerified = Boolean(bRow.restore_verified);
       }
     } catch {
       // Ignore if manifest table not yet created
     }
+
+    const effectiveBackupStatus: 'SUCCESS' | 'FAILED' | 'NONE' =
+      backupTelemetry.lastBackupAttemptStatus !== 'NONE'
+        ? backupTelemetry.lastBackupAttemptStatus
+        : manifestBackupCount > 0 ||
+            externalCostConfig.totalStoredArchivesCount > 0
+          ? 'SUCCESS'
+          : 'NONE';
 
     return {
       status: 'HEALTHY',
@@ -302,8 +387,85 @@ export class HealthController {
         ),
         databaseBlobTableReady,
       },
-      databaseCapacityMonitoring,
-      latestBackupStatus,
+      databaseCapacityMonitoring: safeCapacityMonitoring,
+      latestBackupStatus: {
+        backupCount: Math.max(
+          manifestBackupCount,
+          backupTelemetry.backupSuccessCount,
+          externalCostConfig.databaseArchivesCount
+        ),
+        latestBackupCode,
+        latestBackupCreatedAtIso,
+        latestBackupRestoreVerified,
+        backupSuccessCount: Math.max(
+          manifestBackupCount,
+          backupTelemetry.backupSuccessCount,
+          externalCostConfig.databaseArchivesCount
+        ),
+        backupFailureCount: backupTelemetry.backupFailureCount,
+        lastBackupAttemptAtIso:
+          backupTelemetry.lastBackupAttemptAtIso ?? latestBackupCreatedAtIso,
+        lastBackupAttemptStatus: effectiveBackupStatus,
+        independentMediaBackupCount: Math.max(
+          backupTelemetry.independentMediaBackupCount,
+          externalCostConfig.mediaArchivesCount
+        ),
+        lastMediaBackupCode: backupTelemetry.lastMediaBackupCode,
+        lastMediaBackupAtIso:
+          backupTelemetry.lastMediaBackupAtIso ??
+          scheduleHealth.lastSuccessfulBackupAtIso,
+        scheduledBackupActive: backupTelemetry.scheduledBackupActive,
+        scheduledBackupIntervalMinutes:
+          backupTelemetry.scheduledBackupIntervalMinutes,
+        scheduledOrchestrationMode: backupTelemetry.scheduledOrchestrationMode,
+        inProcessTimerActive: backupTelemetry.inProcessTimerActive,
+        scaleToZeroCompatible: !backupTelemetry.inProcessTimerActive,
+      },
+      externalBackupStorage: {
+        externalOffContainerStorageActive: true,
+        region: externalCostConfig.gcsRegion,
+        storageClass: externalCostConfig.storageClass,
+        totalExternalArchivesCount: externalCostConfig.totalStoredArchivesCount,
+        remoteChecksumVerificationEnforced: true,
+        publicUrlExposureAllowed: false,
+        encryptionAlgorithm: 'AES-256-GCM',
+        localContainerFilesRole: 'EPHEMERAL_STAGING_CACHE_ONLY',
+      },
+      scheduleHealth,
+      operationalIntegrityChecks: {
+        databaseConnectivity: 'UP',
+        migrationVersion: latestVersion,
+        databaseStorageUtilizationPct: safeCapacityMonitoring.usagePct,
+        failedDatabaseTransactionsCount:
+          operationalMetrics.failedDatabaseTransactionsCount,
+        lastFailedTransactionAtIso:
+          operationalMetrics.lastFailedTransactionAtIso,
+        lastFailedTransactionErrorCode:
+          operationalMetrics.lastFailedTransactionErrorCode,
+        totalTransactionsExecuted: operationalMetrics.totalTransactionsExecuted,
+        failedPhotoUploadsCount: operationalMetrics.failedPhotoUploadsCount,
+        lastFailedPhotoUploadAtIso:
+          operationalMetrics.lastFailedPhotoUploadAtIso,
+        lastFailedPhotoUploadErrorCode:
+          operationalMetrics.lastFailedPhotoUploadErrorCode,
+        totalPhotoUploadsAttempted:
+          operationalMetrics.totalPhotoUploadsAttempted,
+        missingPhotoBinariesCount: photoIntegrity.missingPhotoBinariesCount,
+        verifiedPhotoBinariesCount: photoIntegrity.verifiedPhotoBinariesCount,
+        totalReferencedPhotos: photoIntegrity.totalReferencedPhotos,
+        photoChecksumMismatchCount: photoIntegrity.checksumMismatchCount,
+        photoStorageIntegrityStatus: photoIntegrity.photoStorageIntegrityStatus,
+        databaseBackupStatus: effectiveBackupStatus,
+        lastSuccessfulBackupCode: latestBackupCode,
+        lastSuccessfulBackupAtIso: latestBackupCreatedAtIso,
+        storageCapacityWarningStatus:
+          safeCapacityMonitoring.capacityAlertStatus,
+        storageCapacityWarningMessage:
+          safeCapacityMonitoring.capacityWarningMessage,
+        connectionPoolRecoveryCount: operationalMetrics.connectionRetryCount,
+        lastConnectionRecoveryAtIso:
+          operationalMetrics.lastConnectionRecoveryAtIso,
+      },
       databaseReadWriteProbe: {
         readProbeSucceeded: true,
         lastSuccessfulReadAtIso: timestamps.lastSuccessfulReadAtIso,
@@ -311,6 +473,44 @@ export class HealthController {
       },
       timestamp: new Date().toISOString(),
     };
+  }
+
+  @Get('integrity')
+  public async getDataIntegrityMonitoring(): Promise<SafePersistenceDiagnosticsResponse> {
+    return this.getSafePersistenceDiagnostics();
+  }
+
+  @Post('scheduler/backup-run')
+  @HttpCode(HttpStatus.OK)
+  public async triggerScheduledBackupJob(
+    @Headers('x-diagnostics-token') diagnosticsToken?: string,
+    @Headers('x-scheduler-token') schedulerToken?: string,
+    @Body()
+    body?: {
+      scheduleSlotKey?: string;
+      retentionDays?: number;
+      purgeLocalStagingAfterUpload?: boolean;
+    }
+  ): Promise<IndependentScheduledBackupJobResult> {
+    const token = schedulerToken ?? diagnosticsToken;
+    if (!this.isDiagnosticsAuthorized(token)) {
+      throw new HttpException(
+        {
+          title: 'Scheduled Backup Trigger Unauthorized',
+          detail:
+            'Cloud Scheduler backup triggers require a valid x-scheduler-token or x-diagnostics-token header.',
+          errorCode: 'ERR_SCHEDULER_UNAUTHORIZED',
+        },
+        HttpStatus.FORBIDDEN
+      );
+    }
+
+    return this.backupService.executeIndependentScheduledBackupJob({
+      scheduleSlotKey: body?.scheduleSlotKey,
+      triggerSource: 'CLOUD_SCHEDULER_HTTP',
+      retentionDays: body?.retentionDays ?? 30,
+      purgeLocalStagingAfterUpload: body?.purgeLocalStagingAfterUpload ?? true,
+    });
   }
 
   @Get('diagnostics')
@@ -343,6 +543,12 @@ export class HealthController {
       safetyGuard,
       database: dbCapabilities,
       migrations,
+      operationalMetrics: this.databaseService.getOperationalMetrics(),
+      photoIntegrity: await this.databaseService.probePhotoStorageIntegrity(),
+      backupTelemetry: this.backupService.getBackupTelemetryStatus(),
+      externalStorageCostAndConfig:
+        await this.externalStorageService.getExternalStorageCostAndConfigReport(),
+      scheduleHealth: await this.backupService.probeScheduleHealth(),
       timestamp: new Date().toISOString(),
     };
   }

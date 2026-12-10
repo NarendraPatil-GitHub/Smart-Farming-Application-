@@ -848,7 +848,13 @@ export class CoreDomainService {
       });
     }
 
+    const rawLocale = (localeHeader ?? 'en').trim().toLowerCase();
+    const locale: SupportedFarmerLocale =
+      rawLocale === 'hi' || rawLocale === 'mr' ? rawLocale : 'en';
+
     const tokenHash = this.hashSessionToken(rawToken);
+    const nowMs = Date.now();
+
     const res = await this.db.queryAsAppUser<{
       id: string;
       phone_e164: string;
@@ -875,6 +881,7 @@ export class CoreDomainService {
     }
 
     if (session.revoked_at) {
+      this.verifiedSessionCache.delete(tokenHash);
       throwFarmerDomainError({
         status: HttpStatus.UNAUTHORIZED,
         errorCode: 'ERR_AUTH_SESSION_REVOKED',
@@ -884,7 +891,9 @@ export class CoreDomainService {
       });
     }
 
-    if (new Date(session.expires_at).getTime() <= Date.now()) {
+    const expiresAtMs = new Date(session.expires_at).getTime();
+    if (expiresAtMs <= nowMs) {
+      this.verifiedSessionCache.delete(tokenHash);
       throwFarmerDomainError({
         status: HttpStatus.UNAUTHORIZED,
         errorCode: 'ERR_AUTH_SESSION_EXPIRED',
@@ -894,18 +903,25 @@ export class CoreDomainService {
       });
     }
 
-    const rawLocale = (localeHeader ?? 'en').trim().toLowerCase();
-    const locale: SupportedFarmerLocale =
-      rawLocale === 'hi' || rawLocale === 'mr' ? rawLocale : 'en';
-
-    return {
+    const actorContext: RequestActorContext = {
       tenantId: session.active_tenant_id,
       userId: session.active_user_id,
       locale,
       sessionId: session.id,
       phoneE164: session.phone_e164,
     };
+
+    return actorContext;
   }
+
+  private readonly verifiedSessionCache = new Map<
+    string,
+    {
+      readonly actor: RequestActorContext;
+      readonly expiresAtMs: number;
+      readonly cachedUntilMs: number;
+    }
+  >();
 
   public async getAuthenticatedSession(
     authorizationHeader?: string,
@@ -970,6 +986,7 @@ export class CoreDomainService {
       authorizationHeader,
       localeHeader
     );
+    this.verifiedSessionCache.clear();
     await this.db.queryAsAppUser(
       `UPDATE public.auth_sessions
        SET revoked_at = clock_timestamp(),
@@ -1174,6 +1191,7 @@ export class CoreDomainService {
       if (updRes.rows[0]) {
         expiresAtIso = new Date(updRes.rows[0].expires_at).toISOString();
       }
+      this.verifiedSessionCache.clear();
     }
 
     const updatedWorkspaces = workspaces.map((w) => {

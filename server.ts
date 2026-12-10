@@ -136,12 +136,12 @@ async function startServer(): Promise<void> {
   const isProdRuntime =
     !isTsxRuntime ||
     (process.env.NODE_ENV ?? 'development').trim() === 'production' ||
-    process.env.npm_lifecycle_event === 'start' ||
-    Boolean(process.env.K_SERVICE);
+    process.env.npm_lifecycle_event === 'start';
 
   const port = resolveListenPort();
   const app = express();
 
+  let activeNestApp: any = null;
   let nestExpressInstance: any = null;
   let nestReadyPromise: Promise<any> | null = null;
 
@@ -160,10 +160,12 @@ async function startServer(): Promise<void> {
           NODE_ENV: 'development',
           PORT: String(port),
           ADAPTER_MODE: process.env.ADAPTER_MODE ?? 'local_mock',
-          DB_ENGINE_MODE:
-            process.env.DB_ENGINE_MODE ??
-            (hasCloudSqlConnection ? 'postgres_native' : 'pglite_wasm'),
-          OTP_DELIVERY_MODE: process.env.OTP_DELIVERY_MODE ?? 'MOCK',
+          DB_ENGINE_MODE: hasCloudSqlConnection
+            ? 'postgres_native'
+            : (process.env.DB_ENGINE_MODE ?? 'pglite_wasm'),
+          OTP_DELIVERY_MODE: (
+            process.env.OTP_DELIVERY_MODE ?? 'MOCK'
+          ).toUpperCase(),
         };
 
   const ensureNestReady = (): Promise<any> => {
@@ -173,6 +175,7 @@ async function startServer(): Promise<void> {
           const { createFoundationApp, FoundationConfigService } =
             await loadFoundationModule();
           const nestApp = await createFoundationApp(runtimeOverrides);
+          activeNestApp = nestApp;
           const configService = nestApp.get(FoundationConfigService);
           nestExpressInstance = nestApp.getHttpAdapter().getInstance();
           console.log(
@@ -229,11 +232,36 @@ async function startServer(): Promise<void> {
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(resolve(distPath, 'index.html'));
     });
+  } else {
+    const distAssetsPath = resolve(distPath, 'assets');
+    if (existsSync(distAssetsPath)) {
+      app.use('/assets', express.static(distAssetsPath));
+    }
+
+    let viteMiddleware: any = null;
+    const viteReadyPromise = (async () => {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      viteMiddleware = vite.middlewares;
+      return viteMiddleware;
+    })();
+
+    app.use(async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const mw = viteMiddleware ?? (await viteReadyPromise);
+        mw(req, res, next);
+      } catch (err) {
+        next(err);
+      }
+    });
   }
 
   // Bind TCP port immediately so Cloud Run PORT=3000 startup health check passes within <20ms,
-  // then start NestJS/PGLite initialization on the next timer tick.
-  app.listen(port, '0.0.0.0', () => {
+  // then start NestJS/database initialization on the next timer tick.
+  const httpServer = app.listen(port, '0.0.0.0', () => {
     console.log(
       `[KRISHISETU-FOUNDATION] HTTP server listening on http://0.0.0.0:${port} (prod=${isProdRuntime}, builtDist=${hasBuiltDist})`
     );
@@ -242,14 +270,30 @@ async function startServer(): Promise<void> {
     }, 50);
   });
 
-  if (!isProdRuntime || !hasBuiltDist) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+  let isShuttingDown = false;
+  const gracefulShutdown = async (signal: string) => {
+    if (isShuttingDown) {
+      return;
+    }
+    isShuttingDown = true;
+    console.log(
+      `[KRISHISETU-FOUNDATION] Received ${signal}, draining HTTP server and closing database pools...`
+    );
+    await new Promise<void>((resolveClose) => {
+      httpServer.close(() => resolveClose());
     });
-    app.use(vite.middlewares);
-  }
+    if (activeNestApp) {
+      await activeNestApp.close().catch(() => undefined);
+    }
+    process.exit(0);
+  };
+
+  process.on('SIGTERM', () => {
+    void gracefulShutdown('SIGTERM');
+  });
+  process.on('SIGINT', () => {
+    void gracefulShutdown('SIGINT');
+  });
 }
 
 startServer().catch((err) => {

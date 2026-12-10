@@ -1,8 +1,9 @@
-const LEGACY_CACHE_NAME = 'krishisetu-farmer-pwa-v1';
-const CACHE_NAME = 'krishisetu-farmer-pwa-v2';
+const LEGACY_CACHE_NAMES = [
+  'krishisetu-farmer-pwa-v1',
+  'krishisetu-farmer-pwa-v2',
+];
+const CACHE_NAME = 'krishisetu-farmer-pwa-v3';
 const APP_SHELL_URLS = [
-  '/',
-  '/index.html',
   '/manifest.webmanifest',
   '/icon.svg',
   '/favicon-32x32.png',
@@ -27,7 +28,9 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter(
+              (key) => key !== CACHE_NAME || LEGACY_CACHE_NAMES.includes(key)
+            )
             .map((oldKey) => caches.delete(oldKey))
         )
       )
@@ -43,8 +46,17 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never cache live API responses or auth endpoints in the static shell cache
-  if (url.pathname.startsWith('/api/')) {
+  // Never intercept or cache API endpoints or Vite dev-server module transforms
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/healthz' ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@vite/') ||
+    url.pathname.startsWith('/@react-refresh') ||
+    url.pathname.startsWith('/@fs/') ||
+    url.pathname.startsWith('/@id/') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
     return;
   }
 
@@ -53,8 +65,12 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((networkResponse) => {
-          const copy = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+          if (networkResponse && networkResponse.status === 200) {
+            const copy = networkResponse.clone();
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put('/index.html', copy));
+          }
           return networkResponse;
         })
         .catch(() =>
@@ -66,26 +82,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets: stale-while-revalidate
+  // Same-origin static assets: network-first with cache fallback when offline
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(request).then((cachedResponse) => {
-        const fetchPromise = fetch(request)
-          .then((networkResponse) => {
-            if (
-              networkResponse &&
-              networkResponse.status === 200 &&
-              networkResponse.type === 'basic'
-            ) {
-              const copy = networkResponse.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-            return networkResponse;
-          })
-          .catch(() => cachedResponse);
-
-        return cachedResponse || fetchPromise;
-      })
+      fetch(request)
+        .then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            networkResponse.type === 'basic'
+          ) {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(request))
     );
   }
 });
