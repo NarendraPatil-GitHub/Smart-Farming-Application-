@@ -26,6 +26,8 @@ const HTTP_STATUS_TITLES: Readonly<Record<number, string>> = {
   [HttpStatus.FORBIDDEN]: 'Forbidden',
   [HttpStatus.NOT_FOUND]: 'Resource Not Found',
   [HttpStatus.CONFLICT]: 'Conflict',
+  [HttpStatus.PAYLOAD_TOO_LARGE]: 'Media File Too Large',
+  [HttpStatus.UNSUPPORTED_MEDIA_TYPE]: 'Unsupported Media Format',
   [HttpStatus.UNPROCESSABLE_ENTITY]: 'Unprocessable Domain Rule',
   [HttpStatus.TOO_MANY_REQUESTS]: 'Rate Limit Exceeded',
   [HttpStatus.INTERNAL_SERVER_ERROR]: 'Internal Server Error',
@@ -78,6 +80,10 @@ export class Rfc9457ProblemDetailsFilter implements ExceptionFilter {
           errorCode = record.errorCode;
         } else if (status === HttpStatus.NOT_FOUND) {
           errorCode = 'ERR_RESOURCE_NOT_FOUND';
+        } else if (status === HttpStatus.PAYLOAD_TOO_LARGE) {
+          errorCode = 'ERR_ACTIVITY_MEDIA_TOO_LARGE';
+        } else if (status === HttpStatus.UNSUPPORTED_MEDIA_TYPE) {
+          errorCode = 'ERR_ACTIVITY_MEDIA_UNSUPPORTED_FORMAT';
         } else if (status === HttpStatus.UNPROCESSABLE_ENTITY) {
           errorCode = 'ERR_UNPROCESSABLE_ENTITY';
         } else if (status === HttpStatus.BAD_REQUEST) {
@@ -87,8 +93,47 @@ export class Rfc9457ProblemDetailsFilter implements ExceptionFilter {
           title = record.title;
         }
       }
+    } else if (
+      exception &&
+      typeof exception === 'object' &&
+      ((exception as { type?: string }).type === 'entity.too.large' ||
+        (exception as { status?: number }).status === 413)
+    ) {
+      status = HttpStatus.PAYLOAD_TOO_LARGE;
+      title = 'Media File Too Large';
+      errorCode = 'ERR_ACTIVITY_MEDIA_TOO_LARGE';
+      detail =
+        'The uploaded photo or video exceeds the maximum permitted file size. Please choose a smaller file.';
     } else if (exception instanceof Error) {
-      detail = exception.message;
+      const errCode = String(
+        (exception as Error & { code?: unknown }).code ?? ''
+      );
+      const isTransientSocketOrDbError =
+        [
+          'ECONNRESET',
+          'EPIPE',
+          'ETIMEDOUT',
+          'ECONNREFUSED',
+          '57P01',
+          '57P02',
+          '57P03',
+          '08000',
+          '08003',
+          '08006',
+          'ERR_DB_COMMIT_INTERRUPTED',
+        ].includes(errCode) ||
+        /read ECONNRESET|write EPIPE|Connection terminated|Client has encountered a connection error|timeout expired|cannot connect now/i.test(
+          exception.message
+        );
+      if (isTransientSocketOrDbError) {
+        status = HttpStatus.SERVICE_UNAVAILABLE;
+        title = 'Temporary Connection Interruption';
+        errorCode = 'ERR_TEMPORARY_CONNECTION_ERROR';
+        detail =
+          'The connection to the farm database was briefly interrupted. Please tap Retry in a moment.';
+      } else {
+        detail = exception.message;
+      }
     }
 
     const headerTraceId = request.headers['x-trace-id'];

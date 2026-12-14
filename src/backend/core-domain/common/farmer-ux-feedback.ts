@@ -343,18 +343,248 @@ export const FARMER_FEEDBACK_CATALOG: Readonly<
       mr: 'तुमचा शेतातील फोटो या कामाच्या नोंदीसोबत सुरक्षित जतन केला आहे.',
     },
   },
+  MARKETPLACE_LISTING_SAVED_SUCCESS: {
+    message: {
+      en: 'Produce listing saved.',
+      hi: 'उपज लिस्टिंग सुरक्षित हो गई है।',
+      mr: 'शेतमाल लिस्टिंग जतन झाली आहे.',
+    },
+    nextStepHint: {
+      en: 'You can review, add produce photos or videos, and submit your listing anytime.',
+      hi: 'आप कभी भी अपनी लिस्टिंग देख सकते हैं, फ़ोटो/वीडियो जोड़ सकते हैं और समीक्षा के लिए भेज सकते हैं।',
+      mr: 'आपण कधीही तुमची लिस्टिंग तपासू शकता, फोटो/व्हिडिओ जोडू शकता आणि मंजुरीसाठी पाठवू शकता.',
+    },
+  },
+  MARKETPLACE_LISTING_UPDATED_SUCCESS: {
+    message: {
+      en: 'Produce listing updated.',
+      hi: 'उपज लिस्टिंग अपडेट हो गई है।',
+      mr: 'शेतमाल लिस्टिंग अद्ययावत झाली आहे.',
+    },
+    nextStepHint: {
+      en: 'Your updated quantity, price, and pickup details are saved.',
+      hi: 'आपकी बदली हुई मात्रा, कीमत और पिकअप जानकारी सुरक्षित है।',
+      mr: 'तुमचे सुधारित प्रमाण, दर आणि पिकअप माहिती जतन केली आहे.',
+    },
+  },
+  MARKETPLACE_LISTING_STATUS_UPDATED_SUCCESS: {
+    message: {
+      en: 'Listing status updated.',
+      hi: 'लिस्टिंग की स्थिति अपडेट हो गई है।',
+      mr: 'लिस्टिंगची स्थिती अद्ययावत झाली आहे.',
+    },
+    nextStepHint: {
+      en: 'Your produce availability has been reconciled with your Produce Lot.',
+      hi: 'आपकी उपज की उपलब्धता आपके उपज लॉट के साथ मिला ली गई है।',
+      mr: 'तुमच्या शेतमालाची उपलब्धता तुमच्या शेतमाल लॉटसोबत ताडून पाहिली आहे.',
+    },
+  },
+  MARKETPLACE_LISTING_MODERATED_SUCCESS: {
+    message: {
+      en: 'Listing review decision recorded.',
+      hi: 'लिस्टिंग समीक्षा निर्णय दर्ज हो गया है।',
+      mr: 'लिस्टिंग तपासणी निर्णय नोंदवला गेला आहे.',
+    },
+    nextStepHint: {
+      en: 'The listing status and review feedback are now visible to the farmer.',
+      hi: 'लिस्टिंग की स्थिति और समीक्षा टिप्पणी अब किसान को दिखाई देगी।',
+      mr: 'लिस्टिंगची स्थिती आणि तपासणी अभिप्राय आता शेतकऱ्याला दिसेल.',
+    },
+  },
+  MARKETPLACE_LISTING_DELETED_SUCCESS: {
+    message: {
+      en: 'Draft listing deleted.',
+      hi: 'ड्राफ्ट लिस्टिंग हटा दी गई है।',
+      mr: 'मसुदा लिस्टिंग हटवली गेली आहे.',
+    },
+    nextStepHint: {
+      en: 'Your underlying Produce Lot and Harvest records remain completely intact.',
+      hi: 'आपका मूल उपज लॉट और कटाई रिकॉर्ड पूरी तरह सुरक्षित है।',
+      mr: 'तुमचा मूळ शेतमाल लॉट आणि काढणीची नोंद पूर्णपणे सुरक्षित आहे.',
+    },
+  },
+  MARKETPLACE_LISTING_MEDIA_DELETED_SUCCESS: {
+    message: {
+      en: 'Listing media removed.',
+      hi: 'लिस्टिंग से फ़ोटो/वीडियो हटा दिया गया है।',
+      mr: 'लिस्टिंगमधील फोटो/व्हिडिओ काढला गेला आहे.',
+    },
+    nextStepHint: {
+      en: 'Any shared Produce Lot photo remains safely stored on your lot record.',
+      hi: 'साझा की गई उपज लॉट फ़ोटो आपके लॉट रिकॉर्ड में सुरक्षित रहेगी।',
+      mr: 'सामायिक केलेला शेतमाल लॉट फोटो तुमच्या लॉट नोंदीत सुरक्षित राहील.',
+    },
+  },
+  BUYER_PROFILE_CREATED_SUCCESS: {
+    message: {
+      en: 'Buyer profile created successfully.',
+      hi: 'खरीदार प्रोफ़ाइल सफलतापूर्वक बन गई है।',
+      mr: 'खरेदीदार प्रोफाइल यशस्वीरित्या तयार झाले आहे.',
+    },
+    nextStepHint: {
+      en: 'You can now discover published farm produce, save favourites, and send enquiries to farmers.',
+      hi: 'अब आप प्रकाशित कृषि उपज देख सकते हैं, पसंदीदा सहेज सकते हैं और किसानों को पूछताछ भेज सकते हैं।',
+      mr: 'आता आपण प्रकाशित शेतमाल शोधू शकता, आवडते जतन करू शकता आणि शेतकऱ्यांना चौकशी पाठवू शकता.',
+    },
+  },
+  BUYER_PROFILE_UPDATED_SUCCESS: {
+    message: {
+      en: 'Buyer profile updated.',
+      hi: 'खरीदार प्रोफ़ाइल अपडेट हो गई है।',
+      mr: 'खरेदीदार प्रोफाइल अद्ययावत झाले आहे.',
+    },
+    nextStepHint: {
+      en: 'Your updated buyer details and sourcing preferences are active.',
+      hi: 'आपके बदले हुए विवरण और खरीद प्राथमिकताएं लागू हो गई हैं।',
+      mr: 'तुमची अद्ययावत माहिती आणि खरेदी प्राधान्ये लागू झाली आहेत.',
+    },
+  },
+  BUYER_PROFILE_DEACTIVATED_SUCCESS: {
+    message: {
+      en: 'Buyer profile deactivated.',
+      hi: 'खरीदार प्रोफ़ाइल निष्क्रिय कर दी गई है।',
+      mr: 'खरेदीदार प्रोफाइल निष्क्रिय करण्यात आले आहे.',
+    },
+    nextStepHint: {
+      en: 'Your enquiry history remains safely preserved for audit and reference.',
+      hi: 'आपका पिछला पूछताछ इतिहास रिकॉर्ड के लिए सुरक्षित रहेगा।',
+      mr: 'तुमचा मागील चौकशी इतिहास सुरक्षित जतन राहील.',
+    },
+  },
+  BUYER_LISTING_SAVED_SUCCESS: {
+    message: {
+      en: 'Listing saved to your favourites.',
+      hi: 'लिस्टिंग आपके पसंदीदा में सहेज ली गई है।',
+      mr: 'लिस्टिंग तुमच्या आवडत्या यादीत जतन केली आहे.',
+    },
+    nextStepHint: {
+      en: 'Open Saved Listings anytime to compare or submit an enquiry.',
+      hi: 'तुलना करने या पूछताछ भेजने के लिए कभी भी सहेजे गए उत्पाद खोलें।',
+      mr: 'तुलना करण्यासाठी किंवा चौकशी पाठवण्यासाठी कधीही जतन केलेली उत्पादने पहा.',
+    },
+  },
+  BUYER_LISTING_REMOVED_SAVED_SUCCESS: {
+    message: {
+      en: 'Listing removed from your favourites.',
+      hi: 'लिस्टिंग आपके पसंदीदा से हटा दी गई है।',
+      mr: 'लिस्टिंग तुमच्या आवडत्या यादीतून काढली आहे.',
+    },
+    nextStepHint: {
+      en: 'You can save this listing again anytime while it remains published.',
+      hi: 'प्रकाशित रहने तक आप इसे फिर कभी भी सहेज सकते हैं।',
+      mr: 'ती प्रकाशित असेपर्यंत तुम्ही पुन्हा कधीही जतन करू शकता.',
+    },
+  },
+  BUYER_ENQUIRY_SUBMITTED_SUCCESS: {
+    message: {
+      en: 'Enquiry sent to the farmer.',
+      hi: 'किसान को पूछताछ सफलतापूर्वक भेज दी गई है।',
+      mr: 'शेतकऱ्याला चौकशी यशस्वीरित्या पाठवली आहे.',
+    },
+    nextStepHint: {
+      en: 'Track farmer replies and quotation updates in My Enquiries.',
+      hi: 'मेरी पूछताछ में किसान के जवाब और भाव की जानकारी देखें।',
+      mr: 'माझ्या चौकशा विभागात शेतकऱ्याचे उत्तर आणि दराची माहिती पहा.',
+    },
+  },
+  FARMER_ENQUIRY_RESPONDED_SUCCESS: {
+    message: {
+      en: 'Response sent to the buyer.',
+      hi: 'खरीदार को आपका जवाब भेज दिया गया है।',
+      mr: 'खरेदीदाराला तुमचे उत्तर पाठवले आहे.',
+    },
+    nextStepHint: {
+      en: 'The buyer has been notified in their KrishiSetu account.',
+      hi: 'खरीदार को उनके कृषिसेतु खाते में सूचना भेज दी गई है।',
+      mr: 'खरेदीदाराला त्यांच्या कृषिसेतू खात्यात सूचना पाठवली आहे.',
+    },
+  },
+  FARMER_ENQUIRY_DECLINED_SUCCESS: {
+    message: {
+      en: 'Enquiry declined.',
+      hi: 'पूछताछ अस्वीकार कर दी गई है।',
+      mr: 'चौकशी नाकारण्यात आली आहे.',
+    },
+    nextStepHint: {
+      en: 'Your produce listing and stock remain unchanged.',
+      hi: 'आपकी उपज लिस्टिंग और मात्रा में कोई बदलाव नहीं किया गया है।',
+      mr: 'तुमची शेतमाल लिस्टिंग आणि प्रमाण यामध्ये कोणताही बदल झालेला नाही.',
+    },
+  },
+  BUYER_ENQUIRY_CANCELLED_SUCCESS: {
+    message: {
+      en: 'Enquiry cancelled.',
+      hi: 'पूछताछ रद्द कर दी गई है।',
+      mr: 'चौकशी रद्द करण्यात आली आहे.',
+    },
+    nextStepHint: {
+      en: 'The farmer has been informed that this enquiry was cancelled.',
+      hi: 'किसान को इस पूछताछ के रद्द होने की सूचना दे दी गई है।',
+      mr: 'ही चौकशी रद्द झाल्याची सूचना शेतकऱ्याला दिली आहे.',
+    },
+  },
+  RFQ_DRAFT_SAVED: {
+    message: {
+      en: 'Request for Quotation saved as draft.',
+      hi: 'कोटेशन अनुरोध ड्राफ्ट के रूप में सहेजा गया।',
+      mr: 'कोटेशन विनंती मसुदा (ड्राफ्ट) म्हणून जतन केली आहे.',
+    },
+    nextStepHint: {
+      en: 'Review your quantity and target price, then submit when ready to notify the farmer.',
+      hi: 'अपनी मात्रा और लक्षित भाव की जाँच करें और तैयार होने पर किसान को भेजें।',
+      mr: 'तुमचे प्रमाण आणि अपेक्षित दर तपासा आणि तयार झाल्यावर शेतकऱ्याला पाठवा.',
+    },
+  },
+  RFQ_CREATED_SUCCESS: {
+    message: {
+      en: 'Request for Quotation sent to the farmer.',
+      hi: 'कोटेशन अनुरोध किसान को सफलतापूर्वक भेज दिया गया है।',
+      mr: 'कोटेशन विनंती शेतकऱ्याला यशस्वीरित्या पाठवली आहे.',
+    },
+    nextStepHint: {
+      en: 'You will be notified in KrishiSetu when the farmer sends a quotation.',
+      hi: 'किसान द्वारा कोटेशन भेजने पर आपको कृषिसेतु में सूचना मिलेगी।',
+      mr: 'शेतकऱ्याने कोटेशन पाठवल्यावर तुम्हाला कृषिसेतूवर सूचना मिळेल.',
+    },
+  },
+  ORDER_CREATED_AWAITING_FARMER: {
+    message: {
+      en: 'Order created and awaiting farmer confirmation.',
+      hi: 'ऑर्डर बन गया है और किसान की पुष्टि की प्रतीक्षा में है।',
+      mr: 'ऑर्डर तयार झाली आहे आणि शेतकऱ्याच्या पुष्टीची प्रतीक्षा आहे.',
+    },
+    nextStepHint: {
+      en: 'Produce quantity has been reserved on the listing. Track farmer confirmation in My Orders.',
+      hi: 'लिस्टिंग पर उपज मात्रा आरक्षित कर दी गई है। मेरे ऑर्डर में किसान की पुष्टि देखें।',
+      mr: 'लिस्टिंगवर शेतमालाचे प्रमाण राखीव ठेवले आहे. माझ्या ऑर्डरमध्ये शेतकऱ्याची पुष्टी पहा.',
+    },
+  },
+  ORDER_ALREADY_CREATED_IDEMPOTENT: {
+    message: {
+      en: 'This quotation was already accepted. Returning your existing order.',
+      hi: 'यह कोटेशन पहले ही स्वीकार किया जा चुका है। आपका मौजूदा ऑर्डर दिखाया जा रहा है।',
+      mr: 'हे कोटेशन आधीच स्वीकारले गेले आहे. तुमची विद्यमान ऑर्डर दाखवत आहे.',
+    },
+    nextStepHint: {
+      en: 'No duplicate order or double stock reservation was created.',
+      hi: 'कोई डुप्लिकेट ऑर्डर या दोहरा स्टॉक आरक्षण नहीं बनाया गया है।',
+      mr: 'कोणतीही डुप्लिकेट ऑर्डर किंवा दुहेरी स्टॉक आरक्षण तयार झालेले नाही.',
+    },
+  },
 };
 
 export function buildFarmerFeedback(
   code: keyof typeof FARMER_FEEDBACK_CATALOG,
-  locale: SupportedFarmerLocale = 'en'
+  locale: SupportedFarmerLocale = 'en',
+  nextStepHintOverride?: string
 ): FarmerFriendlyFeedback {
   const entry = FARMER_FEEDBACK_CATALOG[code];
   return {
     code,
     message: entry.message[locale] ?? entry.message.en,
     localized: entry.message,
-    nextStepHint: entry.nextStepHint[locale] ?? entry.nextStepHint.en,
+    nextStepHint:
+      nextStepHintOverride ?? entry.nextStepHint[locale] ?? entry.nextStepHint.en,
   };
 }
 

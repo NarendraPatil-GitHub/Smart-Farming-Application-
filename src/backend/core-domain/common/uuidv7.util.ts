@@ -44,7 +44,32 @@ export function generateUuidV7(nowMs: number = Date.now()): string {
 export function buildPublicDisplayId(
   tenantCode: string,
   stateCode: string | null | undefined,
-  entityPrefix: 'USR' | 'FRM' | 'PRC' | 'PLT' | 'CRP' | 'ACT' | 'HRV' | 'LOT',
+  entityPrefix:
+    | 'USR'
+    | 'FRM'
+    | 'PRC'
+    | 'PLT'
+    | 'CRP'
+    | 'ACT'
+    | 'HRV'
+    | 'LOT'
+    | 'MKT'
+    | 'BYR'
+    | 'ENQ'
+    | 'RFQ'
+    | 'QTN'
+    | 'ORD'
+    | 'PAY'
+    | 'COM'
+    | 'PYB'
+    | 'STL'
+    | 'RFD'
+    | 'PAC'
+    | 'TRN'
+    | 'VEH'
+    | 'SHP'
+    | 'EXN'
+    | 'TRG',
   uuidV7: string
 ): string {
   const cleanTenant =

@@ -103,7 +103,7 @@ export interface TenantTransactionClient {
   bindTenantContext(tenantId: string): Promise<string>;
 }
 
-const SNAPSHOT_RELATIONAL_TABLES_IN_FK_ORDER: readonly string[] = [
+export const SNAPSHOT_RELATIONAL_TABLES_IN_FK_ORDER: readonly string[] = [
   'tenants',
   'tenant_entitlements',
   'user_identities',
@@ -122,6 +122,45 @@ const SNAPSHOT_RELATIONAL_TABLES_IN_FK_ORDER: readonly string[] = [
   'harvest_record_photos',
   'produce_lots',
   'produce_lot_photos',
+  'marketplace_produce_listings',
+  'marketplace_listing_media',
+  'buyer_profiles',
+  'buyer_saved_listings',
+  'marketplace_enquiries',
+  'marketplace_enquiry_responses',
+  'in_app_notifications',
+  'marketplace_rfqs',
+  'marketplace_quotations',
+  'marketplace_quotation_versions',
+  'marketplace_negotiation_events',
+  'marketplace_orders',
+  'marketplace_order_line_items',
+  'produce_inventory_reservations',
+  'marketplace_order_cancellation_requests',
+  'marketplace_order_history',
+  'marketplace_commission_policies',
+  'marketplace_farmer_payout_accounts',
+  'marketplace_payment_transactions',
+  'marketplace_payment_events',
+  'marketplace_payment_reconciliation',
+  'marketplace_commission_entries',
+  'marketplace_farmer_payables',
+  'marketplace_settlement_batches',
+  'marketplace_settlement_items',
+  'marketplace_settlement_events',
+  'marketplace_refund_requests',
+  'marketplace_refund_transactions',
+  'transporter_profiles',
+  'transporter_vehicles',
+  'marketplace_shipments',
+  'marketplace_shipment_assignments',
+  'marketplace_shipment_status_history',
+  'marketplace_pickup_confirmations',
+  'marketplace_delivery_confirmations',
+  'marketplace_shipment_proof_media',
+  'marketplace_order_quantity_reconciliations',
+  'marketplace_delivery_exceptions',
+  'marketplace_transport_charges',
   'domain_audit_events',
 ];
 
@@ -703,6 +742,53 @@ export class DatabaseFoundationService implements OnModuleDestroy {
     });
   }
 
+  private async ensureExportTempFunctionOnClient(
+    client: PoolClient & { __hasExportTempFn?: boolean }
+  ): Promise<void> {
+    if (client.__hasExportTempFn) {
+      return;
+    }
+    await client.query(`
+      CREATE OR REPLACE FUNCTION pg_temp.krishisetu_export_table(p_table text)
+      RETURNS TABLE(row_json jsonb)
+      LANGUAGE plpgsql
+      AS $$
+      DECLARE
+        v_tid uuid;
+      BEGIN
+        IF p_table IN ('user_identities', 'auth_sessions') THEN
+          RETURN QUERY EXECUTE format('SELECT to_jsonb(t) FROM public.%I t', p_table);
+          RETURN;
+        END IF;
+        FOR v_tid IN
+          SELECT DISTINCT tenant_id FROM (
+            SELECT ws.tenant_id
+            FROM public.user_identities ui
+            CROSS JOIN LATERAL public.app_lookup_authenticated_workspaces(ui.phone_e164) ws
+            UNION
+            SELECT active_tenant_id AS tenant_id
+            FROM public.auth_sessions
+            WHERE active_tenant_id IS NOT NULL
+            UNION
+            SELECT tenant_id
+            FROM public.storage_object_blobs
+            WHERE tenant_id IS NOT NULL
+            UNION
+            SELECT id AS tenant_id
+            FROM public.tenants
+          ) discovered
+          WHERE tenant_id IS NOT NULL
+        LOOP
+          PERFORM set_config('app.current_tenant_id', v_tid::text, true);
+          RETURN QUERY EXECUTE format('SELECT to_jsonb(t) FROM public.%I t', p_table);
+        END LOOP;
+        PERFORM set_config('app.current_tenant_id', '', true);
+      END;
+      $$;
+    `);
+    client.__hasExportTempFn = true;
+  }
+
   /**
    * Exports all rows of a domain table across all tenants while respecting RLS
    * when running under least-privilege `ai_studio_app_user`.
@@ -726,44 +812,7 @@ export class DatabaseFoundationService implements OnModuleDestroy {
         __hasExportTempFn?: boolean;
       };
       try {
-        if (!client.__hasExportTempFn) {
-          await client.query(`
-            CREATE OR REPLACE FUNCTION pg_temp.krishisetu_export_table(p_table text)
-            RETURNS TABLE(row_json jsonb)
-            LANGUAGE plpgsql
-            AS $$
-            DECLARE
-              v_tid uuid;
-            BEGIN
-              IF p_table IN ('user_identities', 'auth_sessions') THEN
-                RETURN QUERY EXECUTE format('SELECT to_jsonb(t) FROM public.%I t', p_table);
-                RETURN;
-              END IF;
-              FOR v_tid IN
-                SELECT DISTINCT tenant_id FROM (
-                  SELECT ws.tenant_id
-                  FROM public.user_identities ui
-                  CROSS JOIN LATERAL public.app_lookup_authenticated_workspaces(ui.phone_e164) ws
-                  UNION
-                  SELECT active_tenant_id AS tenant_id
-                  FROM public.auth_sessions
-                  WHERE active_tenant_id IS NOT NULL
-                  UNION
-                  SELECT tenant_id
-                  FROM public.storage_object_blobs
-                  WHERE tenant_id IS NOT NULL
-                ) discovered
-                WHERE tenant_id IS NOT NULL
-              LOOP
-                PERFORM set_config('app.current_tenant_id', v_tid::text, true);
-                RETURN QUERY EXECUTE format('SELECT to_jsonb(t) FROM public.%I t', p_table);
-              END LOOP;
-              PERFORM set_config('app.current_tenant_id', '', true);
-            END;
-            $$;
-          `);
-          client.__hasExportTempFn = true;
-        }
+        await this.ensureExportTempFunctionOnClient(client);
         const res = await client.query<{ row_json: Record<string, unknown> }>(
           'SELECT row_json FROM pg_temp.krishisetu_export_table($1)',
           [tableName]
@@ -773,6 +822,300 @@ export class DatabaseFoundationService implements OnModuleDestroy {
         client.release();
       }
     });
+  }
+
+  /**
+   * GC-05.2 Item 5: Exports all requested domain tables inside a single
+   * `REPEATABLE READ READ ONLY` transaction snapshot on one database connection
+   * so parent-child foreign keys and row counts are 100% transactionally consistent
+   * across all tenants despite RLS.
+   */
+  public async exportAllTablesInConsistentSnapshotRlsSafe(
+    tableNames: readonly string[]
+  ): Promise<{
+    readonly mvccSnapshotId: string;
+    readonly isolationLevel: 'REPEATABLE READ READ ONLY';
+    readonly tablesPayload: Record<string, Record<string, unknown>[]>;
+    readonly tableRowCounts: Record<string, number>;
+    readonly totalRelationalRows: number;
+  }> {
+    const mode = this.configService.config.dbEngineMode;
+    if (mode === 'pglite_wasm') {
+      const tablesPayload: Record<string, Record<string, unknown>[]> = {};
+      const tableRowCounts: Record<string, number> = {};
+      let totalRelationalRows = 0;
+      for (const tableName of tableNames) {
+        const rows = await this.exportTableRowsRlsSafe(tableName);
+        tablesPayload[tableName] = rows;
+        tableRowCounts[tableName] = rows.length;
+        totalRelationalRows += rows.length;
+      }
+      return {
+        mvccSnapshotId: 'pglite-single-connection-snapshot',
+        isolationLevel: 'REPEATABLE READ READ ONLY',
+        tablesPayload,
+        tableRowCounts,
+        totalRelationalRows,
+      };
+    }
+
+    return this.executeWithConnectionRetry(async () => {
+      const pool = this.getAppUserPool();
+      const client = (await pool.connect()) as PoolClient & {
+        __hasExportTempFn?: boolean;
+      };
+      try {
+        await this.ensureExportTempFunctionOnClient(client);
+        await client.query(
+          'BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'
+        );
+        try {
+          const snapRes = await client.query<{ snapshot_id: string }>(
+            'SELECT pg_current_snapshot()::TEXT AS snapshot_id'
+          );
+          const mvccSnapshotId =
+            snapRes.rows[0]?.snapshot_id ?? 'pg-repeatable-read-snapshot';
+
+          const tablesPayload: Record<string, Record<string, unknown>[]> = {};
+          const tableRowCounts: Record<string, number> = {};
+          let totalRelationalRows = 0;
+
+          for (const tableName of tableNames) {
+            const res = await client.query<{
+              row_json: Record<string, unknown>;
+            }>('SELECT row_json FROM pg_temp.krishisetu_export_table($1)', [
+              tableName,
+            ]);
+            const rows = res.rows.map((r) => r.row_json);
+            tablesPayload[tableName] = rows;
+            tableRowCounts[tableName] = rows.length;
+            totalRelationalRows += rows.length;
+          }
+
+          await client.query('COMMIT');
+          return {
+            mvccSnapshotId,
+            isolationLevel: 'REPEATABLE READ READ ONLY',
+            tablesPayload,
+            tableRowCounts,
+            totalRelationalRows,
+          };
+        } catch (txErr) {
+          await client.query('ROLLBACK').catch(() => undefined);
+          throw txErr;
+        }
+      } finally {
+        client.release();
+      }
+    });
+  }
+
+  /**
+   * GC-05.2 Item 5: Exports full PostgreSQL schema metadata (columns with exact PostGIS
+   * `format_type`, column defaults, PK/UNIQUE/CHECK/FK constraints, B-tree/GiST indexes,
+   * sequences, and required extensions) so an encrypted backup archive can be restored
+   * into a completely empty isolated recovery database without referencing production tables.
+   */
+  public async exportSchemaDefinitionMetadata(
+    tableNames: readonly string[]
+  ): Promise<{
+    readonly extensions: readonly {
+      readonly extname: string;
+      readonly extversion: string;
+    }[];
+    readonly sequences: readonly {
+      readonly sequencename: string;
+      readonly dataType: string;
+      readonly startValue: string;
+      readonly lastValue: string | null;
+    }[];
+    readonly tables: Record<
+      string,
+      {
+        readonly columns: readonly {
+          readonly columnName: string;
+          readonly dataType: string;
+          readonly notNull: boolean;
+          readonly defaultExpr: string | null;
+        }[];
+        readonly constraints: readonly {
+          readonly name: string;
+          readonly contype: string;
+          readonly definition: string;
+        }[];
+        readonly indexes: readonly {
+          readonly name: string;
+          readonly definition: string;
+        }[];
+      }
+    >;
+  }> {
+    const extRes = await this.queryAsMigrator<{
+      extname: string;
+      extversion: string;
+    }>(
+      `SELECT extname, extversion
+       FROM pg_extension
+       WHERE extname NOT IN ('plpgsql')
+       ORDER BY extname ASC`
+    ).catch(() => ({ rows: [] as { extname: string; extversion: string }[] }));
+
+    const seqRes = await this.queryAsMigrator<{
+      sequencename: string;
+      data_type: string;
+      start_value: string;
+      last_value: string | null;
+    }>(
+      `SELECT sequencename, data_type::TEXT AS data_type, start_value::TEXT AS start_value, last_value::TEXT AS last_value
+       FROM pg_sequences
+       WHERE schemaname = 'public'
+       ORDER BY sequencename ASC`
+    ).catch(() => ({
+      rows: [] as {
+        sequencename: string;
+        data_type: string;
+        start_value: string;
+        last_value: string | null;
+      }[],
+    }));
+
+    const colRes = await this.queryAsMigrator<{
+      table_name: string;
+      column_name: string;
+      data_type: string;
+      not_null: boolean;
+      default_expr: string | null;
+    }>(
+      `SELECT
+         c.relname AS table_name,
+         a.attname AS column_name,
+         pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type,
+         a.attnotnull AS not_null,
+         pg_catalog.pg_get_expr(ad.adbin, ad.adrelid) AS default_expr
+       FROM pg_catalog.pg_attribute a
+       JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+       LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+       WHERE n.nspname = 'public'
+         AND c.relkind = 'r'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+         AND c.relname = ANY($1::TEXT[])
+       ORDER BY c.relname ASC, a.attnum ASC`,
+      [tableNames]
+    );
+
+    const conRes = await this.queryAsMigrator<{
+      table_name: string;
+      conname: string;
+      contype: string;
+      condef: string;
+    }>(
+      `SELECT
+         c.relname AS table_name,
+         con.conname,
+         con.contype::TEXT AS contype,
+         pg_catalog.pg_get_constraintdef(con.oid, true) AS condef
+       FROM pg_catalog.pg_constraint con
+       JOIN pg_catalog.pg_class c ON c.oid = con.conrelid
+       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public'
+         AND con.contype IN ('p', 'u', 'c', 'f')
+         AND c.relname = ANY($1::TEXT[])
+       ORDER BY c.relname ASC, con.contype ASC, con.conname ASC`,
+      [tableNames]
+    );
+
+    const idxRes = await this.queryAsMigrator<{
+      tablename: string;
+      indexname: string;
+      indexdef: string;
+    }>(
+      `SELECT
+         i.tablename,
+         i.indexname,
+         i.indexdef
+       FROM pg_catalog.pg_indexes i
+       WHERE i.schemaname = 'public'
+         AND i.tablename = ANY($1::TEXT[])
+         AND NOT EXISTS (
+           SELECT 1
+           FROM pg_catalog.pg_constraint con
+           JOIN pg_catalog.pg_class c ON c.oid = con.conrelid
+           JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'public'
+             AND c.relname = i.tablename
+             AND con.conname = i.indexname
+         )
+       ORDER BY i.tablename ASC, i.indexname ASC`,
+      [tableNames]
+    );
+
+    const tables: Record<
+      string,
+      {
+        readonly columns: {
+          readonly columnName: string;
+          readonly dataType: string;
+          readonly notNull: boolean;
+          readonly defaultExpr: string | null;
+        }[];
+        readonly constraints: {
+          readonly name: string;
+          readonly contype: string;
+          readonly definition: string;
+        }[];
+        readonly indexes: {
+          readonly name: string;
+          readonly definition: string;
+        }[];
+      }
+    > = {};
+
+    for (const t of tableNames) {
+      tables[t] = { columns: [], constraints: [], indexes: [] };
+    }
+
+    for (const row of colRes.rows) {
+      if (tables[row.table_name]) {
+        tables[row.table_name].columns.push({
+          columnName: row.column_name,
+          dataType: row.data_type,
+          notNull: Boolean(row.not_null),
+          defaultExpr: row.default_expr,
+        });
+      }
+    }
+
+    for (const row of conRes.rows) {
+      if (tables[row.table_name]) {
+        tables[row.table_name].constraints.push({
+          name: row.conname,
+          contype: row.contype,
+          definition: row.condef,
+        });
+      }
+    }
+
+    for (const row of idxRes.rows) {
+      if (tables[row.tablename]) {
+        tables[row.tablename].indexes.push({
+          name: row.indexname,
+          definition: row.indexdef,
+        });
+      }
+    }
+
+    return {
+      extensions: extRes.rows,
+      sequences: seqRes.rows.map((s) => ({
+        sequencename: s.sequencename,
+        dataType: s.data_type,
+        startValue: s.start_value,
+        lastValue: s.last_value,
+      })),
+      tables,
+    };
   }
 
   private static readonly activeProcessAdvisoryLocks = new Set<number>();
@@ -804,6 +1147,7 @@ export class DatabaseFoundationService implements OnModuleDestroy {
     const pool = this.getMigratorPool();
     const client = await this.executeWithConnectionRetry(() => pool.connect());
     let dbLockAcquired = false;
+    let shouldDestroyClient = false;
     try {
       const lockRes = await client.query<{ locked: boolean }>(
         'SELECT pg_try_advisory_lock($1::BIGINT) AS locked',
@@ -815,17 +1159,22 @@ export class DatabaseFoundationService implements OnModuleDestroy {
       }
       const result = await callback();
       return { acquired: true, result };
+    } catch (err) {
+      if (this.isTransientDatabaseError(err)) {
+        shouldDestroyClient = true;
+      }
+      throw err;
     } finally {
-      if (dbLockAcquired) {
+      if (dbLockAcquired && !shouldDestroyClient) {
         try {
           await client.query('SELECT pg_advisory_unlock($1::BIGINT)', [
             lockKey,
           ]);
         } catch {
-          // Connection release also releases session advisory locks if broken
+          shouldDestroyClient = true;
         }
       }
-      client.release();
+      client.release(shouldDestroyClient);
       DatabaseFoundationService.activeProcessAdvisoryLocks.delete(lockKey);
     }
   }
@@ -924,6 +1273,7 @@ export class DatabaseFoundationService implements OnModuleDestroy {
         await db.query('COMMIT');
 
         if (mutatedInTx) {
+          await this.syncDiskObjectsIntoDatabaseBlobs();
           await this.persistDurableLedgerSnapshot();
         }
         return outcome;
@@ -935,58 +1285,92 @@ export class DatabaseFoundationService implements OnModuleDestroy {
     }
 
     const pool = this.getAppUserPool();
-    const client = await this.executeWithConnectionRetry(() => pool.connect());
+    let finalMutatedInTx = false;
+    let commitAttempted = false;
+
     try {
-      await client.query('BEGIN');
-      if (tenantId !== null) {
-        await client.query(
-          "SELECT set_config('app.current_tenant_id', '', true), set_config('app.tenant_context_latched', '', true), public.app_bind_tenant_context($1::UUID)::TEXT AS bound_tenant",
-          [tenantId]
-        );
-      } else {
-        await client.query(
-          "SELECT set_config('app.current_tenant_id', '', true), set_config('app.tenant_context_latched', '', true)"
-        );
-      }
-
-      const txClient: TenantTransactionClient = {
-        query: async <T extends QueryResultRow = QueryResultRow>(
-          sql: string,
-          params: unknown[] = []
-        ) => {
-          const res = await client.query<T>(sql, params);
-          if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql)) {
-            mutatedInTx = true;
-            this.lastSuccessfulWriteAtIso = new Date().toISOString();
+      const outcome = await this.executeWithConnectionRetry(async () => {
+        mutatedInTx = false;
+        commitAttempted = false;
+        const client = await pool.connect();
+        let shouldDestroyClient = false;
+        try {
+          await client.query('BEGIN');
+          if (tenantId !== null) {
+            await client.query(
+              "SELECT set_config('app.current_tenant_id', '', true), set_config('app.tenant_context_latched', '', true), public.app_bind_tenant_context($1::UUID)::TEXT AS bound_tenant",
+              [tenantId]
+            );
           } else {
-            this.lastSuccessfulReadAtIso = new Date().toISOString();
+            await client.query(
+              "SELECT set_config('app.current_tenant_id', '', true), set_config('app.tenant_context_latched', '', true)"
+            );
           }
-          return {
-            rows: res.rows,
-            rowCount: res.rowCount ?? res.rows.length,
-          };
-        },
-        bindTenantContext: async (newTenantId: string) => {
-          const res = await client.query<{ bound_tenant: string }>(
-            'SELECT public.app_bind_tenant_context($1::UUID)::TEXT AS bound_tenant',
-            [newTenantId]
-          );
-          return res.rows[0]?.bound_tenant ?? newTenantId;
-        },
-      };
 
-      const outcome = await callback(txClient);
-      await client.query('COMMIT');
-      if (mutatedInTx) {
+          const txClient: TenantTransactionClient = {
+            query: async <T extends QueryResultRow = QueryResultRow>(
+              sql: string,
+              params: unknown[] = []
+            ) => {
+              const res = await client.query<T>(sql, params);
+              if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql)) {
+                mutatedInTx = true;
+                this.lastSuccessfulWriteAtIso = new Date().toISOString();
+              } else {
+                this.lastSuccessfulReadAtIso = new Date().toISOString();
+              }
+              return {
+                rows: res.rows,
+                rowCount: res.rowCount ?? res.rows.length,
+              };
+            },
+            bindTenantContext: async (newTenantId: string) => {
+              const res = await client.query<{ bound_tenant: string }>(
+                'SELECT public.app_bind_tenant_context($1::UUID)::TEXT AS bound_tenant',
+                [newTenantId]
+              );
+              return res.rows[0]?.bound_tenant ?? newTenantId;
+            },
+          };
+
+          const txOutcome = await callback(txClient);
+          commitAttempted = true;
+          await client.query('COMMIT');
+          finalMutatedInTx = mutatedInTx;
+          return txOutcome;
+        } catch (err) {
+          const isConnErr = this.isTransientDatabaseError(err);
+          if (isConnErr) {
+            shouldDestroyClient = true;
+          } else {
+            try {
+              await client.query('ROLLBACK');
+            } catch {
+              shouldDestroyClient = true;
+            }
+          }
+          // Avoid blindly retrying if socket dropped after COMMIT was already dispatched
+          if (commitAttempted && isConnErr) {
+            const wrapped = new Error(
+              'The database connection was interrupted while saving your changes. Please refresh and check before retrying.'
+            ) as Error & { code?: string; cause?: unknown };
+            wrapped.code = 'ERR_DB_COMMIT_INTERRUPTED';
+            wrapped.cause = err;
+            throw wrapped;
+          }
+          throw err;
+        } finally {
+          client.release(shouldDestroyClient);
+        }
+      });
+
+      if (finalMutatedInTx) {
         await this.syncDiskObjectsIntoDatabaseBlobs();
       }
       return outcome;
     } catch (err) {
-      await client.query('ROLLBACK');
       this.recordFailedTransaction(err);
       throw err;
-    } finally {
-      client.release();
     }
   }
 
@@ -1267,8 +1651,66 @@ export class DatabaseFoundationService implements OnModuleDestroy {
   }
 
   /**
-   * GC-05: Probes photo reference resolution and SHA-256 checksum integrity across
-   * `farm_activity_photos`, `harvest_record_photos`, and `produce_lot_photos`.
+   * GC-06.1: Removes an unshared stored media binary from durable Cloud SQL `public.storage_object_blobs`
+   * AND purges local ephemeral staging/mirror cache files so `syncDiskObjectsIntoDatabaseBlobs()`
+   * cannot resurrect deleted media.
+   */
+  public async deleteStoredBlob(
+    tenantId: string,
+    scopedObjectKey: string
+  ): Promise<boolean> {
+    let deletedFromDb = false;
+    try {
+      const delRes = await this.queryAsMigrator<{ scoped_object_key: string }>(
+        `DELETE FROM public.storage_object_blobs
+         WHERE tenant_id = $1::UUID AND scoped_object_key = $2
+         RETURNING scoped_object_key`,
+        [tenantId, scopedObjectKey]
+      );
+      deletedFromDb = delRes.rows.length > 0;
+    } catch {
+      deletedFromDb = false;
+    }
+
+    const keyHash = createHash('sha256')
+      .update(scopedObjectKey, 'utf8')
+      .digest('hex');
+    this.syncedBlobKeyHashes.delete(keyHash);
+
+    const candidateDirs: string[] = [];
+    const primaryObjDir = this.getResolvedLocalStoragePersistDir();
+    if (primaryObjDir !== 'memory://' && existsSync(primaryObjDir)) {
+      candidateDirs.push(primaryObjDir);
+    }
+    const mirrorBaseDir = this.getDurableWorkspaceMirrorDir();
+    if (mirrorBaseDir) {
+      const mirrorObjDir = resolve(mirrorBaseDir, 'objects');
+      if (existsSync(mirrorObjDir)) {
+        candidateDirs.push(mirrorObjDir);
+      }
+    }
+
+    let deletedFromDisk = false;
+    for (const dir of candidateDirs) {
+      for (const fileName of [`${keyHash}.bin`, `${keyHash}.meta.json`]) {
+        const targetPath = resolve(dir, fileName);
+        if (existsSync(targetPath)) {
+          try {
+            unlinkSync(targetPath);
+            deletedFromDisk = true;
+          } catch {
+            // Ignore non-fatal cache cleanup error
+          }
+        }
+      }
+    }
+
+    return deletedFromDb || deletedFromDisk;
+  }
+
+  /**
+   * GC-05 / GC-06.1: Probes photo/video reference resolution and SHA-256 checksum integrity across
+   * active (non-deleted) `farm_activity_photos`, `harvest_record_photos`, and `produce_lot_photos`.
    */
   public async probePhotoStorageIntegrity(): Promise<PhotoStorageIntegrityReport> {
     let totalReferencedPhotos = 0;
@@ -1282,11 +1724,24 @@ export class DatabaseFoundationService implements OnModuleDestroy {
         sha256_checksum: string;
         size_bytes: string | number;
       }>(`
-        SELECT scoped_object_key, sha256_checksum, size_bytes FROM public.farm_activity_photos
+        SELECT fap.scoped_object_key, fap.sha256_checksum, fap.size_bytes
+        FROM public.farm_activity_photos fap
+        WHERE NOT EXISTS (
+          SELECT 1
+          FROM public.domain_audit_events dae
+          WHERE dae.tenant_id = fap.tenant_id
+            AND dae.entity_type = 'FARM_ACTIVITY_MEDIA'
+            AND dae.entity_id = fap.id
+            AND dae.action_type = 'ACTIVITY_MEDIA_DELETED'
+        )
         UNION ALL
         SELECT scoped_object_key, sha256_checksum, size_bytes FROM public.harvest_record_photos
         UNION ALL
         SELECT scoped_object_key, sha256_checksum, size_bytes FROM public.produce_lot_photos
+        UNION ALL
+        SELECT scoped_object_key, sha256_checksum, size_bytes
+        FROM public.marketplace_listing_media
+        WHERE deleted_at IS NULL
       `);
 
       const dbBlobRes = await this.queryAsMigrator<{

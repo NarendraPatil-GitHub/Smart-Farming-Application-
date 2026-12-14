@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -10,9 +11,10 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import {
   SupportedFarmerLocale,
   throwFarmerDomainError,
@@ -22,12 +24,16 @@ import {
   RequestActorContext,
 } from '../dto/core-domain.dto';
 import {
+  ActivityMediaPlaybackTokenResponseDto,
+  ActivityMediaUploadPolicyResponseDto,
   ActivityPhotoAttachmentInputDto,
   ActivityPhotoResponseDto,
+  ArchiveFarmActivityResponseDto,
   CreateCropCycleRequestDto,
   CreateFarmActivityRequestDto,
   CropCycleLifecycleStatus,
   CropCycleResponseDto,
+  DeleteActivityMediaResponseDto,
   FarmActivityResponseDto,
   FarmActivityScope,
   FarmActivityType,
@@ -220,7 +226,7 @@ export class CropActivityController {
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
     @Headers('authorization') authorization?: string,
-    @Body() body?: { notes?: string }
+    @Body() body?: { notes?: string; reason?: string }
   ): Promise<CropCycleResponseDto> {
     const actor = await this.extractActorContext(
       tenantId,
@@ -230,7 +236,7 @@ export class CropActivityController {
     );
     return this.cropActivityService.updateCropCycle(actor, cropCycleId, {
       targetStatus: 'CANCELLED',
-      notes: body?.notes,
+      notes: body?.reason?.trim() || body?.notes,
     });
   }
 
@@ -398,6 +404,17 @@ export class CropActivityController {
     });
   }
 
+  @Get('activities/media-policy')
+  public async getActivityMediaPolicy(
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
+  ): Promise<ActivityMediaUploadPolicyResponseDto> {
+    await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.cropActivityService.getMediaUploadPolicy();
+  }
+
   @Get('activities/:activityId')
   public async getFarmActivity(
     @Param('activityId') activityId: string,
@@ -541,6 +558,85 @@ export class CropActivityController {
     });
   }
 
+  private decodeOptionalHeaderValue(raw?: string): string | undefined {
+    if (!raw || raw.trim().length === 0) return undefined;
+    try {
+      return decodeURIComponent(raw.trim());
+    } catch {
+      return raw.trim();
+    }
+  }
+
+  private sendBinaryWithRangeSupport(
+    req: Request,
+    res: Response,
+    binaryBuffer: Buffer,
+    mimeType: string,
+    fileName: string
+  ): void {
+    const totalLength = binaryBuffer.byteLength;
+    const safeDispositionName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${safeDispositionName}"`
+    );
+    res.setHeader('Cache-Control', 'private, max-age=900');
+
+    const rangeHeader = req.headers.range;
+    if (typeof rangeHeader === 'string' && rangeHeader.trim().startsWith('bytes=')) {
+      const rangeSpec = rangeHeader.trim().slice('bytes='.length).split(',')[0].trim();
+      const [rawStart, rawEnd] = rangeSpec.split('-');
+      let start: number;
+      let end: number;
+
+      if (rawStart === '' && rawEnd !== '') {
+        // Suffix byte range: bytes=-500
+        const suffixLen = Number.parseInt(rawEnd, 10);
+        if (Number.isNaN(suffixLen) || suffixLen <= 0) {
+          res.setHeader('Content-Range', `bytes */${totalLength}`);
+          res.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE).end();
+          return;
+        }
+        start = Math.max(0, totalLength - suffixLen);
+        end = totalLength - 1;
+      } else {
+        start = Number.parseInt(rawStart, 10);
+        end =
+          rawEnd && rawEnd.trim().length > 0
+            ? Number.parseInt(rawEnd, 10)
+            : totalLength - 1;
+      }
+
+      if (
+        Number.isNaN(start) ||
+        Number.isNaN(end) ||
+        start < 0 ||
+        start >= totalLength ||
+        end < start
+      ) {
+        res.setHeader('Content-Range', `bytes */${totalLength}`);
+        res.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE).end();
+        return;
+      }
+
+      const clampedEnd = Math.min(end, totalLength - 1);
+      const chunk = binaryBuffer.subarray(start, clampedEnd + 1);
+      res.setHeader(
+        'Content-Range',
+        `bytes ${start}-${clampedEnd}/${totalLength}`
+      );
+      res.setHeader('Content-Length', String(chunk.byteLength));
+      res.status(HttpStatus.PARTIAL_CONTENT).send(chunk);
+      return;
+    }
+
+    res.setHeader('Content-Length', String(totalLength));
+    res.status(HttpStatus.OK).send(binaryBuffer);
+  }
+
   @Post('activities/:activityId/photos')
   @HttpCode(HttpStatus.CREATED)
   public async uploadActivityPhoto(
@@ -564,43 +660,276 @@ export class CropActivityController {
     );
   }
 
-  @Get('activities/:activityId/photos/:photoId/content')
-  public async getActivityPhotoContent(
+  @Post('activities/:activityId/media')
+  @HttpCode(HttpStatus.CREATED)
+  public async uploadActivityMedia(
     @Param('activityId') activityId: string,
-    @Param('photoId') photoId: string,
+    @Req() req: Request,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Headers('content-type') contentType?: string,
+    @Headers('x-file-name') rawFileName?: string,
+    @Headers('x-media-caption') rawCaption?: string,
+    @Headers('x-media-duration-seconds') rawDurationSeconds?: string,
+    @Headers('x-upload-id') clientUploadId?: string
+  ): Promise<ActivityPhotoResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+
+    if (Buffer.isBuffer(req.body)) {
+      const fileName =
+        this.decodeOptionalHeaderValue(rawFileName) ?? 'activity_media.bin';
+      const caption = this.decodeOptionalHeaderValue(rawCaption);
+      const parsedDuration =
+        rawDurationSeconds && rawDurationSeconds.trim().length > 0
+          ? Number.parseFloat(rawDurationSeconds.trim())
+          : null;
+      return this.cropActivityService.uploadBinaryMediaToExistingActivity(
+        actor,
+        activityId,
+        {
+          fileName,
+          mimeType: contentType,
+          contentBytes: new Uint8Array(req.body),
+          caption,
+          durationSeconds:
+            parsedDuration !== null && Number.isFinite(parsedDuration)
+              ? parsedDuration
+              : null,
+          clientUploadId: clientUploadId?.trim() || undefined,
+        }
+      );
+    }
+
+    const jsonBody = req.body as ActivityPhotoAttachmentInputDto | undefined;
+    if (jsonBody && typeof jsonBody === 'object' && 'base64Content' in jsonBody) {
+      return this.cropActivityService.uploadPhotoToExistingActivity(
+        actor,
+        activityId,
+        jsonBody
+      );
+    }
+
+    throwFarmerDomainError({
+      status: HttpStatus.BAD_REQUEST,
+      errorCode: 'ERR_ACTIVITY_MEDIA_EMPTY',
+      title: 'Empty Media Upload',
+      farmerFriendlyDetail:
+        'No media bytes were received. Please select a valid photo or MP4 video and try again.',
+    });
+  }
+
+  @Post('activities/:activityId/media/:mediaId/playback-token')
+  @HttpCode(HttpStatus.OK)
+  public async createActivityMediaPlaybackToken(
+    @Param('activityId') activityId: string,
+    @Param('mediaId') mediaId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
+  ): Promise<ActivityMediaPlaybackTokenResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.cropActivityService.mintActivityMediaPlaybackToken(
+      actor,
+      activityId,
+      mediaId
+    );
+  }
+
+  @Get('activities/:activityId/media/:mediaId/stream')
+  public async streamActivityMedia(
+    @Param('activityId') activityId: string,
+    @Param('mediaId') mediaId: string,
+    @Req() req: Request,
     @Res() res: Response,
-    @Query('format') format?: string,
+    @Query('pt') playbackToken?: string,
     @Query('token') queryToken?: string,
     @Headers('x-tenant-id') tenantId?: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-locale') locale?: string,
     @Headers('authorization') authorization?: string
   ): Promise<void> {
-    const resolvedAuth =
-      authorization && authorization.trim().length > 0
-        ? authorization
-        : queryToken && queryToken.trim().length > 0
-          ? `Bearer ${queryToken.trim()}`
-          : undefined;
-    const actor = await this.extractActorContext(
-      tenantId,
-      userId,
-      locale,
-      resolvedAuth
+    let actor: RequestActorContext;
+    if (playbackToken && playbackToken.trim().length > 0) {
+      actor = await this.cropActivityService.verifyActivityMediaPlaybackToken(
+        playbackToken,
+        activityId,
+        mediaId
+      );
+    } else {
+      const resolvedAuth =
+        authorization && authorization.trim().length > 0
+          ? authorization
+          : queryToken && queryToken.trim().length > 0
+            ? `Bearer ${queryToken.trim()}`
+            : undefined;
+      actor = await this.extractActorContext(
+        tenantId,
+        userId,
+        locale,
+        resolvedAuth
+      );
+    }
+
+    const media = await this.cropActivityService.getActivityMediaBinary(
+      actor,
+      activityId,
+      mediaId
     );
-    const content = await this.cropActivityService.getActivityPhotoContent(
+    this.sendBinaryWithRangeSupport(
+      req,
+      res,
+      media.binaryBuffer,
+      media.mimeType,
+      media.originalFileName
+    );
+  }
+
+  @Get('activities/:activityId/photos/:photoId/content')
+  public async getActivityPhotoContent(
+    @Param('activityId') activityId: string,
+    @Param('photoId') photoId: string,
+    @Req() req: Request,
+    @Res() res: Response,
+    @Query('format') format?: string,
+    @Query('pt') playbackToken?: string,
+    @Query('token') queryToken?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string
+  ): Promise<void> {
+    let actor: RequestActorContext;
+    if (playbackToken && playbackToken.trim().length > 0) {
+      actor = await this.cropActivityService.verifyActivityMediaPlaybackToken(
+        playbackToken,
+        activityId,
+        photoId
+      );
+    } else {
+      const resolvedAuth =
+        authorization && authorization.trim().length > 0
+          ? authorization
+          : queryToken && queryToken.trim().length > 0
+            ? `Bearer ${queryToken.trim()}`
+            : undefined;
+      actor = await this.extractActorContext(
+        tenantId,
+        userId,
+        locale,
+        resolvedAuth
+      );
+    }
+
+    if (format === 'json') {
+      const content = await this.cropActivityService.getActivityPhotoContent(
+        actor,
+        activityId,
+        photoId
+      );
+      res.status(HttpStatus.OK).json(content);
+      return;
+    }
+
+    const media = await this.cropActivityService.getActivityMediaBinary(
       actor,
       activityId,
       photoId
     );
-    if (format === 'json') {
-      res.status(HttpStatus.OK).json(content);
-      return;
-    }
-    const binaryBuffer = Buffer.from(content.base64Content, 'base64');
-    res.setHeader('Content-Type', content.mimeType);
-    res.setHeader('Content-Length', String(binaryBuffer.byteLength));
-    res.setHeader('Cache-Control', 'private, max-age=900');
-    res.status(HttpStatus.OK).send(binaryBuffer);
+    this.sendBinaryWithRangeSupport(
+      req,
+      res,
+      media.binaryBuffer,
+      media.mimeType,
+      media.originalFileName
+    );
+  }
+
+  @Delete('activities/:activityId/media/:mediaId')
+  @HttpCode(HttpStatus.OK)
+  public async deleteActivityMedia(
+    @Param('activityId') activityId: string,
+    @Param('mediaId') mediaId: string,
+    @Query('reason') queryReason?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() body?: { reason?: string }
+  ): Promise<DeleteActivityMediaResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.cropActivityService.deleteActivityMedia(
+      actor,
+      activityId,
+      mediaId,
+      body?.reason ?? queryReason
+    );
+  }
+
+  @Delete('activities/:activityId/photos/:photoId')
+  @HttpCode(HttpStatus.OK)
+  public async deleteActivityPhotoAlias(
+    @Param('activityId') activityId: string,
+    @Param('photoId') photoId: string,
+    @Query('reason') queryReason?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() body?: { reason?: string }
+  ): Promise<DeleteActivityMediaResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.cropActivityService.deleteActivityMedia(
+      actor,
+      activityId,
+      photoId,
+      body?.reason ?? queryReason
+    );
+  }
+
+  @Delete('activities/:activityId')
+  @HttpCode(HttpStatus.OK)
+  public async archiveFarmActivity(
+    @Param('activityId') activityId: string,
+    @Query('reason') queryReason?: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() body?: { reason?: string }
+  ): Promise<ArchiveFarmActivityResponseDto> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.cropActivityService.archiveFarmActivity(
+      actor,
+      activityId,
+      body?.reason ?? queryReason
+    );
   }
 }

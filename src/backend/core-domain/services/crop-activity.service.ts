@@ -1,9 +1,10 @@
-import { createHash } from 'node:crypto';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import {
   DatabaseFoundationService,
   TenantTransactionClient,
 } from '../../foundation/database/database-foundation.service';
+import { IntegrationsConfigService } from '../../integrations/config/integrations-config.service';
 import { IntegrationAdapterError } from '../../integrations/errors/integration-adapter.error';
 import { IntegrationProviderRegistryService } from '../../integrations/registry/integration-provider-registry.service';
 import {
@@ -17,14 +18,18 @@ import {
   RequestActorContext,
 } from '../dto/core-domain.dto';
 import {
+  ActivityMediaPlaybackTokenResponseDto,
+  ActivityMediaUploadPolicyResponseDto,
   ActivityPhotoAttachmentInputDto,
   ActivityPhotoResponseDto,
+  ArchiveFarmActivityResponseDto,
   CreateCropCycleRequestDto,
   CreateFarmActivityRequestDto,
   CropCategoryType,
   CropCycleLifecycleStatus,
   CropCycleResponseDto,
   CropSeasonType,
+  DeleteActivityMediaResponseDto,
   FarmActivityFilterQueryDto,
   FarmActivityResponseDto,
   FarmActivityScope,
@@ -33,6 +38,15 @@ import {
   UpdateCropCycleRequestDto,
   UpdateFarmActivityRequestDto,
 } from '../dto/crop-activity.dto';
+import {
+  DEFAULT_ACTIVITY_PHOTO_MAX_BYTES,
+  DEFAULT_ACTIVITY_VIDEO_MAX_BYTES,
+  getActivityMediaKind,
+  SUPPORTED_ACTIVITY_PHOTO_MIME_TYPES,
+  SUPPORTED_ACTIVITY_VIDEO_MIME_TYPES,
+  validateActivityMediaFile,
+  validateActivityMediaSignature,
+} from '../../../shared/validation/activity-media-validation';
 import {
   KrishiSetuNumericFieldKey,
   validateKrishiSetuNumericField,
@@ -249,14 +263,97 @@ type ActivityPhotoRow = {
   created_at: Date | string;
 };
 
+const PLAYBACK_TOKEN_TTL_SECONDS = 300; // 5-minute short-lived scoped media playback token
+
+interface MediaPlaybackTokenPayload {
+  readonly v: 1;
+  readonly tid: string;
+  readonly uid: string;
+  readonly sid: string | null;
+  readonly aid: string;
+  readonly mid: string;
+  readonly loc: SupportedFarmerLocale;
+  readonly exp: number;
+}
+
 @Injectable()
 export class CropActivityService {
+  private readonly fallbackPlaybackSigningKey: Buffer;
+  private readonly revokedMediaIds = new Set<string>();
+  private readonly revokedActivityIds = new Set<string>();
+
   constructor(
     @Inject(DatabaseFoundationService)
     private readonly db: DatabaseFoundationService,
     @Inject(IntegrationProviderRegistryService)
-    private readonly integrationRegistry: IntegrationProviderRegistryService
-  ) {}
+    private readonly integrationRegistry: IntegrationProviderRegistryService,
+    @Optional()
+    @Inject(IntegrationsConfigService)
+    private readonly integrationsConfig?: IntegrationsConfigService
+  ) {
+    this.fallbackPlaybackSigningKey = randomBytes(32);
+  }
+
+  private getPlaybackSigningKey(): Buffer {
+    const envSecret =
+      process.env.MEDIA_PLAYBACK_TOKEN_SECRET?.trim() ||
+      process.env.BACKUP_ENCRYPTION_KEY?.trim() ||
+      process.env.LOCAL_DEV_KMS_KEK_ID?.trim();
+    if (envSecret && envSecret.length >= 16) {
+      return createHash('sha256')
+        .update(`krishisetu-media-playback-v1:${envSecret}`, 'utf8')
+        .digest();
+    }
+    return this.fallbackPlaybackSigningKey;
+  }
+
+  public getMediaUploadPolicy(): ActivityMediaUploadPolicyResponseDto {
+    const maxPhotoBytes =
+      this.integrationsConfig?.config.activityPhotoMaxBytes ??
+      DEFAULT_ACTIVITY_PHOTO_MAX_BYTES;
+    const maxVideoBytes =
+      this.integrationsConfig?.config.activityVideoMaxBytes ??
+      DEFAULT_ACTIVITY_VIDEO_MAX_BYTES;
+    return {
+      maxPhotoBytes,
+      maxVideoBytes,
+      supportedPhotoMimeTypes: [...SUPPORTED_ACTIVITY_PHOTO_MIME_TYPES],
+      supportedVideoMimeTypes: [...SUPPORTED_ACTIVITY_VIDEO_MIME_TYPES],
+    };
+  }
+
+  private parseCustomMediaMetadata(
+    rawMetadata: Record<string, string> | Record<string, unknown> | undefined
+  ): {
+    readonly originalFileName?: string;
+    readonly durationSeconds: number | null;
+    readonly uploadStatus: 'COMPLETED' | 'PENDING' | 'FAILED';
+  } {
+    const originalFileName =
+      typeof rawMetadata?.originalFileName === 'string' &&
+      rawMetadata.originalFileName.trim().length > 0
+        ? rawMetadata.originalFileName.trim()
+        : undefined;
+    const rawDuration = rawMetadata?.durationSeconds;
+    let durationSeconds: number | null = null;
+    if (typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration >= 0) {
+      durationSeconds = Math.round(rawDuration * 100) / 100;
+    } else if (typeof rawDuration === 'string' && rawDuration.trim() !== '') {
+      const parsed = Number.parseFloat(rawDuration);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        durationSeconds = Math.round(parsed * 100) / 100;
+      }
+    }
+    const rawStatus =
+      typeof rawMetadata?.uploadStatus === 'string'
+        ? rawMetadata.uploadStatus.trim().toUpperCase()
+        : 'COMPLETED';
+    const uploadStatus: 'COMPLETED' | 'PENDING' | 'FAILED' =
+      rawStatus === 'PENDING' || rawStatus === 'FAILED'
+        ? rawStatus
+        : 'COMPLETED';
+    return { originalFileName, durationSeconds, uploadStatus };
+  }
 
   private assertUuid(value: string | undefined | null, label: string): string {
     if (!value || !UUID_REGEX.test(value.trim())) {
@@ -336,7 +433,7 @@ export class CropActivityService {
     params: {
       tenantId: string;
       actorUserId: string;
-      entityType: 'CROP_CYCLE' | 'FARM_ACTIVITY';
+      entityType: 'CROP_CYCLE' | 'FARM_ACTIVITY' | 'FARM_ACTIVITY_MEDIA';
       entityId: string;
       actionType: string;
       summaryText: string;
@@ -955,6 +1052,21 @@ export class CropActivityService {
         'MODIFY_OPERATIONAL'
       );
 
+      // GC-06.1: Idempotent retry when crop cycle is already CANCELLED
+      if (
+        curr.lifecycle_status === 'CANCELLED' &&
+        dto.targetStatus === 'CANCELLED'
+      ) {
+        const mapped = this.mapCropCycleRowToDto(curr, actor.locale);
+        return {
+          ...mapped,
+          feedback: buildFarmerFeedback(
+            'CROP_CYCLE_CANCELLED_SUCCESS',
+            actor.locale
+          ),
+        };
+      }
+
       if (
         curr.lifecycle_status === 'COMPLETED' ||
         curr.lifecycle_status === 'CANCELLED'
@@ -966,6 +1078,34 @@ export class CropActivityService {
           farmerFriendlyDetail:
             'This crop cycle has already been completed or cancelled and cannot be modified.',
         });
+      }
+
+      // GC-06.1: Prevent cancelling a crop cycle that already has recorded harvests or produce lots
+      if (dto.targetStatus === 'CANCELLED') {
+        const depRes = await tx.query<{
+          harvest_count: string;
+          lot_count: string;
+        }>(
+          `SELECT
+             (SELECT COUNT(*)::TEXT FROM public.harvest_records
+              WHERE tenant_id = $1::UUID AND crop_cycle_id = $2::UUID) AS harvest_count,
+             (SELECT COUNT(*)::TEXT FROM public.produce_lots
+              WHERE tenant_id = $1::UUID AND crop_cycle_id = $2::UUID) AS lot_count`,
+          [actor.tenantId, cleanId]
+        );
+        const harvestCount = Number.parseInt(
+          depRes.rows[0]?.harvest_count ?? '0',
+          10
+        );
+        const lotCount = Number.parseInt(depRes.rows[0]?.lot_count ?? '0', 10);
+        if (harvestCount > 0 || lotCount > 0) {
+          throwFarmerDomainError({
+            status: HttpStatus.CONFLICT,
+            errorCode: 'ERR_CROP_CYCLE_HAS_HARVESTS_USE_COMPLETE',
+            title: 'Cannot Cancel Harvested Crop Cycle',
+            farmerFriendlyDetail: `This crop cycle already has ${harvestCount} harvest record(s) and ${lotCount} produce lot(s). Please mark the crop cycle as Completed instead of cancelling so harvest and inventory history stays intact.`,
+          });
+        }
       }
 
       const nextCropName = dto.cropName
@@ -1694,19 +1834,15 @@ export class CropActivityService {
     activityId: string,
     photoInput: ActivityPhotoAttachmentInputDto
   ): Promise<ActivityPhotoResponseDto> {
-    this.db.recordPhotoUploadAttempt();
-    const fileName = this.assertNonEmptyText(
-      photoInput.fileName,
-      'photo file name',
-      160
-    );
     if (!photoInput.base64Content || photoInput.base64Content.trim() === '') {
+      this.db.recordPhotoUploadAttempt();
       this.db.recordFailedPhotoUpload('ERR_PHOTO_CONTENT_EMPTY');
       throwFarmerDomainError({
         status: HttpStatus.BAD_REQUEST,
         errorCode: 'ERR_PHOTO_CONTENT_EMPTY',
-        title: 'Photo Is Empty',
-        farmerFriendlyDetail: 'Please select a valid photo image to attach.',
+        title: 'Media File Is Empty',
+        farmerFriendlyDetail:
+          'Please select a valid photo (JPG, PNG, WebP) or MP4 video to attach.',
       });
     }
 
@@ -1714,25 +1850,97 @@ export class CropActivityService {
       .trim()
       .replace(/^data:[^;]+;base64,/, '');
     if (!strippedBase64) {
+      this.db.recordPhotoUploadAttempt();
       this.db.recordFailedPhotoUpload('ERR_PHOTO_CONTENT_EMPTY');
       throwFarmerDomainError({
         status: HttpStatus.BAD_REQUEST,
         errorCode: 'ERR_PHOTO_CONTENT_EMPTY',
-        title: 'Photo Is Empty',
-        farmerFriendlyDetail: 'Please select a valid photo image to attach.',
+        title: 'Media File Is Empty',
+        farmerFriendlyDetail:
+          'Please select a valid photo (JPG, PNG, WebP) or MP4 video to attach.',
       });
     }
     const contentBuffer = Buffer.from(strippedBase64, 'base64');
-    if (contentBuffer.byteLength === 0) {
-      this.db.recordFailedPhotoUpload('ERR_PHOTO_CONTENT_EMPTY');
+    return this.uploadAndPersistActivityMediaBinary(tx, actor, activityId, {
+      fileName: photoInput.fileName,
+      mimeType: photoInput.mimeType,
+      contentBytes: new Uint8Array(contentBuffer),
+      caption: photoInput.caption,
+      durationSeconds: photoInput.durationSeconds,
+      clientUploadId: photoInput.clientUploadId,
+    });
+  }
+
+  private async uploadAndPersistActivityMediaBinary(
+    tx: TenantTransactionClient,
+    actor: RequestActorContext,
+    activityId: string,
+    mediaInput: {
+      readonly fileName: string;
+      readonly mimeType?: string | null;
+      readonly contentBytes: Uint8Array;
+      readonly caption?: string;
+      readonly durationSeconds?: number | null;
+      readonly clientUploadId?: string;
+    }
+  ): Promise<ActivityPhotoResponseDto> {
+    this.db.recordPhotoUploadAttempt();
+    const originalFileName = this.assertNonEmptyText(
+      mediaInput.fileName,
+      'media file name',
+      160
+    );
+
+    const policy = this.getMediaUploadPolicy();
+    const validation = validateActivityMediaFile({
+      fileName: originalFileName,
+      mimeType: mediaInput.mimeType,
+      sizeBytes: mediaInput.contentBytes?.byteLength ?? 0,
+      maxPhotoBytes: policy.maxPhotoBytes,
+      maxVideoBytes: policy.maxVideoBytes,
+    });
+
+    if (!validation.valid) {
+      this.db.recordFailedPhotoUpload(validation.errorCode);
       throwFarmerDomainError({
-        status: HttpStatus.BAD_REQUEST,
-        errorCode: 'ERR_PHOTO_CONTENT_EMPTY',
-        title: 'Photo Is Empty',
-        farmerFriendlyDetail: 'Please select a valid photo image to attach.',
+        status:
+          validation.httpStatus === 413
+            ? HttpStatus.PAYLOAD_TOO_LARGE
+            : validation.httpStatus === 415
+              ? HttpStatus.UNSUPPORTED_MEDIA_TYPE
+              : HttpStatus.BAD_REQUEST,
+        errorCode: validation.errorCode,
+        title: validation.title,
+        farmerFriendlyDetail: validation.farmerFriendlyDetail,
       });
     }
-    const contentBytes = new Uint8Array(contentBuffer);
+
+    const signatureCheck = validateActivityMediaSignature(
+      mediaInput.contentBytes,
+      validation.normalizedMimeType
+    );
+    if (!signatureCheck.valid) {
+      this.db.recordFailedPhotoUpload('ERR_ACTIVITY_MEDIA_INVALID_SIGNATURE');
+      throwFarmerDomainError({
+        status: HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+        errorCode: 'ERR_ACTIVITY_MEDIA_INVALID_SIGNATURE',
+        title: 'Invalid Media File Format',
+        farmerFriendlyDetail:
+          validation.mediaKind === 'VIDEO'
+            ? 'The selected file is not a valid MP4 video. Please record or select a standard MP4 (H.264/AAC) video.'
+            : 'The selected file is not a valid JPG, PNG, or WebP image. Please choose a valid photo.',
+      });
+    }
+
+    const normalizedDuration =
+      typeof mediaInput.durationSeconds === 'number' &&
+      Number.isFinite(mediaInput.durationSeconds) &&
+      mediaInput.durationSeconds >= 0 &&
+      mediaInput.durationSeconds <= 86400
+        ? Math.round(mediaInput.durationSeconds * 100) / 100
+        : null;
+
+    const contentBytes = mediaInput.contentBytes;
     const sha256Checksum = createHash('sha256')
       .update(contentBytes)
       .digest('hex');
@@ -1740,7 +1948,7 @@ export class CropActivityService {
     const storagePort =
       this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
 
-    // Idempotency Check: if this exact photo SHA-256 already exists on this activity, return it without creating a duplicate row
+    // Idempotency Check: if this exact media SHA-256 already exists on this activity, return it without creating a duplicate row
     const existingPhotoRes = await tx.query<ActivityPhotoRow>(
       `SELECT * FROM public.farm_activity_photos
        WHERE tenant_id = $1::UUID
@@ -1757,43 +1965,80 @@ export class CropActivityService {
         operation: 'GET',
         expiresInSeconds: 900,
       });
+      let existingCustomMeta: Record<string, string> | undefined;
+      try {
+        const head = await storagePort.headObject({
+          tenantId: actor.tenantId,
+          bucketPurpose: 'MEDIA_EVIDENCE',
+          objectKey: existingRow.storage_object_key,
+        });
+        existingCustomMeta = head.customMetadata;
+      } catch {
+        existingCustomMeta = undefined;
+      }
+      const parsedMeta = this.parseCustomMediaMetadata(existingCustomMeta);
+      const existingMediaKind = getActivityMediaKind(existingRow.mime_type);
       const sizeNum = Number(existingRow.size_bytes);
       return {
         photoId: existingRow.id,
         activityId: existingRow.farm_activity_id,
         fileName: existingRow.file_name,
+        originalFileName: parsedMeta.originalFileName ?? existingRow.file_name,
         mimeType: existingRow.mime_type,
+        mediaType: existingMediaKind,
         sizeBytes: sizeNum,
         fileSizeBytes: sizeNum,
+        durationSeconds: parsedMeta.durationSeconds ?? normalizedDuration,
+        uploadStatus: parsedMeta.uploadStatus,
         bucketName: 'krishisetu-media',
         objectKey: existingRow.storage_object_key,
+        storageReference: existingRow.scoped_object_key,
         sha256Checksum: existingRow.sha256_checksum,
         caption: existingRow.caption,
         presignedDownloadUrl: presigned.presignedUrl,
         presignedExpiresInSeconds: presigned.expiresInSeconds,
         contentUrl: `/api/v1/activities/${existingRow.farm_activity_id}/photos/${existingRow.id}/content`,
-        previewDataUrl: `data:${existingRow.mime_type};base64,${contentBuffer.toString('base64')}`,
+        streamUrl: `/api/v1/activities/${existingRow.farm_activity_id}/media/${existingRow.id}/stream`,
+        previewDataUrl:
+          existingMediaKind === 'IMAGE'
+            ? `data:${existingRow.mime_type};base64,${Buffer.from(contentBytes).toString('base64')}`
+            : undefined,
         createdAtIso: new Date(existingRow.created_at).toISOString(),
       };
     }
 
     const photoId = generateUuidV7();
-    const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const safeFileName = originalFileName
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(0, 160);
     const objectKey = `activities/${activityId}/${photoId}-${safeFileName}`;
 
     try {
+      const storageMetadataMap: Record<string, string> = {
+        activityId,
+        uploadedByUserId: actor.userId,
+        mediaType: validation.mediaKind,
+        originalFileName,
+        uploadStatus: 'COMPLETED',
+      };
+      if (normalizedDuration !== null) {
+        storageMetadataMap.durationSeconds = String(normalizedDuration);
+      }
+      if (mediaInput.clientUploadId && mediaInput.clientUploadId.trim()) {
+        storageMetadataMap.clientUploadId = mediaInput.clientUploadId
+          .trim()
+          .slice(0, 96);
+      }
+
       const storageMeta = await storagePort.putObject({
         tenantId: actor.tenantId,
         bucketPurpose: 'MEDIA_EVIDENCE',
         objectKey,
         content: contentBytes,
-        mimeType: photoInput.mimeType,
+        mimeType: validation.normalizedMimeType,
         expectedSha256: sha256Checksum,
-        idempotencyKey: `act-photo-${activityId}-${sha256Checksum}`,
-        metadata: {
-          activityId,
-          uploadedByUserId: actor.userId,
-        },
+        idempotencyKey: `act-media-${activityId}-${sha256Checksum}`,
+        metadata: storageMetadataMap,
       });
 
       const presigned = await storagePort.createPresignedUrl({
@@ -1819,10 +2064,10 @@ export class CropActivityService {
           objectKey,
           storageMeta.scopedObjectKey,
           safeFileName,
-          photoInput.mimeType,
+          validation.normalizedMimeType,
           storageMeta.sizeBytes,
           sha256Checksum,
-          photoInput.caption?.trim() || null,
+          mediaInput.caption?.trim().slice(0, 255) || null,
           actor.userId,
         ]
       );
@@ -1831,17 +2076,26 @@ export class CropActivityService {
         photoId,
         activityId,
         fileName: safeFileName,
-        mimeType: photoInput.mimeType,
+        originalFileName,
+        mimeType: validation.normalizedMimeType,
+        mediaType: validation.mediaKind,
         sizeBytes: storageMeta.sizeBytes,
         fileSizeBytes: storageMeta.sizeBytes,
+        durationSeconds: normalizedDuration,
+        uploadStatus: 'COMPLETED',
         bucketName: 'krishisetu-media',
         objectKey,
+        storageReference: storageMeta.scopedObjectKey,
         sha256Checksum,
-        caption: photoInput.caption?.trim() || null,
+        caption: mediaInput.caption?.trim().slice(0, 255) || null,
         presignedDownloadUrl: presigned.presignedUrl,
         presignedExpiresInSeconds: presigned.expiresInSeconds,
         contentUrl: `/api/v1/activities/${activityId}/photos/${photoId}/content`,
-        previewDataUrl: `data:${photoInput.mimeType};base64,${contentBuffer.toString('base64')}`,
+        streamUrl: `/api/v1/activities/${activityId}/media/${photoId}/stream`,
+        previewDataUrl:
+          validation.mediaKind === 'IMAGE'
+            ? `data:${validation.normalizedMimeType};base64,${Buffer.from(contentBytes).toString('base64')}`
+            : undefined,
         createdAtIso: new Date(
           insertPhotoRes.rows[0].created_at
         ).toISOString(),
@@ -1853,11 +2107,18 @@ export class CropActivityService {
           status:
             err.httpStatusEquivalent === 415
               ? HttpStatus.UNSUPPORTED_MEDIA_TYPE
-              : HttpStatus.UNPROCESSABLE_ENTITY,
+              : err.httpStatusEquivalent === 413
+                ? HttpStatus.PAYLOAD_TOO_LARGE
+                : HttpStatus.UNPROCESSABLE_ENTITY,
           errorCode: err.errorCode,
-          title: 'Photo Upload Rejected',
+          title:
+            validation.mediaKind === 'VIDEO'
+              ? 'Video Upload Rejected'
+              : 'Photo Upload Rejected',
           farmerFriendlyDetail:
-            'Please attach a valid JPEG, PNG, or WebP photo within the permitted file size limit.',
+            validation.mediaKind === 'VIDEO'
+              ? 'Please attach a valid MP4 video within the permitted file size limit.'
+              : 'Please attach a valid JPEG, PNG, or WebP photo within the permitted file size limit.',
         });
       }
       this.db.recordFailedPhotoUpload('ERR_PHOTO_UPLOAD_FAILED');
@@ -1871,9 +2132,19 @@ export class CropActivityService {
     activityId: string
   ): Promise<ActivityPhotoResponseDto[]> {
     const res = await tx.query<ActivityPhotoRow>(
-      `SELECT * FROM public.farm_activity_photos
-       WHERE tenant_id = $1::UUID AND farm_activity_id = $2::UUID
-       ORDER BY created_at ASC`,
+      `SELECT fap.*
+       FROM public.farm_activity_photos fap
+       WHERE fap.tenant_id = $1::UUID
+         AND fap.farm_activity_id = $2::UUID
+         AND NOT EXISTS (
+           SELECT 1
+           FROM public.domain_audit_events dae
+           WHERE dae.tenant_id = fap.tenant_id
+             AND dae.entity_type = 'FARM_ACTIVITY_MEDIA'
+             AND dae.entity_id = fap.id
+             AND dae.action_type = 'ACTIVITY_MEDIA_DELETED'
+         )
+       ORDER BY fap.created_at ASC`,
       [tenantId, activityId]
     );
 
@@ -1886,6 +2157,7 @@ export class CropActivityService {
     const items: ActivityPhotoResponseDto[] = [];
 
     for (const r of res.rows) {
+      const mediaKind = getActivityMediaKind(r.mime_type);
       const presigned = await storagePort.createPresignedUrl({
         tenantId,
         bucketPurpose: 'MEDIA_EVIDENCE',
@@ -1895,54 +2167,92 @@ export class CropActivityService {
       });
 
       let previewDataUrl: string | undefined;
-      try {
-        const storedObj = await storagePort.getObject({
-          tenantId,
-          bucketPurpose: 'MEDIA_EVIDENCE',
-          objectKey: r.storage_object_key,
-        });
-        const base64Str = Buffer.from(storedObj.content).toString('base64');
-        previewDataUrl = `data:${r.mime_type};base64,${base64Str}`;
-      } catch {
-        const recovered = await this.db.recoverObjectBinaryIfMissing(
-          r.scoped_object_key
-        );
-        if (recovered) {
-          try {
-            await storagePort.putObject({
-              tenantId,
-              bucketPurpose: 'MEDIA_EVIDENCE',
-              objectKey: r.storage_object_key,
-              content: recovered,
-              mimeType: r.mime_type,
-              expectedSha256: r.sha256_checksum.trim(),
-              idempotencyKey: `recover-${r.id}`,
-            });
-          } catch {
-            // Ignore cache re-population error
+      let customMeta: Record<string, string> | undefined;
+
+      if (mediaKind === 'VIDEO') {
+        // Do NOT base64-inline video payloads into timeline JSON responses; load metadata only
+        try {
+          const head = await storagePort.headObject({
+            tenantId,
+            bucketPurpose: 'MEDIA_EVIDENCE',
+            objectKey: r.storage_object_key,
+          });
+          customMeta = head.customMetadata;
+        } catch {
+          const recovered = await this.db.recoverObjectBinaryIfMissing(
+            r.scoped_object_key
+          );
+          if (recovered) {
+            try {
+              const head = await storagePort.headObject({
+                tenantId,
+                bucketPurpose: 'MEDIA_EVIDENCE',
+                objectKey: r.storage_object_key,
+              });
+              customMeta = head.customMetadata;
+            } catch {
+              customMeta = undefined;
+            }
           }
-          const base64Str = Buffer.from(recovered).toString('base64');
+        }
+      } else {
+        try {
+          const storedObj = await storagePort.getObject({
+            tenantId,
+            bucketPurpose: 'MEDIA_EVIDENCE',
+            objectKey: r.storage_object_key,
+          });
+          customMeta = storedObj.metadata.customMetadata;
+          const base64Str = Buffer.from(storedObj.content).toString('base64');
           previewDataUrl = `data:${r.mime_type};base64,${base64Str}`;
-        } else {
-          previewDataUrl = undefined;
+        } catch {
+          const recovered = await this.db.recoverObjectBinaryIfMissing(
+            r.scoped_object_key
+          );
+          if (recovered) {
+            try {
+              await storagePort.putObject({
+                tenantId,
+                bucketPurpose: 'MEDIA_EVIDENCE',
+                objectKey: r.storage_object_key,
+                content: recovered,
+                mimeType: r.mime_type,
+                expectedSha256: r.sha256_checksum.trim(),
+                idempotencyKey: `recover-${r.id}`,
+              });
+            } catch {
+              // Ignore cache re-population error
+            }
+            const base64Str = Buffer.from(recovered).toString('base64');
+            previewDataUrl = `data:${r.mime_type};base64,${base64Str}`;
+          } else {
+            previewDataUrl = undefined;
+          }
         }
       }
 
+      const parsedMeta = this.parseCustomMediaMetadata(customMeta);
       const sizeNum = Number(r.size_bytes);
       items.push({
         photoId: r.id,
         activityId: r.farm_activity_id,
         fileName: r.file_name,
+        originalFileName: parsedMeta.originalFileName ?? r.file_name,
         mimeType: r.mime_type,
+        mediaType: mediaKind,
         sizeBytes: sizeNum,
         fileSizeBytes: sizeNum,
+        durationSeconds: parsedMeta.durationSeconds,
+        uploadStatus: parsedMeta.uploadStatus,
         bucketName: 'krishisetu-media',
         objectKey: r.storage_object_key,
+        storageReference: r.scoped_object_key,
         sha256Checksum: r.sha256_checksum,
         caption: r.caption,
         presignedDownloadUrl: presigned.presignedUrl,
         presignedExpiresInSeconds: presigned.expiresInSeconds,
         contentUrl: `/api/v1/activities/${r.farm_activity_id}/photos/${r.id}/content`,
+        streamUrl: `/api/v1/activities/${r.farm_activity_id}/media/${r.id}/stream`,
         previewDataUrl,
         createdAtIso: new Date(r.created_at).toISOString(),
       });
@@ -1952,7 +2262,7 @@ export class CropActivityService {
   }
 
   /**
-   * GC-02: Upload or retry uploading a photo to an existing farm activity.
+   * GC-02 / GC-06: Upload or retry uploading a photo or video to an existing farm activity via JSON payload.
    * Idempotent by `(tenant_id, farm_activity_id, sha256_checksum)`.
    */
   public async uploadPhotoToExistingActivity(
@@ -1968,7 +2278,18 @@ export class CropActivityService {
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const actRes = await tx.query<FarmActivityRow>(
-        `SELECT * FROM public.farm_activities WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        `SELECT fa.*
+         FROM public.farm_activities fa
+         WHERE fa.tenant_id = $1::UUID
+           AND fa.id = $2::UUID
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.domain_audit_events dae
+             WHERE dae.tenant_id = fa.tenant_id
+               AND dae.entity_type = 'FARM_ACTIVITY'
+               AND dae.entity_id = fa.id
+               AND dae.action_type = 'FARM_ACTIVITY_ARCHIVED'
+           )`,
         [actor.tenantId, cleanActivityId]
       );
       const act = actRes.rows[0];
@@ -2007,38 +2328,382 @@ export class CropActivityService {
   }
 
   /**
-   * GC-02 / GC-05: Authenticated retrieval of persisted activity photo content from FILE_OBJECT_STORAGE
-   * with automatic Cloud Run instance-replacement recovery from Cloud SQL `public.storage_object_blobs`,
-   * missing-object detection (`ERR_STORAGE_OBJECT_BINARY_MISSING`), and SHA-256 integrity verification
-   * (`ERR_STORAGE_CHECKSUM_MISMATCH`).
+   * GC-06: Direct binary media upload (MP4 video or JPEG/PNG/WebP photo) without base64 JSON inflation.
+   * Enforces tenant RLS, farm operational write access, MIME/extension/signature validation, size limits,
+   * durable FILE_OBJECT_STORAGE + storage_object_blobs persistence, and SHA-256 retry idempotency.
    */
-  public async getActivityPhotoContent(
+  public async uploadBinaryMediaToExistingActivity(
     actor: RequestActorContext,
     activityId: string,
-    photoId: string
+    mediaInput: {
+      readonly fileName: string;
+      readonly mimeType?: string | null;
+      readonly contentBytes: Uint8Array;
+      readonly caption?: string;
+      readonly durationSeconds?: number | null;
+      readonly clientUploadId?: string;
+    }
+  ): Promise<
+    ActivityPhotoResponseDto & {
+      readonly feedback?: ReturnType<typeof buildFarmerFeedback>;
+    }
+  > {
+    const cleanActivityId = this.assertUuid(activityId, 'farming activity');
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      const actRes = await tx.query<FarmActivityRow>(
+        `SELECT fa.*
+         FROM public.farm_activities fa
+         WHERE fa.tenant_id = $1::UUID
+           AND fa.id = $2::UUID
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.domain_audit_events dae
+             WHERE dae.tenant_id = fa.tenant_id
+               AND dae.entity_type = 'FARM_ACTIVITY'
+               AND dae.entity_id = fa.id
+               AND dae.action_type = 'FARM_ACTIVITY_ARCHIVED'
+           )`,
+        [actor.tenantId, cleanActivityId]
+      );
+      const act = actRes.rows[0];
+      if (!act) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_FARM_ACTIVITY_NOT_FOUND',
+          title: 'Farming Activity Not Found',
+          farmerFriendlyDetail:
+            'The requested farming activity could not be found in your workspace.',
+        });
+      }
+
+      await this.assertFarmOperationalAccess(
+        tx,
+        actor,
+        act.farm_id,
+        'RECORD_OPERATIONAL_ACTIVITY'
+      );
+
+      const uploaded = await this.uploadAndPersistActivityMediaBinary(
+        tx,
+        actor,
+        cleanActivityId,
+        mediaInput
+      );
+
+      return {
+        ...uploaded,
+        feedback: buildFarmerFeedback(
+          'ACTIVITY_PHOTO_UPLOADED_SUCCESS',
+          actor.locale
+        ),
+      };
+    });
+  }
+
+  /**
+   * GC-06: Mints a short-lived (5-minute) HMAC-SHA256 signed playback token scoped strictly
+   * to the verified user, active session, tenant, activity, and media attachment so mobile/web
+   * `<video>` elements can stream authenticated byte ranges without exposing the session bearer token.
+   */
+  public async mintActivityMediaPlaybackToken(
+    actor: RequestActorContext,
+    activityId: string,
+    mediaId: string
+  ): Promise<ActivityMediaPlaybackTokenResponseDto> {
+    const cleanActivityId = this.assertUuid(activityId, 'farming activity');
+    const cleanMediaId = this.assertUuid(mediaId, 'activity media');
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      const actRes = await tx.query<{ id: string; farm_id: string }>(
+        `SELECT fa.id, fa.farm_id
+         FROM public.farm_activities fa
+         WHERE fa.tenant_id = $1::UUID
+           AND fa.id = $2::UUID
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.domain_audit_events dae
+             WHERE dae.tenant_id = fa.tenant_id
+               AND dae.entity_type = 'FARM_ACTIVITY'
+               AND dae.entity_id = fa.id
+               AND dae.action_type = 'FARM_ACTIVITY_ARCHIVED'
+           )`,
+        [actor.tenantId, cleanActivityId]
+      );
+      const act = actRes.rows[0];
+      if (!act) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_FARM_ACTIVITY_NOT_FOUND',
+          title: 'Farming Activity Not Found',
+          farmerFriendlyDetail:
+            'The requested farming activity could not be found in your workspace.',
+        });
+      }
+
+      await this.assertFarmOperationalAccess(
+        tx,
+        actor,
+        act.farm_id,
+        'VIEW_OPERATIONAL'
+      );
+
+      const mediaRes = await tx.query<ActivityPhotoRow>(
+        `SELECT fap.*
+         FROM public.farm_activity_photos fap
+         WHERE fap.tenant_id = $1::UUID
+           AND fap.farm_activity_id = $2::UUID
+           AND fap.id = $3::UUID
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.domain_audit_events dae
+             WHERE dae.tenant_id = fap.tenant_id
+               AND dae.entity_type = 'FARM_ACTIVITY_MEDIA'
+               AND dae.entity_id = fap.id
+               AND dae.action_type = 'ACTIVITY_MEDIA_DELETED'
+           )`,
+        [actor.tenantId, cleanActivityId, cleanMediaId]
+      );
+      const media = mediaRes.rows[0];
+      if (!media) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_ACTIVITY_PHOTO_NOT_FOUND',
+          title: 'Activity Media Not Found',
+          farmerFriendlyDetail:
+            'The requested activity media attachment could not be found or has been deleted.',
+        });
+      }
+
+      const storagePort =
+        this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
+      let customMeta: Record<string, string> | undefined;
+      try {
+        const head = await storagePort.headObject({
+          tenantId: actor.tenantId,
+          bucketPurpose: 'MEDIA_EVIDENCE',
+          objectKey: media.storage_object_key,
+        });
+        customMeta = head.customMetadata;
+      } catch {
+        customMeta = undefined;
+      }
+      const parsedMeta = this.parseCustomMediaMetadata(customMeta);
+
+      const payload: MediaPlaybackTokenPayload = {
+        v: 1,
+        tid: actor.tenantId,
+        uid: actor.userId,
+        sid: actor.sessionId ?? null,
+        aid: cleanActivityId,
+        mid: cleanMediaId,
+        loc: actor.locale,
+        exp: Date.now() + PLAYBACK_TOKEN_TTL_SECONDS * 1000,
+      };
+      const encodedPayload = Buffer.from(
+        JSON.stringify(payload),
+        'utf8'
+      ).toString('base64url');
+      const signature = createHmac('sha256', this.getPlaybackSigningKey())
+        .update(encodedPayload, 'utf8')
+        .digest('base64url');
+      const playbackToken = `${encodedPayload}.${signature}`;
+
+      return {
+        mediaId: media.id,
+        activityId: media.farm_activity_id,
+        fileName: parsedMeta.originalFileName ?? media.file_name,
+        mimeType: media.mime_type,
+        mediaType: getActivityMediaKind(media.mime_type),
+        sizeBytes: Number(media.size_bytes),
+        durationSeconds: parsedMeta.durationSeconds,
+        playbackToken,
+        streamUrl: `/api/v1/activities/${media.farm_activity_id}/media/${media.id}/stream?pt=${encodeURIComponent(playbackToken)}`,
+        expiresInSeconds: PLAYBACK_TOKEN_TTL_SECONDS,
+      };
+    });
+  }
+
+  /**
+   * GC-06: Verifies a short-lived HMAC-signed playback token, enforces exact activity/media binding,
+   * expiry, and checks live `public.auth_sessions` status so signed-out users lose playback immediately.
+   */
+  public async verifyActivityMediaPlaybackToken(
+    playbackToken: string,
+    expectedActivityId: string,
+    expectedMediaId: string
+  ): Promise<RequestActorContext> {
+    const cleanToken = (playbackToken ?? '').trim();
+    const parts = cleanToken.split('.');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_MEDIA_PLAYBACK_TOKEN_INVALID',
+        title: 'Media Access Denied',
+        farmerFriendlyDetail:
+          'Your media playback authorization is invalid. Please refresh and sign in again.',
+      });
+    }
+
+    const [encodedPayload, providedSig] = parts;
+    const expectedSig = createHmac('sha256', this.getPlaybackSigningKey())
+      .update(encodedPayload, 'utf8')
+      .digest('base64url');
+
+    const providedBuf = Buffer.from(providedSig, 'utf8');
+    const expectedBuf = Buffer.from(expectedSig, 'utf8');
+    if (
+      providedBuf.length !== expectedBuf.length ||
+      !timingSafeEqual(providedBuf, expectedBuf)
+    ) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_MEDIA_PLAYBACK_TOKEN_INVALID',
+        title: 'Media Access Denied',
+        farmerFriendlyDetail:
+          'Your media playback authorization could not be verified.',
+      });
+    }
+
+    let payload: MediaPlaybackTokenPayload;
+    try {
+      payload = JSON.parse(
+        Buffer.from(encodedPayload, 'base64url').toString('utf8')
+      ) as MediaPlaybackTokenPayload;
+    } catch {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_MEDIA_PLAYBACK_TOKEN_INVALID',
+        title: 'Media Access Denied',
+        farmerFriendlyDetail:
+          'Your media playback authorization could not be parsed.',
+      });
+    }
+
+    if (
+      payload.v !== 1 ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= Date.now()
+    ) {
+      throwFarmerDomainError({
+        status: HttpStatus.UNAUTHORIZED,
+        errorCode: 'ERR_MEDIA_PLAYBACK_TOKEN_EXPIRED',
+        title: 'Media Link Expired',
+        farmerFriendlyDetail:
+          'This secure media playback link has expired. Tap play again to refresh.',
+      });
+    }
+
+    if (
+      payload.aid !== expectedActivityId.trim() ||
+      payload.mid !== expectedMediaId.trim()
+    ) {
+      throwFarmerDomainError({
+        status: HttpStatus.FORBIDDEN,
+        errorCode: 'ERR_MEDIA_PLAYBACK_TOKEN_SCOPE_MISMATCH',
+        title: 'Media Access Denied',
+        farmerFriendlyDetail:
+          'This playback token is not authorized for the requested media item.',
+      });
+    }
+
+    if (
+      this.revokedMediaIds.has(payload.mid) ||
+      this.revokedActivityIds.has(payload.aid)
+    ) {
+      throwFarmerDomainError({
+        status: HttpStatus.NOT_FOUND,
+        errorCode: 'ERR_ACTIVITY_MEDIA_DELETED',
+        title: 'Media Deleted',
+        farmerFriendlyDetail:
+          'This media attachment has been deleted and is no longer available.',
+      });
+    }
+
+    if (payload.sid) {
+      const sessionRes = await this.db.queryAsAppUser<{
+        id: string;
+        active_tenant_id: string;
+        active_user_id: string;
+        expires_at: Date | string;
+        revoked_at: Date | string | null;
+      }>(
+        `SELECT id, active_tenant_id, active_user_id, expires_at, revoked_at
+         FROM public.auth_sessions
+         WHERE id = $1::UUID`,
+        [payload.sid]
+      );
+      const liveSession = sessionRes.rows[0];
+      if (
+        !liveSession ||
+        liveSession.revoked_at ||
+        new Date(liveSession.expires_at).getTime() <= Date.now() ||
+        liveSession.active_tenant_id !== payload.tid ||
+        liveSession.active_user_id !== payload.uid
+      ) {
+        throwFarmerDomainError({
+          status: HttpStatus.UNAUTHORIZED,
+          errorCode: 'ERR_AUTH_SESSION_REVOKED',
+          title: 'Session Expired',
+          farmerFriendlyDetail:
+            'Your session is no longer active. Please sign in again to view this media.',
+        });
+      }
+    }
+
+    return {
+      tenantId: payload.tid,
+      userId: payload.uid,
+      locale: payload.loc,
+      sessionId: payload.sid ?? undefined,
+    };
+  }
+
+  /**
+   * GC-06: Authenticated binary media retrieval (for full-resolution photos and HTTP Range video streaming)
+   * with automatic Cloud Run recovery from `public.storage_object_blobs` and SHA-256 verification.
+   */
+  public async getActivityMediaBinary(
+    actor: RequestActorContext,
+    activityId: string,
+    mediaId: string
   ): Promise<{
     readonly photoId: string;
     readonly activityId: string;
     readonly farmActivityId: string;
     readonly fileName: string;
+    readonly originalFileName: string;
     readonly mimeType: string;
+    readonly mediaType: 'IMAGE' | 'VIDEO';
     readonly sizeBytes: number;
     readonly fileSizeBytes: number;
+    readonly durationSeconds: number | null;
+    readonly uploadStatus: 'COMPLETED' | 'PENDING' | 'FAILED';
     readonly sha256Checksum: string;
     readonly sha256Verified: boolean;
     readonly storageObjectKey: string;
     readonly scopedObjectKey: string;
     readonly caption: string | null;
-    readonly base64Content: string;
-    readonly dataUrl: string;
+    readonly binaryBuffer: Buffer;
     readonly createdAtIso: string;
   }> {
     const cleanActivityId = this.assertUuid(activityId, 'farming activity');
-    const cleanPhotoId = this.assertUuid(photoId, 'activity photo');
+    const cleanPhotoId = this.assertUuid(mediaId, 'activity media');
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const actRes = await tx.query<{ id: string; farm_id: string }>(
-        `SELECT id, farm_id FROM public.farm_activities WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        `SELECT fa.id, fa.farm_id
+         FROM public.farm_activities fa
+         WHERE fa.tenant_id = $1::UUID
+           AND fa.id = $2::UUID
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.domain_audit_events dae
+             WHERE dae.tenant_id = fa.tenant_id
+               AND dae.entity_type = 'FARM_ACTIVITY'
+               AND dae.entity_id = fa.id
+               AND dae.action_type = 'FARM_ACTIVITY_ARCHIVED'
+           )`,
         [actor.tenantId, cleanActivityId]
       );
       const act = actRes.rows[0];
@@ -2060,8 +2725,19 @@ export class CropActivityService {
       );
 
       const photoRes = await tx.query<ActivityPhotoRow>(
-        `SELECT * FROM public.farm_activity_photos
-         WHERE tenant_id = $1::UUID AND farm_activity_id = $2::UUID AND id = $3::UUID`,
+        `SELECT fap.*
+         FROM public.farm_activity_photos fap
+         WHERE fap.tenant_id = $1::UUID
+           AND fap.farm_activity_id = $2::UUID
+           AND fap.id = $3::UUID
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.domain_audit_events dae
+             WHERE dae.tenant_id = fap.tenant_id
+               AND dae.entity_type = 'FARM_ACTIVITY_MEDIA'
+               AND dae.entity_id = fap.id
+               AND dae.action_type = 'ACTIVITY_MEDIA_DELETED'
+           )`,
         [actor.tenantId, cleanActivityId, cleanPhotoId]
       );
       const photo = photoRes.rows[0];
@@ -2069,9 +2745,9 @@ export class CropActivityService {
         throwFarmerDomainError({
           status: HttpStatus.NOT_FOUND,
           errorCode: 'ERR_ACTIVITY_PHOTO_NOT_FOUND',
-          title: 'Activity Photo Not Found',
+          title: 'Activity Media Not Found',
           farmerFriendlyDetail:
-            'The requested activity photo could not be found.',
+            'The requested activity media attachment could not be found or has been deleted.',
         });
       }
 
@@ -2079,6 +2755,7 @@ export class CropActivityService {
         this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
       const expectedSha256 = photo.sha256_checksum.trim().toLowerCase();
       let contentBytes: Uint8Array | null = null;
+      let customMeta: Record<string, string> | undefined;
 
       try {
         const storedObj = await storagePort.getObject({
@@ -2087,6 +2764,7 @@ export class CropActivityService {
           objectKey: photo.storage_object_key,
         });
         contentBytes = storedObj.content;
+        customMeta = storedObj.metadata.customMetadata;
       } catch {
         const recovered = await this.db.recoverObjectBinaryIfMissing(
           photo.scoped_object_key
@@ -2094,17 +2772,26 @@ export class CropActivityService {
         if (recovered) {
           contentBytes = recovered;
           try {
-            await storagePort.putObject({
+            const head = await storagePort.headObject({
               tenantId: actor.tenantId,
               bucketPurpose: 'MEDIA_EVIDENCE',
               objectKey: photo.storage_object_key,
-              content: recovered,
-              mimeType: photo.mime_type,
-              expectedSha256,
-              idempotencyKey: `recover-${photo.id}`,
             });
+            customMeta = head.customMetadata;
           } catch {
-            // Ignore cache re-population error
+            try {
+              await storagePort.putObject({
+                tenantId: actor.tenantId,
+                bucketPurpose: 'MEDIA_EVIDENCE',
+                objectKey: photo.storage_object_key,
+                content: recovered,
+                mimeType: photo.mime_type,
+                expectedSha256,
+                idempotencyKey: `recover-${photo.id}`,
+              });
+            } catch {
+              // Ignore cache re-population error
+            }
           }
         }
       }
@@ -2113,9 +2800,9 @@ export class CropActivityService {
         throwFarmerDomainError({
           status: HttpStatus.NOT_FOUND,
           errorCode: 'ERR_STORAGE_OBJECT_BINARY_MISSING',
-          title: 'Photo Binary Missing from Object Storage',
+          title: 'Media Binary Missing from Object Storage',
           farmerFriendlyDetail:
-            'The photo record exists, but its image binary could not be located in object storage or the recovery vault.',
+            'The attachment record exists, but its binary could not be located in object storage or the recovery vault.',
         });
       }
 
@@ -2125,7 +2812,6 @@ export class CropActivityService {
         .toLowerCase();
 
       if (computedSha256 !== expectedSha256) {
-        // Attempt self-healing from verified database blob / snapshot before failing
         const recovered = await this.db.recoverObjectBinaryIfMissing(
           photo.scoped_object_key
         );
@@ -2145,33 +2831,91 @@ export class CropActivityService {
         throwFarmerDomainError({
           status: HttpStatus.UNPROCESSABLE_ENTITY,
           errorCode: 'ERR_STORAGE_CHECKSUM_MISMATCH',
-          title: 'Photo Checksum Verification Failed',
+          title: 'Media Checksum Verification Failed',
           farmerFriendlyDetail:
-            'The stored photo binary failed SHA-256 integrity verification against its recorded database checksum.',
+            'The stored media binary failed SHA-256 integrity verification against its recorded database checksum.',
         });
       }
 
-      const base64Content = Buffer.from(contentBytes).toString('base64');
+      const parsedMeta = this.parseCustomMediaMetadata(customMeta);
       const sizeNum = Number(photo.size_bytes);
+      const binaryBuffer = Buffer.from(contentBytes);
 
       return {
         photoId: photo.id,
         activityId: photo.farm_activity_id,
         farmActivityId: photo.farm_activity_id,
         fileName: photo.file_name,
+        originalFileName: parsedMeta.originalFileName ?? photo.file_name,
         mimeType: photo.mime_type,
+        mediaType: getActivityMediaKind(photo.mime_type),
         sizeBytes: sizeNum,
         fileSizeBytes: sizeNum,
+        durationSeconds: parsedMeta.durationSeconds,
+        uploadStatus: parsedMeta.uploadStatus,
         sha256Checksum: photo.sha256_checksum,
         sha256Verified: computedSha256 === expectedSha256,
         storageObjectKey: photo.storage_object_key,
         scopedObjectKey: photo.scoped_object_key,
         caption: photo.caption,
-        base64Content,
-        dataUrl: `data:${photo.mime_type};base64,${base64Content}`,
+        binaryBuffer,
         createdAtIso: new Date(photo.created_at).toISOString(),
       };
     });
+  }
+
+  /**
+   * GC-02 / GC-05 / GC-06: Authenticated JSON + base64 retrieval of persisted activity photo/media content.
+   */
+  public async getActivityPhotoContent(
+    actor: RequestActorContext,
+    activityId: string,
+    photoId: string
+  ): Promise<{
+    readonly photoId: string;
+    readonly activityId: string;
+    readonly farmActivityId: string;
+    readonly fileName: string;
+    readonly originalFileName: string;
+    readonly mimeType: string;
+    readonly mediaType: 'IMAGE' | 'VIDEO';
+    readonly sizeBytes: number;
+    readonly fileSizeBytes: number;
+    readonly durationSeconds: number | null;
+    readonly uploadStatus: 'COMPLETED' | 'PENDING' | 'FAILED';
+    readonly sha256Checksum: string;
+    readonly sha256Verified: boolean;
+    readonly storageObjectKey: string;
+    readonly scopedObjectKey: string;
+    readonly caption: string | null;
+    readonly base64Content: string;
+    readonly dataUrl: string;
+    readonly createdAtIso: string;
+  }> {
+    const media = await this.getActivityMediaBinary(actor, activityId, photoId);
+    const base64Content = media.binaryBuffer.toString('base64');
+
+    return {
+      photoId: media.photoId,
+      activityId: media.activityId,
+      farmActivityId: media.farmActivityId,
+      fileName: media.fileName,
+      originalFileName: media.originalFileName,
+      mimeType: media.mimeType,
+      mediaType: media.mediaType,
+      sizeBytes: media.sizeBytes,
+      fileSizeBytes: media.fileSizeBytes,
+      durationSeconds: media.durationSeconds,
+      uploadStatus: media.uploadStatus,
+      sha256Checksum: media.sha256Checksum,
+      sha256Verified: media.sha256Verified,
+      storageObjectKey: media.storageObjectKey,
+      scopedObjectKey: media.scopedObjectKey,
+      caption: media.caption,
+      base64Content,
+      dataUrl: `data:${media.mimeType};base64,${base64Content}`,
+      createdAtIso: media.createdAtIso,
+    };
   }
 
   public async getFarmActivityById(
@@ -2182,7 +2926,18 @@ export class CropActivityService {
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const res = await tx.query<FarmActivityRow>(
-        `SELECT * FROM public.farm_activities WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        `SELECT fa.*
+         FROM public.farm_activities fa
+         WHERE fa.tenant_id = $1::UUID
+           AND fa.id = $2::UUID
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.domain_audit_events dae
+             WHERE dae.tenant_id = fa.tenant_id
+               AND dae.entity_type = 'FARM_ACTIVITY'
+               AND dae.entity_id = fa.id
+               AND dae.action_type = 'FARM_ACTIVITY_ARCHIVED'
+           )`,
         [actor.tenantId, cleanId]
       );
       const row = res.rows[0];
@@ -2218,7 +2973,14 @@ export class CropActivityService {
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const params: unknown[] = [actor.tenantId];
-      let filterSql = 'WHERE tenant_id = $1::UUID';
+      let filterSql = `WHERE tenant_id = $1::UUID AND NOT EXISTS (
+        SELECT 1
+        FROM public.domain_audit_events dae
+        WHERE dae.tenant_id = public.farm_activities.tenant_id
+          AND dae.entity_type = 'FARM_ACTIVITY'
+          AND dae.entity_id = public.farm_activities.id
+          AND dae.action_type = 'FARM_ACTIVITY_ARCHIVED'
+      )`;
 
       if (filters.plotId && filters.plotId.trim() !== '') {
         const cleanPlotId = this.assertUuid(filters.plotId, 'plot');
@@ -2391,7 +3153,18 @@ export class CropActivityService {
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
       const currRes = await tx.query<FarmActivityRow>(
-        `SELECT * FROM public.farm_activities WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+        `SELECT fa.*
+         FROM public.farm_activities fa
+         WHERE fa.tenant_id = $1::UUID
+           AND fa.id = $2::UUID
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.domain_audit_events dae
+             WHERE dae.tenant_id = fa.tenant_id
+               AND dae.entity_type = 'FARM_ACTIVITY'
+               AND dae.entity_id = fa.id
+               AND dae.action_type = 'FARM_ACTIVITY_ARCHIVED'
+           )`,
         [actor.tenantId, cleanId]
       );
       const curr = currRes.rows[0];
@@ -2535,6 +3308,624 @@ export class CropActivityService {
         ),
       };
     });
+  }
+
+  /**
+   * GC-06.1: Authorizes deletion/archival of a farm activity or its attached media.
+   * Requires active operational write access PLUS either farm owner/manager privileges
+   * or ownership of the specific record/attachment.
+   */
+  private async assertCanDeleteOrArchiveActivityOrMedia(
+    tx: TenantTransactionClient,
+    actor: RequestActorContext,
+    farmId: string,
+    ownerUserIds: readonly (string | null | undefined)[]
+  ): Promise<void> {
+    await this.assertFarmOperationalAccess(
+      tx,
+      actor,
+      farmId,
+      'RECORD_OPERATIONAL_ACTIVITY'
+    );
+
+    const farmRes = await tx.query<{
+      primary_operator_user_id: string;
+      primary_owner_user_id: string | null;
+    }>(
+      `SELECT primary_operator_user_id, primary_owner_user_id
+       FROM public.farms
+       WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+      [actor.tenantId, farmId]
+    );
+    const farm = farmRes.rows[0];
+    if (
+      farm &&
+      (farm.primary_operator_user_id === actor.userId ||
+        farm.primary_owner_user_id === actor.userId)
+    ) {
+      return;
+    }
+
+    const mgrRes = await tx.query<{ can_modify_parcels_and_plots: boolean }>(
+      `SELECT can_modify_parcels_and_plots
+       FROM public.farm_management_assignments
+       WHERE tenant_id = $1::UUID
+         AND farm_id = $2::UUID
+         AND assigned_user_id = $3::UUID
+         AND status = 'ACTIVE'
+         AND revoked_at IS NULL`,
+      [actor.tenantId, farmId, actor.userId]
+    );
+    if (mgrRes.rows[0]?.can_modify_parcels_and_plots) {
+      return;
+    }
+
+    const normalizedOwners = ownerUserIds.filter(
+      (id): id is string => typeof id === 'string' && id.trim().length > 0
+    );
+    if (normalizedOwners.includes(actor.userId)) {
+      return;
+    }
+
+    throwFarmerDomainError({
+      status: HttpStatus.FORBIDDEN,
+      errorCode: 'ERR_ACTIVITY_DELETE_PERMISSION_DENIED',
+      title: 'Delete Permission Required',
+      farmerFriendlyDetail:
+        'Only the farm owner, farm manager, or the person who created this record can delete it.',
+    });
+  }
+
+  /**
+   * GC-06.1: Counts active references to the same stored blob key across activity,
+   * harvest, and produce lot media tables so shared binaries are never deleted prematurely.
+   */
+  private async countOtherActiveBlobRefs(
+    tx: TenantTransactionClient,
+    tenantId: string,
+    scopedObjectKey: string,
+    excludeActivityPhotoIds: readonly string[]
+  ): Promise<number> {
+    const cleanExcluded = excludeActivityPhotoIds.filter(Boolean);
+    const activityParams: unknown[] = [tenantId, scopedObjectKey];
+    let excludeSql = '';
+    if (cleanExcluded.length > 0) {
+      const placeholders = cleanExcluded.map((id) => {
+        activityParams.push(id);
+        return `$${activityParams.length}::UUID`;
+      });
+      excludeSql = ` AND fap.id NOT IN (${placeholders.join(', ')})`;
+    }
+
+    const actRefRes = await tx.query<{ cnt: string }>(
+      `SELECT COUNT(*)::TEXT AS cnt
+       FROM public.farm_activity_photos fap
+       WHERE fap.tenant_id = $1::UUID
+         AND fap.scoped_object_key = $2
+         ${excludeSql}
+         AND NOT EXISTS (
+           SELECT 1
+           FROM public.domain_audit_events dae
+           WHERE dae.tenant_id = fap.tenant_id
+             AND dae.entity_type = 'FARM_ACTIVITY_MEDIA'
+             AND dae.entity_id = fap.id
+             AND dae.action_type = 'ACTIVITY_MEDIA_DELETED'
+         )`,
+      activityParams
+    );
+
+    const harvestRefRes = await tx.query<{ cnt: string }>(
+      `SELECT COUNT(*)::TEXT AS cnt
+       FROM public.harvest_record_photos
+       WHERE tenant_id = $1::UUID
+         AND scoped_object_key = $2`,
+      [tenantId, scopedObjectKey]
+    );
+
+    const lotRefRes = await tx.query<{ cnt: string }>(
+      `SELECT COUNT(*)::TEXT AS cnt
+       FROM public.produce_lot_photos
+       WHERE tenant_id = $1::UUID
+         AND scoped_object_key = $2`,
+      [tenantId, scopedObjectKey]
+    );
+
+    const listingRefRes = await tx.query<{ cnt: string }>(
+      `SELECT COUNT(*)::TEXT AS cnt
+       FROM public.marketplace_listing_media
+       WHERE tenant_id = $1::UUID
+         AND scoped_object_key = $2
+         AND deleted_at IS NULL`,
+      [tenantId, scopedObjectKey]
+    );
+
+    return (
+      Number.parseInt(actRefRes.rows[0]?.cnt ?? '0', 10) +
+      Number.parseInt(harvestRefRes.rows[0]?.cnt ?? '0', 10) +
+      Number.parseInt(lotRefRes.rows[0]?.cnt ?? '0', 10) +
+      Number.parseInt(listingRefRes.rows[0]?.cnt ?? '0', 10)
+    );
+  }
+
+  /**
+   * GC-06.1: Soft-deletes a single uploaded photo or video from a farm activity,
+   * immediately revokes its playback tokens, records an immutable audit event,
+   * and deletes the underlying stored binary if no other active record references it.
+   * Idempotent on retries.
+   */
+  public async deleteActivityMedia(
+    actor: RequestActorContext,
+    activityId: string,
+    mediaId: string,
+    reason?: string
+  ): Promise<DeleteActivityMediaResponseDto> {
+    const cleanActivityId = this.assertUuid(activityId, 'farming activity');
+    const cleanMediaId = this.assertUuid(mediaId, 'activity media');
+    const cleanReason =
+      typeof reason === 'string' && reason.trim().length > 0
+        ? reason.trim().slice(0, 240)
+        : null;
+
+    const txResult = await this.db.withTenantTransaction(
+      actor.tenantId,
+      async (tx) => {
+        const actRes = await tx.query<{
+          id: string;
+          farm_id: string;
+          created_by_user_id: string;
+        }>(
+          `SELECT id, farm_id, created_by_user_id
+           FROM public.farm_activities
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, cleanActivityId]
+        );
+        const act = actRes.rows[0];
+        if (!act) {
+          throwFarmerDomainError({
+            status: HttpStatus.NOT_FOUND,
+            errorCode: 'ERR_FARM_ACTIVITY_NOT_FOUND',
+            title: 'Farming Activity Not Found',
+            farmerFriendlyDetail:
+              'The requested farming activity could not be found in your workspace.',
+          });
+        }
+
+        const mediaRes = await tx.query<ActivityPhotoRow>(
+          `SELECT *
+           FROM public.farm_activity_photos
+           WHERE tenant_id = $1::UUID
+             AND farm_activity_id = $2::UUID
+             AND id = $3::UUID`,
+          [actor.tenantId, cleanActivityId, cleanMediaId]
+        );
+        const media = mediaRes.rows[0];
+        if (!media) {
+          throwFarmerDomainError({
+            status: HttpStatus.NOT_FOUND,
+            errorCode: 'ERR_ACTIVITY_PHOTO_NOT_FOUND',
+            title: 'Activity Media Not Found',
+            farmerFriendlyDetail:
+              'The requested activity media attachment could not be found.',
+          });
+        }
+
+        await this.assertCanDeleteOrArchiveActivityOrMedia(
+          tx,
+          actor,
+          act.farm_id,
+          [act.created_by_user_id, media.uploaded_by_user_id]
+        );
+
+        const existingAuditRes = await tx.query<{
+          actor_user_id: string | null;
+          occurred_at: Date | string;
+          payload_json: Record<string, unknown> | null;
+        }>(
+          `SELECT actor_user_id, occurred_at, payload_json
+           FROM public.domain_audit_events
+           WHERE tenant_id = $1::UUID
+             AND entity_type = 'FARM_ACTIVITY_MEDIA'
+             AND entity_id = $2::UUID
+             AND action_type = 'ACTIVITY_MEDIA_DELETED'
+           ORDER BY occurred_at ASC
+           LIMIT 1`,
+          [actor.tenantId, cleanMediaId]
+        );
+        const existingDeleteAudit = existingAuditRes.rows[0];
+        if (existingDeleteAudit) {
+          const payload = existingDeleteAudit.payload_json ?? {};
+          return {
+            response: {
+              deleted: true as const,
+              alreadyDeleted: true,
+              mediaId: media.id,
+              activityId: media.farm_activity_id,
+              fileName: media.file_name,
+              mimeType: media.mime_type,
+              mediaType: getActivityMediaKind(media.mime_type),
+              storageBinaryDeleted: false,
+              sharedBinaryPreserved: Boolean(payload.sharedBinaryPreserved),
+              deletedByUserId:
+                existingDeleteAudit.actor_user_id ?? actor.userId,
+              deletedAtIso: new Date(
+                existingDeleteAudit.occurred_at
+              ).toISOString(),
+              reason:
+                typeof payload.reason === 'string' ? payload.reason : null,
+            },
+            unsharedBlobToPurge: null as {
+              storageObjectKey: string;
+              scopedObjectKey: string;
+            } | null,
+          };
+        }
+
+        const otherRefs = await this.countOtherActiveBlobRefs(
+          tx,
+          actor.tenantId,
+          media.scoped_object_key,
+          [media.id]
+        );
+        const sharedBinaryPreserved = otherRefs > 0;
+        const deletedAtIso = new Date().toISOString();
+
+        // Tombstone SHA-256 on the soft-deleted row so re-uploading the same file later is not blocked
+        const tombstonedSha = createHash('sha256')
+          .update(`DELETED:${media.id}:${media.sha256_checksum}`)
+          .digest('hex');
+
+        await tx.query(
+          `UPDATE public.farm_activity_photos
+           SET sha256_checksum = $4
+           WHERE tenant_id = $1::UUID
+             AND farm_activity_id = $2::UUID
+             AND id = $3::UUID`,
+          [actor.tenantId, cleanActivityId, cleanMediaId, tombstonedSha]
+        );
+
+        await this.appendDomainAuditEvent(tx, {
+          tenantId: actor.tenantId,
+          actorUserId: actor.userId,
+          entityType: 'FARM_ACTIVITY_MEDIA',
+          entityId: media.id,
+          actionType: 'ACTIVITY_MEDIA_DELETED',
+          summaryText: `Deleted ${getActivityMediaKind(media.mime_type).toLowerCase()} "${media.file_name}" from activity`,
+          payload: {
+            activityId: media.farm_activity_id,
+            farmId: act.farm_id,
+            mediaId: media.id,
+            fileName: media.file_name,
+            mimeType: media.mime_type,
+            mediaType: getActivityMediaKind(media.mime_type),
+            sizeBytes: Number(media.size_bytes),
+            originalSha256: media.sha256_checksum,
+            storageObjectKey: media.storage_object_key,
+            scopedObjectKey: media.scoped_object_key,
+            sharedBinaryPreserved,
+            deletedAtIso,
+            reason: cleanReason,
+          },
+        });
+
+        return {
+          response: {
+            deleted: true as const,
+            alreadyDeleted: false,
+            mediaId: media.id,
+            activityId: media.farm_activity_id,
+            fileName: media.file_name,
+            mimeType: media.mime_type,
+            mediaType: getActivityMediaKind(media.mime_type),
+            storageBinaryDeleted: !sharedBinaryPreserved,
+            sharedBinaryPreserved,
+            deletedByUserId: actor.userId,
+            deletedAtIso,
+            reason: cleanReason,
+          },
+          unsharedBlobToPurge: sharedBinaryPreserved
+            ? null
+            : {
+                storageObjectKey: media.storage_object_key,
+                scopedObjectKey: media.scoped_object_key,
+              },
+        };
+      }
+    );
+
+    // Revoke any in-flight playback tokens immediately
+    this.revokedMediaIds.add(cleanMediaId);
+
+    // Purge unshared binary AFTER transaction commit so post-commit disk sync cannot re-upload it
+    if (txResult.unsharedBlobToPurge) {
+      const storagePort =
+        this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
+      try {
+        await storagePort.deleteObject({
+          tenantId: actor.tenantId,
+          bucketPurpose: 'MEDIA_EVIDENCE',
+          objectKey: txResult.unsharedBlobToPurge.storageObjectKey,
+        });
+      } catch {
+        // Ignore if cache file was already evicted
+      }
+      await this.db.deleteStoredBlob(
+        actor.tenantId,
+        txResult.unsharedBlobToPurge.scopedObjectKey
+      );
+    }
+
+    return txResult.response;
+  }
+
+  /**
+   * GC-06.1: Soft-deletes / archives an erroneous farm activity record after enforcing
+   * authorization and dependency checks (blocks activities linked to harvests or locked
+   * completed crop cycles). Cascades soft-delete & unshared binary purge to its media.
+   * Idempotent on retries.
+   */
+  public async archiveFarmActivity(
+    actor: RequestActorContext,
+    activityId: string,
+    reason?: string
+  ): Promise<ArchiveFarmActivityResponseDto> {
+    const cleanActivityId = this.assertUuid(activityId, 'farming activity');
+    const cleanReason =
+      typeof reason === 'string' && reason.trim().length > 0
+        ? reason.trim().slice(0, 240)
+        : null;
+
+    const txResult = await this.db.withTenantTransaction(
+      actor.tenantId,
+      async (tx) => {
+        const actRes = await tx.query<FarmActivityRow>(
+          `SELECT *
+           FROM public.farm_activities
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [actor.tenantId, cleanActivityId]
+        );
+        const act = actRes.rows[0];
+        if (!act) {
+          throwFarmerDomainError({
+            status: HttpStatus.NOT_FOUND,
+            errorCode: 'ERR_FARM_ACTIVITY_NOT_FOUND',
+            title: 'Farming Activity Not Found',
+            farmerFriendlyDetail:
+              'The requested farming activity could not be found in your workspace.',
+          });
+        }
+
+        await this.assertCanDeleteOrArchiveActivityOrMedia(
+          tx,
+          actor,
+          act.farm_id,
+          [act.created_by_user_id]
+        );
+
+        const existingAuditRes = await tx.query<{
+          actor_user_id: string | null;
+          occurred_at: Date | string;
+          payload_json: Record<string, unknown> | null;
+        }>(
+          `SELECT actor_user_id, occurred_at, payload_json
+           FROM public.domain_audit_events
+           WHERE tenant_id = $1::UUID
+             AND entity_type = 'FARM_ACTIVITY'
+             AND entity_id = $2::UUID
+             AND action_type = 'FARM_ACTIVITY_ARCHIVED'
+           ORDER BY occurred_at ASC
+           LIMIT 1`,
+          [actor.tenantId, cleanActivityId]
+        );
+        const existingArchiveAudit = existingAuditRes.rows[0];
+        if (existingArchiveAudit) {
+          const payload = existingArchiveAudit.payload_json ?? {};
+          return {
+            response: {
+              archived: true as const,
+              alreadyArchived: true,
+              activityId: act.id,
+              farmId: act.farm_id,
+              archivedMediaCount: Number(payload.archivedMediaCount ?? 0),
+              deletedBinaryCount: 0,
+              archivedByUserId:
+                existingArchiveAudit.actor_user_id ?? actor.userId,
+              archivedAtIso: new Date(
+                existingArchiveAudit.occurred_at
+              ).toISOString(),
+              reason:
+                typeof payload.reason === 'string' ? payload.reason : null,
+            },
+            archivedMediaIds: [] as string[],
+            unsharedBlobsToPurge: [] as Array<{
+              storageObjectKey: string;
+              scopedObjectKey: string;
+            }>,
+          };
+        }
+
+        // Dependency Check 1: Activity linked to a recorded harvest cannot be deleted
+        const linkedHarvestRes = await tx.query<{ id: string }>(
+          `SELECT id
+           FROM public.harvest_records
+           WHERE tenant_id = $1::UUID
+             AND linked_farm_activity_id = $2::UUID
+           LIMIT 1`,
+          [actor.tenantId, cleanActivityId]
+        );
+        if (linkedHarvestRes.rows[0]) {
+          throwFarmerDomainError({
+            status: HttpStatus.CONFLICT,
+            errorCode: 'ERR_ACTIVITY_LINKED_TO_HARVEST',
+            title: 'Activity Linked to Harvest',
+            farmerFriendlyDetail:
+              'This farming activity is linked to a recorded harvest and cannot be removed because it is part of the yield and produce lot history.',
+          });
+        }
+
+        // Dependency Check 2: Activities belonging to a completed crop cycle are locked
+        if (act.crop_cycle_id) {
+          const cycleRes = await tx.query<{
+            lifecycle_status: CropCycleLifecycleStatus;
+            crop_name: string;
+          }>(
+            `SELECT lifecycle_status, crop_name
+             FROM public.crop_cycles
+             WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+            [actor.tenantId, act.crop_cycle_id]
+          );
+          if (cycleRes.rows[0]?.lifecycle_status === 'COMPLETED') {
+            throwFarmerDomainError({
+              status: HttpStatus.CONFLICT,
+              errorCode: 'ERR_ACTIVITY_COMPLETED_CROP_CYCLE_LOCKED',
+              title: 'Completed Crop Cycle Is Locked',
+              farmerFriendlyDetail: `This activity belongs to the completed "${cycleRes.rows[0].crop_name}" crop cycle and cannot be deleted to preserve season records.`,
+            });
+          }
+        }
+
+        const activeMediaRes = await tx.query<ActivityPhotoRow>(
+          `SELECT fap.*
+           FROM public.farm_activity_photos fap
+           WHERE fap.tenant_id = $1::UUID
+             AND fap.farm_activity_id = $2::UUID
+             AND NOT EXISTS (
+               SELECT 1
+               FROM public.domain_audit_events dae
+               WHERE dae.tenant_id = fap.tenant_id
+                 AND dae.entity_type = 'FARM_ACTIVITY_MEDIA'
+                 AND dae.entity_id = fap.id
+                 AND dae.action_type = 'ACTIVITY_MEDIA_DELETED'
+             )`,
+          [actor.tenantId, cleanActivityId]
+        );
+
+        const mediaIdsToArchive = activeMediaRes.rows.map((m) => m.id);
+        const archivedAtIso = new Date().toISOString();
+        const unsharedBlobsToPurge: Array<{
+          storageObjectKey: string;
+          scopedObjectKey: string;
+        }> = [];
+        const seenScopedKeys = new Set<string>();
+
+        for (const media of activeMediaRes.rows) {
+          const otherRefs = await this.countOtherActiveBlobRefs(
+            tx,
+            actor.tenantId,
+            media.scoped_object_key,
+            mediaIdsToArchive
+          );
+          const sharedBinaryPreserved = otherRefs > 0;
+          const tombstonedSha = createHash('sha256')
+            .update(`DELETED:${media.id}:${media.sha256_checksum}`)
+            .digest('hex');
+
+          await tx.query(
+            `UPDATE public.farm_activity_photos
+             SET sha256_checksum = $4
+             WHERE tenant_id = $1::UUID
+               AND farm_activity_id = $2::UUID
+               AND id = $3::UUID`,
+            [actor.tenantId, cleanActivityId, media.id, tombstonedSha]
+          );
+
+          await this.appendDomainAuditEvent(tx, {
+            tenantId: actor.tenantId,
+            actorUserId: actor.userId,
+            entityType: 'FARM_ACTIVITY_MEDIA',
+            entityId: media.id,
+            actionType: 'ACTIVITY_MEDIA_DELETED',
+            summaryText: `Removed "${media.file_name}" while archiving farm activity`,
+            payload: {
+              activityId: cleanActivityId,
+              farmId: act.farm_id,
+              mediaId: media.id,
+              fileName: media.file_name,
+              mimeType: media.mime_type,
+              mediaType: getActivityMediaKind(media.mime_type),
+              sizeBytes: Number(media.size_bytes),
+              originalSha256: media.sha256_checksum,
+              storageObjectKey: media.storage_object_key,
+              scopedObjectKey: media.scoped_object_key,
+              sharedBinaryPreserved,
+              cascadedFromActivityArchive: true,
+              deletedAtIso: archivedAtIso,
+              reason: cleanReason,
+            },
+          });
+
+          if (
+            !sharedBinaryPreserved &&
+            !seenScopedKeys.has(media.scoped_object_key)
+          ) {
+            seenScopedKeys.add(media.scoped_object_key);
+            unsharedBlobsToPurge.push({
+              storageObjectKey: media.storage_object_key,
+              scopedObjectKey: media.scoped_object_key,
+            });
+          }
+        }
+
+        await this.appendDomainAuditEvent(tx, {
+          tenantId: actor.tenantId,
+          actorUserId: actor.userId,
+          entityType: 'FARM_ACTIVITY',
+          entityId: cleanActivityId,
+          actionType: 'FARM_ACTIVITY_ARCHIVED',
+          summaryText: `Archived ${act.activity_type} activity`,
+          payload: {
+            activityId: cleanActivityId,
+            farmId: act.farm_id,
+            plotId: act.plot_id,
+            cropCycleId: act.crop_cycle_id,
+            activityType: act.activity_type,
+            activityDate: this.normalizeDateColumn(act.activity_date),
+            archivedMediaCount: mediaIdsToArchive.length,
+            archivedAtIso,
+            reason: cleanReason,
+          },
+        });
+
+        return {
+          response: {
+            archived: true as const,
+            alreadyArchived: false,
+            activityId: act.id,
+            farmId: act.farm_id,
+            archivedMediaCount: mediaIdsToArchive.length,
+            deletedBinaryCount: unsharedBlobsToPurge.length,
+            archivedByUserId: actor.userId,
+            archivedAtIso,
+            reason: cleanReason,
+          },
+          archivedMediaIds: mediaIdsToArchive,
+          unsharedBlobsToPurge,
+        };
+      }
+    );
+
+    this.revokedActivityIds.add(cleanActivityId);
+    for (const mId of txResult.archivedMediaIds) {
+      this.revokedMediaIds.add(mId);
+    }
+
+    if (txResult.unsharedBlobsToPurge.length > 0) {
+      const storagePort =
+        this.integrationRegistry.getPort('FILE_OBJECT_STORAGE');
+      for (const blob of txResult.unsharedBlobsToPurge) {
+        try {
+          await storagePort.deleteObject({
+            tenantId: actor.tenantId,
+            bucketPurpose: 'MEDIA_EVIDENCE',
+            objectKey: blob.storageObjectKey,
+          });
+        } catch {
+          // Ignore if cache file was already evicted
+        }
+        await this.db.deleteStoredBlob(actor.tenantId, blob.scopedObjectKey);
+      }
+    }
+
+    return txResult.response;
   }
 
   // ============================================================================

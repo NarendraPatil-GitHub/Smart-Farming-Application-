@@ -391,6 +391,29 @@ export class HarvestProduceController {
     );
   }
 
+  @Post('produce-lots/:lotId/close')
+  @HttpCode(HttpStatus.OK)
+  public async closeProduceLot(
+    @Param('lotId') lotId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() body?: { reason?: string }
+  ): Promise<ProduceLotResponseDto & { readonly alreadyClosed: boolean }> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.harvestProduceService.closeProduceLot(
+      actor,
+      lotId,
+      body?.reason
+    );
+  }
+
   @Patch('produce-lots/:lotId/storage')
   public async updateProduceLotStorage(
     @Param('lotId') lotId: string,

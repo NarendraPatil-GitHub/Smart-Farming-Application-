@@ -20,6 +20,8 @@ export interface IntegrationsProviderConfig {
   readonly smsSimulateDeliveryFailure: boolean;
   readonly mockPaymentWebhookSecret: string;
   readonly maxStorageObjectBytes: number;
+  readonly activityPhotoMaxBytes: number;
+  readonly activityVideoMaxBytes: number;
   readonly circuitBreakerFailureThreshold: number;
   readonly circuitBreakerOpenDurationMs: number;
   readonly providersByCategory: Readonly<
@@ -213,8 +215,32 @@ export class IntegrationsConfigService {
       );
     }
 
+    const STORAGE_BLOB_HARD_CEILING_BYTES = 20 * 1024 * 1024; // 20 MiB storage_object_blobs CHECK ceiling
+    const parsedPhotoMaxBytes = Number.parseInt(
+      rawEnv.ACTIVITY_PHOTO_MAX_BYTES ?? String(10 * 1024 * 1024),
+      10
+    );
+    const activityPhotoMaxBytes =
+      Number.isNaN(parsedPhotoMaxBytes) || parsedPhotoMaxBytes <= 0
+        ? 10 * 1024 * 1024
+        : Math.min(parsedPhotoMaxBytes, STORAGE_BLOB_HARD_CEILING_BYTES);
+
+    const parsedVideoMaxBytes = Number.parseInt(
+      rawEnv.ACTIVITY_VIDEO_MAX_BYTES ?? String(STORAGE_BLOB_HARD_CEILING_BYTES),
+      10
+    );
+    const activityVideoMaxBytes =
+      Number.isNaN(parsedVideoMaxBytes) || parsedVideoMaxBytes <= 0
+        ? STORAGE_BLOB_HARD_CEILING_BYTES
+        : Math.min(parsedVideoMaxBytes, STORAGE_BLOB_HARD_CEILING_BYTES);
+
+    const defaultStorageLimitBytes = Math.max(
+      STORAGE_BLOB_HARD_CEILING_BYTES,
+      activityPhotoMaxBytes,
+      activityVideoMaxBytes
+    );
     const maxStorageObjectBytes = Number.parseInt(
-      rawEnv.MOCK_STORAGE_MAX_OBJECT_BYTES ?? String(10 * 1024 * 1024),
+      rawEnv.MOCK_STORAGE_MAX_OBJECT_BYTES ?? String(defaultStorageLimitBytes),
       10
     );
 
@@ -237,8 +263,10 @@ export class IntegrationsConfigService {
       mockPaymentWebhookSecret,
       maxStorageObjectBytes:
         Number.isNaN(maxStorageObjectBytes) || maxStorageObjectBytes <= 0
-          ? 10 * 1024 * 1024
+          ? defaultStorageLimitBytes
           : maxStorageObjectBytes,
+      activityPhotoMaxBytes,
+      activityVideoMaxBytes,
       circuitBreakerFailureThreshold:
         Number.isNaN(circuitBreakerFailureThreshold) ||
         circuitBreakerFailureThreshold <= 0

@@ -37,6 +37,7 @@ const ALLOWED_STORAGE_MIME_TYPES: ReadonlySet<string> = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
+  'video/mp4',
   'audio/ogg;codecs=opus',
   'audio/wav',
   'text/csv',

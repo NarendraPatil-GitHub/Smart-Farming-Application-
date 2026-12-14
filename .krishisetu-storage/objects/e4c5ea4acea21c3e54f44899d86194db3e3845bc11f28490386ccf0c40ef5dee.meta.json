@@ -1,0 +1,24 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-e4c5ea4acea2",
+  "latencyMs": 0,
+  "tenantId": "01a26fab-c249-7cb1-9832-4b7722b90759",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a26fab-c249-7cb1-9832-4b7722b90759/produce-lots/01a26fab-c323-789c-af80-78e6d20a9754/01a26fab-c32b-7704-8d43-27ff2cc63de4_onion-harvest-lot.jpg",
+  "sizeBytes": 91,
+  "mimeType": "image/jpeg",
+  "sha256Checksum": "ab478763594048f697701820ef28daac14a3e792176b4b430ac20f55c4b7ef3a",
+  "eTag": "\"ab478763594048f697701820ef28daac\"",
+  "createdAtIso": "2026-12-13 13:50:57.329+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "parentId": "01a26fab-c323-789c-af80-78e6d20a9754",
+    "parentType": "PRODUCE_LOT",
+    "uploadedByUserId": "01a26fab-c249-7cb2-935f-a4e984f3de43"
+  }
+}

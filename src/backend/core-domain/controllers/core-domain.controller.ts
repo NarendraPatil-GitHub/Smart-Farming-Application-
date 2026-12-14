@@ -415,6 +415,25 @@ export class CoreDomainController {
     return this.domainService.updateFarm(actor, farmId, dto ?? {});
   }
 
+  @Post('farms/:farmId/archive')
+  @HttpCode(HttpStatus.OK)
+  public async archiveFarm(
+    @Param('farmId') farmId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() body?: { reason?: string }
+  ): Promise<FarmResponseDto & { readonly alreadyArchived: boolean }> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.archiveFarm(actor, farmId, body?.reason);
+  }
+
   @Post('farms/:farmId/assignments')
   @HttpCode(HttpStatus.CREATED)
   public async assignFarmManagement(
@@ -585,6 +604,25 @@ export class CoreDomainController {
     return this.domainService.updateLandParcel(actor, parcelId, dto ?? {});
   }
 
+  @Post('parcels/:parcelId/archive')
+  @HttpCode(HttpStatus.OK)
+  public async archiveParcel(
+    @Param('parcelId') parcelId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() body?: { reason?: string }
+  ): Promise<LandParcelResponseDto & { readonly alreadyArchived: boolean }> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.archiveLandParcel(actor, parcelId, body?.reason);
+  }
+
   @Post('parcels/:parcelId/relationships')
   @HttpCode(HttpStatus.CREATED)
   public async addLandRelationship(
@@ -723,5 +761,24 @@ export class CoreDomainController {
       authorization
     );
     return this.domainService.updatePlot(actor, plotId, dto ?? {});
+  }
+
+  @Post('plots/:plotId/archive')
+  @HttpCode(HttpStatus.OK)
+  public async archivePlot(
+    @Param('plotId') plotId: string,
+    @Headers('x-tenant-id') tenantId?: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-locale') locale?: string,
+    @Headers('authorization') authorization?: string,
+    @Body() body?: { reason?: string }
+  ): Promise<PlotResponseDto & { readonly alreadyArchived: boolean }> {
+    const actor = await this.extractActorContext(
+      tenantId,
+      userId,
+      locale,
+      authorization
+    );
+    return this.domainService.archivePlot(actor, plotId, body?.reason);
   }
 }

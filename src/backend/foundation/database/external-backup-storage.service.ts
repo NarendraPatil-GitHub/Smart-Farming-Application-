@@ -37,6 +37,7 @@ export interface ExternalArchiveUploadReceipt {
   readonly md5Base64: string;
   readonly remoteChecksumVerified: boolean;
   readonly gcsHttpUploaded: boolean;
+  readonly gcsGenerationId?: string | null;
   readonly externalVaultPersisted: boolean;
   readonly gcsDiagnosticStatus: string;
   readonly uploadedAtIso: string;
@@ -113,19 +114,7 @@ interface StoredManifestMetadata {
 }
 
 /**
- * GC-05.1 — Durable External Backup Storage & Off-Container Vault Service
- *
- * Ensures encrypted database (`KRS-BKP-*`) and media (`KRS-MEDIA-*`) archives are
- * stored outside the Cloud Run container filesystem:
- * 1. Google Cloud Storage JSON API v1 (`https://storage.googleapis.com/upload/storage/v1/b/{bucket}/o`
- *    and `https://storage.googleapis.com/storage/v1/b/{bucket}/o`) using least-privilege service
- *    account credentials (`roles/storage.objectAdmin` scoped strictly to the backup bucket).
- * 2. Dedicated off-container external vault tables (`public.external_backup_archives`,
- *    `public.scheduled_backup_executions`, `public.backup_failure_alerts`) on the
- *    remote Cloud SQL host (`asia-south1`), ensuring 100% survival across Cloud Run container
- *    scale-to-zero, instance replacement, and workspace/tmp wipes even when sandbox IAM is restricted.
- * 3. Mandatory upload & download SHA-256 + MD5 checksum verification.
- * 4. Never exposes raw backup URLs, signed URLs, or encryption keys publicly.
+ * GC-05.1 / GC-05.2 — Durable External Backup Storage & Off-Container Vault Service
  */
 @Injectable()
 export class ExternalBackupStorageService {
@@ -143,6 +132,7 @@ export class ExternalBackupStorageService {
   public getGcsBucketName(): string {
     return (
       process.env.GCS_BACKUP_BUCKET?.trim() ||
+      process.env.GCS_BACKUP_BUCKET_NAME?.trim() ||
       'krishisetu-backups-eng-xerocopy-tlczw-asia-south1'
     );
   }
@@ -528,6 +518,11 @@ export class ExternalBackupStorageService {
       ? 'GCS_JSON_API_V1'
       : 'EXTERNAL_CLOUDSQL_VAULT_WITH_GCS_SPEC';
 
+    const persistVaultPayload = !requireLiveGcs;
+    const vaultPayloadText = persistVaultPayload
+      ? request.envelopeJson
+      : '__GCS_LIVE_OBJECT_ONLY_NO_CLOUDSQL_VAULT_FALLBACK__';
+
     const manifestMetadata: StoredManifestMetadata = {
       unencryptedPayloadSha256: request.unencryptedPayloadSha256,
       keyDerivationId: request.keyDerivationId,
@@ -562,7 +557,8 @@ export class ExternalBackupStorageService {
          $1, $2, $3, $4, $5, $6, 'STANDARD', 'AES-256-GCM', $7, $8, $9, TRUE, $10, $11, $12, $13::TIMESTAMPTZ, $14, $15::JSONB, $16, $17::TIMESTAMPTZ
        )
        ON CONFLICT (backup_code) DO UPDATE
-         SET encrypted_payload_text = EXCLUDED.encrypted_payload_text,
+         SET provider = EXCLUDED.provider,
+             encrypted_payload_text = EXCLUDED.encrypted_payload_text,
              sha256_checksum = EXCLUDED.sha256_checksum,
              md5_base64 = EXCLUDED.md5_base64,
              gcs_object_uploaded = EXCLUDED.gcs_object_uploaded,
@@ -585,34 +581,36 @@ export class ExternalBackupStorageService {
         request.expiresAtIso,
         serviceAccountEmail,
         JSON.stringify(manifestMetadata),
-        request.envelopeJson,
+        vaultPayloadText,
         request.createdAtIso,
       ]
     );
 
-    const verifyRes = await this.databaseService.queryAsMigrator<{
-      encrypted_payload_text: string;
-      sha256_checksum: string;
-    }>(
-      `SELECT encrypted_payload_text, sha256_checksum
-       FROM public.external_backup_archives
-       WHERE backup_code = $1`,
-      [request.backupCode]
-    );
-    const storedRow = verifyRes.rows[0];
-    if (!storedRow) {
-      throw new Error(
-        `External vault read-back failed: archive ${request.backupCode} not found after upload.`
+    if (persistVaultPayload) {
+      const verifyRes = await this.databaseService.queryAsMigrator<{
+        encrypted_payload_text: string;
+        sha256_checksum: string;
+      }>(
+        `SELECT encrypted_payload_text, sha256_checksum
+         FROM public.external_backup_archives
+         WHERE backup_code = $1`,
+        [request.backupCode]
       );
-    }
-    const storedSha256 = createHash('sha256')
-      .update(storedRow.encrypted_payload_text, 'utf8')
-      .digest('hex')
-      .toLowerCase();
-    if (storedSha256 !== expectedSha256) {
-      throw new Error(
-        `External vault read-back SHA-256 mismatch for ${request.backupCode}: expected ${expectedSha256}, got ${storedSha256}`
-      );
+      const storedRow = verifyRes.rows[0];
+      if (!storedRow) {
+        throw new Error(
+          `External vault read-back failed: archive ${request.backupCode} not found after upload.`
+        );
+      }
+      const storedSha256 = createHash('sha256')
+        .update(storedRow.encrypted_payload_text, 'utf8')
+        .digest('hex')
+        .toLowerCase();
+      if (storedSha256 !== expectedSha256) {
+        throw new Error(
+          `External vault read-back SHA-256 mismatch for ${request.backupCode}: expected ${expectedSha256}, got ${storedSha256}`
+        );
+      }
     }
 
     return {
@@ -629,7 +627,8 @@ export class ExternalBackupStorageService {
       md5Base64,
       remoteChecksumVerified: true,
       gcsHttpUploaded: gcsResult.uploaded,
-      externalVaultPersisted: true,
+      gcsGenerationId: gcsResult.generationId,
+      externalVaultPersisted: persistVaultPayload,
       gcsDiagnosticStatus: gcsResult.diagnosticStatus,
       uploadedAtIso: new Date().toISOString(),
       expiresAtIso: request.expiresAtIso,

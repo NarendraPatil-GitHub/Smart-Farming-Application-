@@ -1,0 +1,25 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-f86aa45b31b8",
+  "latencyMs": 0,
+  "tenantId": "01a26b69-479b-7e57-990e-8ba790f0078a",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a26b69-479b-7e57-990e-8ba790f0078a/marketplace-listings/01a26b69-4947-7ba2-b7f1-ee824b162cdb/01a26b69-49aa-76fd-aac5-47c7aeb81f01-fresh-onion-sample.png",
+  "sizeBytes": 68,
+  "mimeType": "image/png",
+  "sha256Checksum": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
+  "eTag": "\"431ced6916a2a21a156e38701afe55bb\"",
+  "createdAtIso": "2026-12-12 17:59:51.987+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "entity": "MARKETPLACE_LISTING",
+    "mediaId": "01a26b69-49aa-76fd-aac5-47c7aeb81f01",
+    "listingId": "01a26b69-4947-7ba2-b7f1-ee824b162cdb",
+    "uploadedByUserId": "01a26b69-479b-7e58-8d5e-a19838d45033"
+  }
+}

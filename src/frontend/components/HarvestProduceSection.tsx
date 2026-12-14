@@ -629,6 +629,8 @@ export interface ProduceLotsManagementScreenProps {
   readonly onOpenCreateProduceLot: (harvestId?: string) => void;
   readonly onOpenEditProduceLot: (lot: ProduceLotResponseDto) => void;
   readonly onOpenUpdateStorage: (lot: ProduceLotResponseDto) => void;
+  readonly onCloseProduceLot?: (lot: ProduceLotResponseDto) => void;
+  readonly onListProduceLotForSale?: (lot: ProduceLotResponseDto) => void;
 }
 
 export function ProduceLotsManagementScreen(
@@ -648,6 +650,8 @@ export function ProduceLotsManagementScreen(
     onOpenCreateProduceLot,
     onOpenEditProduceLot,
     onOpenUpdateStorage,
+    onCloseProduceLot,
+    onListProduceLotForSale,
   } = props;
 
   const [statusFilter, setStatusFilter] = useState<
@@ -949,6 +953,19 @@ export function ProduceLotsManagementScreen(
                       <span>{t.updateStorageButton}</span>
                     </button>
 
+                    {onListProduceLotForSale &&
+                      (lot.lotStatus === 'HARVESTED' ||
+                        lot.lotStatus === 'STORED') && (
+                        <button
+                          type="button"
+                          onClick={() => onListProduceLotForSale(lot)}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-700 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                        >
+                          <Package className="h-3.5 w-3.5" />
+                          <span>{t.listForSaleButton}</span>
+                        </button>
+                      )}
+
                     <button
                       type="button"
                       onClick={() => onOpenEditProduceLot(lot)}
@@ -957,6 +974,17 @@ export function ProduceLotsManagementScreen(
                       <Edit3 className="h-3.5 w-3.5" />
                       <span>{t.editDetails}</span>
                     </button>
+
+                    {onCloseProduceLot && lot.lotStatus !== 'CLOSED' && (
+                      <button
+                        type="button"
+                        data-testid={`close-produce-lot-btn-${lot.lotId}`}
+                        onClick={() => onCloseProduceLot(lot)}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0"
+                      >
+                        <span>Close Lot</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );

@@ -1,14 +1,33 @@
-# GC-05.1 — External Backup Durability & Scheduled Recovery Infrastructure Manifest
+# GC-05.2 — Final Pre-Provisioning Validated Infrastructure Manifest
 # Project: eng-xerocopy-tlczw
 # Region: asia-south1 (Mumbai)
 
 apiVersion: infrastructure.krishisetu.in/v1
 kind: ExternalBackupAndSchedulerSpecification
 metadata:
-  name: krishisetu-gc05-1-backup-and-scheduler
+  name: krishisetu-gc05-2-backup-and-scheduler
   project: eng-xerocopy-tlczw
   region: asia-south1
 spec:
+  serviceIdentitySeparation:
+    webApplicationService:
+      serviceName: krishisetu-smart-farm-platform
+      preserveExistingIdentity: true
+      inProcessBackupTimerEnabled: false
+      rollbackSnapshotFile: krishisetu-smart-farm-platform-pre-gc05-2.yaml
+    backupExecutionJobIdentity:
+      serviceAccount: krishisetu-backup-job-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+      purpose: "Dedicated to Cloud Run Job krishisetu-scheduled-backup-job for exporting & uploading encrypted archives"
+    restoreVerifierIdentity:
+      serviceAccount: krishisetu-restore-verifier-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+      purpose: "Dedicated to isolated restoration drills (read-only GCS object download + decryption key access + isolated recovery DB access with zero production write privileges)"
+      isolatedRecoveryDatabase: krishisetu_recovery_verify_db
+      isolatedDatabaseRole: krishisetu_restore_verifier_user
+      productionWriteAccess: false
+    schedulerInvokerIdentity:
+      serviceAccount: krishisetu-scheduler-invoker-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+      purpose: "Dedicated to Cloud Scheduler OAuth invocation of krishisetu-scheduled-backup-job"
+
   externalStorageBucket:
     bucketName: krishisetu-backups-eng-xerocopy-tlczw-asia-south1
     location: asia-south1
@@ -17,28 +36,60 @@ spec:
     publicAccessPrevention: enforced
     versioningEnabled: true
     encryption:
-      applicationLayer: AES-256-GCM (PBKDF2-HMAC-SHA256, 100,000 iterations)
+      applicationLayer: AES-256-GCM (SHA-256 KDF from mandatory >=32-char Secret Manager BACKUP_ENCRYPTION_KEY)
       storageLayer: Google-managed AES-256 at rest
     lifecycleRules:
+      # NOTE: GCS Object Lifecycle Management evaluation is asynchronous (background inspection
+      # typically completes within 24 hours after a rule condition is satisfied).
+      # Rule 1: Live object retention window (30 days). With Object Versioning enabled,
+      # deleting a live object at age 30 days transitions it to a noncurrent version.
       - action:
           type: Delete
         condition:
           ageDays: 30
+          isLive: true
           matchesPrefix:
             - database-backups/
             - media-backups/
-    leastPrivilegeIamBindings:
-      - serviceAccount: krishisetu-backup-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
-        roles:
-          - roles/storage.objectAdmin # Restricted via bucket-level IAM exclusively to gs://krishisetu-backups-eng-xerocopy-tlczw-asia-south1
-      - deniedPrincipals:
-          - allUsers
-          - allAuthenticatedUsers
+      # Rule 2: Noncurrent version recovery window (7 days after becoming noncurrent).
+      # Removing numNewerVersions ensures no noncurrent version is prematurely deleted inside
+      # the 7-day accidental-overwrite recovery window.
+      - action:
+          type: Delete
+        condition:
+          daysSinceNoncurrentTime: 7
+          isLive: false
+          matchesPrefix:
+            - database-backups/
+            - media-backups/
+    separatedCustomIamRoles:
+      objectCreationRole:
+        roleId: projects/eng-xerocopy-tlczw/roles/krishisetuBackupObjectWriter
+        includedPermissions:
+          - storage.objects.create
+          - storage.objects.get # Required strictly for post-upload MD5 & SHA-256 read-back verification
+        boundPrincipal: serviceAccount:krishisetu-backup-job-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+      objectReadingRestorationRole:
+        roleId: projects/eng-xerocopy-tlczw/roles/krishisetuBackupObjectReader
+        includedPermissions:
+          - storage.objects.get
+          - storage.objects.list
+        boundPrincipal: serviceAccount:krishisetu-restore-verifier-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+      retentionDeletionRole:
+        roleId: projects/eng-xerocopy-tlczw/roles/krishisetuBackupRetentionPruner
+        includedPermissions:
+          - storage.objects.delete
+          - storage.objects.list
+        note: "30-day live + 7-day noncurrent retention deletion is enforced automatically by GCS Object Lifecycle Management; custom role reserved for explicit pruning jobs"
+      deniedPrincipals:
+        - allUsers
+        - allAuthenticatedUsers
 
   cloudRunJob:
     name: krishisetu-scheduled-backup-job
     region: asia-south1
-    serviceAccount: krishisetu-backup-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+    serviceAccount: krishisetu-backup-job-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+    cloudSqlInstance: eng-xerocopy-tlczw:asia-south1:ai-studio-5ed25c43
     parallelism: 1
     taskCount: 1
     maxRetries: 2
@@ -50,16 +101,43 @@ spec:
     env:
       - name: NODE_ENV
         value: production
+      - name: DEPLOYMENT_MODE
+        value: SAAS_SHARED
+      - name: ADAPTER_MODE
+        value: cloud_live
       - name: DB_ENGINE_MODE
         value: postgres_native
+      - name: SQL_HOST
+        value: /cloudsql/eng-xerocopy-tlczw:asia-south1:ai-studio-5ed25c43
+      - name: SQL_PORT
+        value: "5432"
+      - name: SQL_DB_NAME
+        value: cloud_sql_development_database
+      - name: SQL_USER
+        value: ai_studio_app_user
+      - name: GCS_BACKUP_BUCKET_NAME
+        value: krishisetu-backups-eng-xerocopy-tlczw-asia-south1
       - name: GCS_BACKUP_BUCKET
         value: krishisetu-backups-eng-xerocopy-tlczw-asia-south1
       - name: GCS_BACKUP_REGION
         value: asia-south1
+      - name: GCS_BACKUP_SERVICE_ACCOUNT
+        value: krishisetu-backup-job-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com
+      - name: GCS_REQUIRE_LIVE_BUCKET_UPLOAD
+        value: "true"
+      - name: BACKUP_REQUIRE_EXPLICIT_KEY
+        value: "true"
+      - name: BACKUP_RUN_INLINE_RESTORE_VERIFY
+        value: "false"
       - name: BACKUP_SCHEDULE_INTERVAL_MINUTES
         value: "360"
       - name: BACKUP_IN_PROCESS_TIMER_ENABLED
         value: "false"
+    secretEnvBindings:
+      - name: SQL_PASSWORD
+        secretRef: krishisetu-sql-app-password:latest
+      - name: BACKUP_ENCRYPTION_KEY
+        secretRef: krishisetu-backup-encryption-key:latest
 
   cloudSchedulerJob:
     name: krishisetu-backup-scheduler-6h
@@ -73,8 +151,8 @@ spec:
       maxBackoffDuration: "120s"
       maxDoublings: 3
     target:
-      type: CLOUD_RUN_JOB_EXECUTION
-      uri: "https://asia-south1-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/eng-xerocopy-tlczw/jobs/krishisetu-scheduled-backup-job:run"
+      type: CLOUD_RUN_JOB_V2_EXECUTION
+      uri: "https://run.googleapis.com/v2/projects/eng-xerocopy-tlczw/locations/asia-south1/jobs/krishisetu-scheduled-backup-job:run"
       httpMethod: POST
       oauthToken:
         serviceAccountEmail: krishisetu-scheduler-invoker-sa@eng-xerocopy-tlczw.iam.gserviceaccount.com

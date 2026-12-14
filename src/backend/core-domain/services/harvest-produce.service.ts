@@ -2658,6 +2658,143 @@ export class HarvestProduceService {
     });
   }
 
+  /**
+   * GC-06.1: Closes a produce lot as a lifecycle closure (CLOSED) without breaking
+   * parent harvest quantity reconciliation. Blocks closing RESERVED lots.
+   * Writes an immutable PRODUCE_LOT_CLOSED audit event. Idempotent if already CLOSED.
+   */
+  public async closeProduceLot(
+    actor: RequestActorContext,
+    lotId: string,
+    reason?: string
+  ): Promise<ProduceLotResponseDto & { readonly alreadyClosed: boolean }> {
+    const cleanId = this.assertUuid(lotId, 'produce lot');
+    const cleanReason =
+      typeof reason === 'string' && reason.trim().length > 0
+        ? reason.trim().slice(0, 240)
+        : null;
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      const existingRes = await tx.query<ProduceLotRow>(
+        `SELECT * FROM public.produce_lots
+         WHERE tenant_id = $1::UUID AND id = $2::UUID
+         FOR UPDATE`,
+        [actor.tenantId, cleanId]
+      );
+      const existing = existingRes.rows[0];
+      if (!existing) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_PRODUCE_LOT_NOT_FOUND',
+          title: 'Produce Lot Not Found',
+          farmerFriendlyDetail:
+            'The requested produce lot could not be found in your workspace.',
+        });
+      }
+
+      await this.assertFarmOperationalAccess(
+        tx,
+        actor,
+        existing.farm_id,
+        'MODIFY_OPERATIONAL'
+      );
+
+      if (existing.lot_status === 'CLOSED') {
+        const photos = await this.loadPhotos(
+          tx,
+          actor.tenantId,
+          'PRODUCE_LOT',
+          cleanId
+        );
+        return {
+          ...this.mapProduceLotRowToDto(
+            existing,
+            photos,
+            actor.locale,
+            false,
+            'PRODUCE_LOT_UPDATED_SUCCESS'
+          ),
+          alreadyClosed: true,
+        };
+      }
+
+      if (existing.lot_status === 'RESERVED') {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_PRODUCE_LOT_RESERVED_CANNOT_CLOSE',
+          title: 'Reserved Produce Lot Cannot Be Closed',
+          farmerFriendlyDetail:
+            'This produce lot is currently reserved and cannot be closed until the reservation is released or completed.',
+        });
+      }
+
+      const closedAtIso = new Date().toISOString();
+      const updateRes = await tx.query<ProduceLotRow>(
+        `UPDATE public.produce_lots
+         SET lot_status = 'CLOSED',
+             updated_at = clock_timestamp(),
+             version = version + 1
+         WHERE tenant_id = $1::UUID AND id = $2::UUID
+         RETURNING *`,
+        [actor.tenantId, cleanId]
+      );
+
+      const auditId = generateUuidV7();
+      const payload = {
+        lotId: existing.id,
+        lotCode: existing.lot_code,
+        harvestId: existing.harvest_id,
+        farmId: existing.farm_id,
+        plotId: existing.plot_id,
+        previousStatus: existing.lot_status,
+        nextStatus: 'CLOSED',
+        quantity: Number(existing.quantity),
+        unit: existing.unit,
+        closedAtIso,
+        reason: cleanReason,
+      };
+      const payloadJson = JSON.stringify(payload);
+      const eventSha256 = createHash('sha256')
+        .update(
+          `${actor.tenantId}:${actor.userId}:PRODUCE_LOT:${existing.id}:PRODUCE_LOT_CLOSED:${payloadJson}`
+        )
+        .digest('hex');
+
+      await tx.query(
+        `INSERT INTO public.domain_audit_events (
+          id, tenant_id, actor_user_id, entity_type, entity_id, action_type, summary_text, payload_json, event_sha256
+        ) VALUES ($1::UUID, $2::UUID, $3::UUID, 'PRODUCE_LOT', $4::UUID, 'PRODUCE_LOT_CLOSED', $5, $6::JSONB, $7)`,
+        [
+          auditId,
+          actor.tenantId,
+          actor.userId,
+          existing.id,
+          `Closed produce lot "${existing.lot_code}"`,
+          payloadJson,
+          eventSha256,
+        ]
+      );
+
+      const photos = await this.loadPhotos(
+        tx,
+        actor.tenantId,
+        'PRODUCE_LOT',
+        cleanId
+      );
+
+      return {
+        ...this.mapProduceLotRowToDto(
+          updateRes.rows[0],
+          photos,
+          actor.locale,
+          false,
+          'PRODUCE_LOT_UPDATED_SUCCESS'
+        ),
+        alreadyClosed: false,
+      };
+    });
+  }
+
   public async updateProduceLotStorage(
     actor: RequestActorContext,
     lotId: string,

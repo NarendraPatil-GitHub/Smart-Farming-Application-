@@ -1,0 +1,25 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-7df70827ea64",
+  "latencyMs": 0,
+  "tenantId": "01a26b7e-cecd-74ec-9480-72d97ce00979",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a26b7e-cecd-74ec-9480-72d97ce00979/marketplace-listings/01a26b7e-d0a1-7ec4-ad12-b51e40a68a47/01a26b7e-d11c-7c84-b0f5-c259bb48a3e7-onion-lot-inspection.mp4",
+  "sizeBytes": 4144,
+  "mimeType": "video/mp4",
+  "sha256Checksum": "e353af026b99401203e26a5415c128ce8d3796f1192eed4b219ae2c0889dc5a7",
+  "eTag": "\"e353af026b99401203e26a5415c128ce\"",
+  "createdAtIso": "2026-12-12 18:23:22.917+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "entity": "MARKETPLACE_LISTING",
+    "mediaId": "01a26b7e-d11c-7c84-b0f5-c259bb48a3e7",
+    "listingId": "01a26b7e-d0a1-7ec4-ad12-b51e40a68a47",
+    "uploadedByUserId": "01a26b7e-cecd-74ed-af63-17dcfdc1f8ff"
+  }
+}

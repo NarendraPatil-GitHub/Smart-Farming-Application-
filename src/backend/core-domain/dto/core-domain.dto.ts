@@ -16,7 +16,9 @@ export type DomainRole =
   | 'FAMILY_MEMBER'
   | 'FARM_MANAGER'
   | 'WORKER'
-  | 'VIEWER';
+  | 'VIEWER'
+  | 'BUYER'
+  | 'TRANSPORTER';
 
 export type FarmStaffAssignmentRole =
   | 'FARM_OPERATOR'

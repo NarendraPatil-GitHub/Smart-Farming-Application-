@@ -484,7 +484,7 @@ describe('GC-05: KrishiSetu Production Reliability & Disaster Recovery (Live Clo
     expect(body.status).toBe('HEALTHY');
     expect(body.operationalIntegrityChecks).toBeDefined();
     expect(body.operationalIntegrityChecks.databaseConnectivity).toBe('UP');
-    expect(body.operationalIntegrityChecks.migrationVersion).toBe('0010');
+    expect(body.operationalIntegrityChecks.migrationVersion).toBe('0013');
     expect(
       body.operationalIntegrityChecks.databaseStorageUtilizationPct
     ).toBeGreaterThanOrEqual(0);
@@ -512,7 +512,7 @@ describe('GC-05: KrishiSetu Production Reliability & Disaster Recovery (Live Clo
       .get('/api/v1/health/integrity')
       .expect(200);
     expect(integrityRes.body.operationalIntegrityChecks.migrationVersion).toBe(
-      '0010'
+      '0013'
     );
 
     // Security redaction assertion: public health payloads must NOT expose SQL_HOST, DB credentials, or filesystem vault paths

@@ -1,0 +1,26 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-c858f2979a2f",
+  "latencyMs": 0,
+  "tenantId": "01a26b6b-70be-772f-9175-fd7a1a11fbad",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a26b6b-70be-772f-9175-fd7a1a11fbad/activities/01a26b6b-7155-7e3a-a778-6ef84eabd35e/01a26b6b-715a-7e8f-af07-91315f086e47-ginger_compost_evidence.png",
+  "sizeBytes": 68,
+  "mimeType": "image/png",
+  "sha256Checksum": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
+  "eTag": "\"431ced6916a2a21a156e38701afe55bb\"",
+  "createdAtIso": "2026-12-12 18:02:13.216+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "mediaType": "IMAGE",
+    "activityId": "01a26b6b-7155-7e3a-a778-6ef84eabd35e",
+    "uploadStatus": "COMPLETED",
+    "originalFileName": "ginger_compost_evidence.png",
+    "uploadedByUserId": "01a26b6b-70bf-7b87-afb8-b67f466af857"
+  }
+}

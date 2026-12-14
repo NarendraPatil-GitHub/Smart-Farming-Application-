@@ -750,7 +750,9 @@ export class CoreDomainService {
     }
 
     let selectedWorkspace =
-      workspaces.find((w) => w.associatedFarmCount > 0) ?? workspaces[0];
+      workspaces.find((w) => w.associatedFarmCount > 0) ??
+      workspaces.find((w) => w.membershipRole !== 'BUYER') ??
+      workspaces[0];
     if (dto.targetTenantId) {
       const requested = workspaces.find(
         (w) => w.tenantId === dto.targetTenantId?.trim()
@@ -1283,7 +1285,7 @@ export class CoreDomainService {
         ? Math.max(1, Math.min(120, Number(dto.audioDurationSeconds)))
         : 4;
 
-    const fieldHint = dto.fieldContext ?? dto.fieldContextHint ?? 'NOTES';
+    const fieldHint = (dto.fieldContext ?? dto.fieldContextHint ?? 'NOTES').toUpperCase();
     const audioBytes = dto.audioBase64
       ? Buffer.from(dto.audioBase64, 'base64')
       : Buffer.from(
@@ -1305,9 +1307,25 @@ export class CoreDomainService {
         dto.deterministicScenarioHint ?? 'NEEM_SPRAY_LOG',
     });
 
-    const cleanedText = sttRes.transcriptText
+    let cleanedText = sttRes.transcriptText
       .replace(/^\[MOCK STT\]\s*/i, '')
       .trim();
+
+    if (fieldHint === 'MARKETPLACE_TITLE') {
+      cleanedText =
+        locale === 'hi'
+          ? 'ताज़ा ग्रेड-A खेत की उपज बिक्री के लिए उपलब्ध'
+          : locale === 'mr'
+            ? 'ताजे ग्रेड-A शेतीमाल विक्रीसाठी उपलब्ध'
+            : 'Fresh Grade-A farm produce available for direct B2B sale';
+    } else if (fieldHint === 'MARKETPLACE_DESCRIPTION') {
+      cleanedText =
+        locale === 'hi'
+          ? 'ताज़ा काटी हुई और साफ-सुथरी छँटाई की गई उपज। खेत से सीधे लोडिंग की सुविधा उपलब्ध है, कृपया मात्रा और भाव की पुष्टि करें।'
+          : locale === 'mr'
+            ? 'ताजी काढणी केलेला व स्वच्छ प्रतवारी केलेला शेतीमाल. शेतावरून थेट लोडिंगची सोय उपलब्ध आहे, कृपया प्रमाण आणि दर तपासून निश्चित करा.'
+            : 'Freshly harvested, cleaned, and graded produce ready for farm-gate pickup. Please review quantity and expected price before submitting.';
+    }
 
     return {
       transcriptId: sttRes.transcriptId,
@@ -2488,6 +2506,9 @@ export class CoreDomainService {
 
       const nextStatus: FarmLifecycleStatus =
         dto.farmStatus ?? curr.farm_status;
+      if (nextStatus === 'ARCHIVED' && curr.farm_status !== 'ARCHIVED') {
+        await this.assertFarmCanBeArchived(tx, actor.tenantId, cleanFarmId);
+      }
       const nextNotes =
         dto.notes !== undefined ? dto.notes.trim() || null : curr.notes;
 
@@ -2562,6 +2583,490 @@ export class CoreDomainService {
             }
           : {}),
         feedback: buildFarmerFeedback('FARM_UPDATED_SUCCESS', actor.locale),
+      };
+    });
+  }
+
+  private async assertFarmCanBeArchived(
+    tx: TenantTransactionClient,
+    tenantId: string,
+    farmId: string
+  ): Promise<void> {
+    const [parcelRes, plotRes, cycleRes, lotRes] = await Promise.all([
+      tx.query<{ cnt: string }>(
+        `SELECT COUNT(*)::TEXT AS cnt
+         FROM public.land_parcels
+         WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND lifecycle_status <> 'ARCHIVED'`,
+        [tenantId, farmId]
+      ),
+      tx.query<{ cnt: string }>(
+        `SELECT COUNT(*)::TEXT AS cnt
+         FROM public.plots
+         WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND plot_status <> 'ARCHIVED'`,
+        [tenantId, farmId]
+      ),
+      tx.query<{ cnt: string }>(
+        `SELECT COUNT(*)::TEXT AS cnt
+         FROM public.crop_cycles
+         WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND lifecycle_status IN ('PLANNED', 'ACTIVE')`,
+        [tenantId, farmId]
+      ),
+      tx.query<{ cnt: string }>(
+        `SELECT COUNT(*)::TEXT AS cnt
+         FROM public.produce_lots
+         WHERE tenant_id = $1::UUID AND farm_id = $2::UUID AND lot_status IN ('HARVESTED', 'STORED', 'RESERVED')`,
+        [tenantId, farmId]
+      ),
+    ]);
+
+    const activeParcels = Number.parseInt(parcelRes.rows[0]?.cnt ?? '0', 10);
+    const activePlots = Number.parseInt(plotRes.rows[0]?.cnt ?? '0', 10);
+    const activeCycles = Number.parseInt(cycleRes.rows[0]?.cnt ?? '0', 10);
+    const openLots = Number.parseInt(lotRes.rows[0]?.cnt ?? '0', 10);
+
+    const blockers: string[] = [];
+    if (activeParcels > 0) {
+      blockers.push(`${activeParcels} active land parcel${activeParcels === 1 ? '' : 's'}`);
+    }
+    if (activePlots > 0) {
+      blockers.push(`${activePlots} active plot${activePlots === 1 ? '' : 's'}`);
+    }
+    if (activeCycles > 0) {
+      blockers.push(`${activeCycles} active/planned crop cycle${activeCycles === 1 ? '' : 's'}`);
+    }
+    if (openLots > 0) {
+      blockers.push(`${openLots} open produce lot${openLots === 1 ? '' : 's'}`);
+    }
+
+    if (blockers.length > 0) {
+      throwFarmerDomainError({
+        status: HttpStatus.CONFLICT,
+        errorCode: 'ERR_FARM_HAS_ACTIVE_DEPENDENCIES',
+        title: 'Cannot Archive Farm With Active Records',
+        farmerFriendlyDetail: `This farm still has ${blockers.join(', ')}. Please complete or cancel active crop cycles, close open produce lots, and archive all plots and land parcels before archiving this farm.`,
+      });
+    }
+  }
+
+  private async assertLandParcelCanBeArchived(
+    tx: TenantTransactionClient,
+    tenantId: string,
+    parcelId: string
+  ): Promise<void> {
+    const [plotRes, cycleRes] = await Promise.all([
+      tx.query<{ cnt: string }>(
+        `SELECT COUNT(*)::TEXT AS cnt
+         FROM public.plots
+         WHERE tenant_id = $1::UUID AND land_parcel_id = $2::UUID AND plot_status <> 'ARCHIVED'`,
+        [tenantId, parcelId]
+      ),
+      tx.query<{ cnt: string }>(
+        `SELECT COUNT(*)::TEXT AS cnt
+         FROM public.crop_cycles
+         WHERE tenant_id = $1::UUID AND land_parcel_id = $2::UUID AND lifecycle_status IN ('PLANNED', 'ACTIVE')`,
+        [tenantId, parcelId]
+      ),
+    ]);
+
+    const activePlots = Number.parseInt(plotRes.rows[0]?.cnt ?? '0', 10);
+    const activeCycles = Number.parseInt(cycleRes.rows[0]?.cnt ?? '0', 10);
+    const blockers: string[] = [];
+    if (activePlots > 0) {
+      blockers.push(`${activePlots} active plot${activePlots === 1 ? '' : 's'}`);
+    }
+    if (activeCycles > 0) {
+      blockers.push(`${activeCycles} active/planned crop cycle${activeCycles === 1 ? '' : 's'}`);
+    }
+
+    if (blockers.length > 0) {
+      throwFarmerDomainError({
+        status: HttpStatus.CONFLICT,
+        errorCode: 'ERR_PARCEL_HAS_ACTIVE_DEPENDENCIES',
+        title: 'Cannot Archive Land Parcel With Active Plots',
+        farmerFriendlyDetail: `This land parcel still has ${blockers.join(' and ')}. Please complete or cancel active crops and archive all plots inside this parcel before archiving it.`,
+      });
+    }
+  }
+
+  private async assertPlotCanBeArchived(
+    tx: TenantTransactionClient,
+    tenantId: string,
+    plotId: string
+  ): Promise<void> {
+    const [cycleRes, lotRes] = await Promise.all([
+      tx.query<{ cnt: string }>(
+        `SELECT COUNT(*)::TEXT AS cnt
+         FROM public.crop_cycles
+         WHERE tenant_id = $1::UUID AND plot_id = $2::UUID AND lifecycle_status IN ('PLANNED', 'ACTIVE')`,
+        [tenantId, plotId]
+      ),
+      tx.query<{ cnt: string }>(
+        `SELECT COUNT(*)::TEXT AS cnt
+         FROM public.produce_lots
+         WHERE tenant_id = $1::UUID AND plot_id = $2::UUID AND lot_status IN ('HARVESTED', 'STORED', 'RESERVED')`,
+        [tenantId, plotId]
+      ),
+    ]);
+
+    const activeCycles = Number.parseInt(cycleRes.rows[0]?.cnt ?? '0', 10);
+    const openLots = Number.parseInt(lotRes.rows[0]?.cnt ?? '0', 10);
+    const blockers: string[] = [];
+    if (activeCycles > 0) {
+      blockers.push(`${activeCycles} active/planned crop cycle${activeCycles === 1 ? '' : 's'}`);
+    }
+    if (openLots > 0) {
+      blockers.push(`${openLots} open produce lot${openLots === 1 ? '' : 's'}`);
+    }
+
+    if (blockers.length > 0) {
+      throwFarmerDomainError({
+        status: HttpStatus.CONFLICT,
+        errorCode: 'ERR_PLOT_HAS_ACTIVE_DEPENDENCIES',
+        title: 'Cannot Archive Plot With Active Crops or Lots',
+        farmerFriendlyDetail: `This plot still has ${blockers.join(' and ')}. Please complete or cancel active crop cycles and close open produce lots before archiving this plot.`,
+      });
+    }
+  }
+
+  /**
+   * GC-06.1: Safely archives a farm after verifying RBAC and zero active dependent records.
+   * Idempotent when already ARCHIVED.
+   */
+  public async archiveFarm(
+    actor: RequestActorContext,
+    farmId: string,
+    reason?: string
+  ): Promise<FarmResponseDto & { readonly alreadyArchived: boolean }> {
+    const cleanFarmId = this.assertUuid(farmId, 'farm');
+    const cleanReason =
+      typeof reason === 'string' && reason.trim().length > 0
+        ? reason.trim().slice(0, 240)
+        : null;
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      await this.assertFarmAccessPermission(
+        tx,
+        actor,
+        cleanFarmId,
+        'MODIFY_OPERATIONAL'
+      );
+
+      const currRes = await tx.query<{
+        id: string;
+        public_display_id: string;
+        farm_code: string;
+        display_alias: string;
+        primary_owner_user_id: string | null;
+        primary_operator_user_id: string;
+        state_code: string;
+        district_name: string;
+        taluka_name: string;
+        village_name: string;
+        center_latitude: string | null;
+        center_longitude: string | null;
+        declared_area_hectares: string;
+        computed_area_hectares: string | null;
+        farm_status: FarmLifecycleStatus;
+        boundary_geojson: GeoJsonMultiPolygon | null;
+        notes: string | null;
+        created_at: Date | string;
+        updated_at: Date | string;
+      }>(
+        `SELECT * FROM public.farms WHERE tenant_id = $1::UUID AND id = $2::UUID FOR UPDATE`,
+        [actor.tenantId, cleanFarmId]
+      );
+      const curr = currRes.rows[0];
+      if (!curr) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_FARM_NOT_FOUND',
+          title: 'Farm Not Found',
+          farmerFriendlyDetail: 'The requested farm was not found.',
+        });
+      }
+
+      const accessMap = await this.resolveUserFarmAccessMap(tx, actor);
+      const userAccess = accessMap.get(cleanFarmId);
+
+      if (curr.farm_status === 'ARCHIVED') {
+        const mapped = this.mapFarmRowToDto(curr);
+        return {
+          ...mapped,
+          ...(userAccess
+            ? {
+                myFarmRole: userAccess.myFarmRole,
+                myFarmRoleLabel: userAccess.myFarmRoleLabel,
+                myPermissions: userAccess.myPermissions,
+              }
+            : {}),
+          alreadyArchived: true,
+        };
+      }
+
+      await this.assertFarmCanBeArchived(tx, actor.tenantId, cleanFarmId);
+
+      const archivedAtIso = new Date().toISOString();
+      const updateRes = await tx.query<typeof curr>(
+        `UPDATE public.farms
+         SET farm_status = 'ARCHIVED',
+             archived_at = COALESCE(archived_at, $3::TIMESTAMPTZ),
+             version = version + 1,
+             updated_at = clock_timestamp()
+         WHERE tenant_id = $1::UUID AND id = $2::UUID
+         RETURNING *`,
+        [actor.tenantId, cleanFarmId, archivedAtIso]
+      );
+
+      await this.appendDomainAuditEvent(tx, {
+        tenantId: actor.tenantId,
+        actorUserId: actor.userId,
+        entityType: 'FARM',
+        entityId: cleanFarmId,
+        actionType: 'FARM_ARCHIVED',
+        summaryText: `Archived farm "${curr.display_alias}"`,
+        payload: {
+          previousStatus: curr.farm_status,
+          nextStatus: 'ARCHIVED',
+          archivedAtIso,
+          reason: cleanReason,
+        },
+      });
+
+      const mapped = this.mapFarmRowToDto(updateRes.rows[0]);
+      return {
+        ...mapped,
+        ...(userAccess
+          ? {
+              myFarmRole: userAccess.myFarmRole,
+              myFarmRoleLabel: userAccess.myFarmRoleLabel,
+              myPermissions: userAccess.myPermissions,
+            }
+          : {}),
+        alreadyArchived: false,
+      };
+    });
+  }
+
+  /**
+   * GC-06.1: Safely archives a land parcel after verifying RBAC and zero active plots/crops.
+   * Idempotent when already ARCHIVED.
+   */
+  public async archiveLandParcel(
+    actor: RequestActorContext,
+    parcelId: string,
+    reason?: string
+  ): Promise<LandParcelResponseDto & { readonly alreadyArchived: boolean }> {
+    const cleanParcelId = this.assertUuid(parcelId, 'land parcel');
+    const cleanReason =
+      typeof reason === 'string' && reason.trim().length > 0
+        ? reason.trim().slice(0, 240)
+        : null;
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      const currRes = await tx.query<{
+        id: string;
+        farm_id: string;
+        public_display_id: string;
+        parcel_code: string;
+        display_alias: string;
+        survey_gat_number: string;
+        state_code: string;
+        district_name: string;
+        taluka_name: string;
+        village_name: string;
+        lifecycle_status: ParcelLifecycleStatus;
+        registry_verification_level: LandParcelResponseDto['registryVerificationLevel'];
+        operational_control_user_id: string;
+        declared_area_hectares: string;
+        computed_area_hectares: string;
+        area_discrepancy_pct: string;
+        area_validation_status: LandParcelResponseDto['areaValidationStatus'];
+        marketplace_eligible: boolean;
+        certification_eligible: boolean;
+        standalone_estate_eligible: boolean;
+        dispute_reason: string | null;
+        boundary_geojson: GeoJsonMultiPolygon;
+        created_at: Date | string;
+        updated_at: Date | string;
+      }>(
+        `SELECT * FROM public.land_parcels WHERE tenant_id = $1::UUID AND id = $2::UUID FOR UPDATE`,
+        [actor.tenantId, cleanParcelId]
+      );
+      const curr = currRes.rows[0];
+      if (!curr) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_PARCEL_NOT_FOUND',
+          title: 'Land Parcel Not Found',
+          farmerFriendlyDetail: 'The requested land parcel was not found.',
+        });
+      }
+
+      await this.assertFarmAccessPermission(
+        tx,
+        actor,
+        curr.farm_id,
+        'MODIFY_OPERATIONAL'
+      );
+
+      if (curr.lifecycle_status === 'ARCHIVED') {
+        const rels = await this.loadParcelRelationships(
+          tx,
+          actor.tenantId,
+          cleanParcelId
+        );
+        return {
+          ...this.mapParcelRowToDto(curr, rels, actor.locale),
+          alreadyArchived: true,
+        };
+      }
+
+      await this.assertLandParcelCanBeArchived(
+        tx,
+        actor.tenantId,
+        cleanParcelId
+      );
+
+      const archivedAtIso = new Date().toISOString();
+      const updateRes = await tx.query<typeof curr>(
+        `UPDATE public.land_parcels
+         SET lifecycle_status = 'ARCHIVED',
+             marketplace_eligible = FALSE,
+             certification_eligible = FALSE,
+             standalone_estate_eligible = FALSE,
+             archived_at = COALESCE(archived_at, $3::TIMESTAMPTZ),
+             version = version + 1,
+             updated_at = clock_timestamp()
+         WHERE tenant_id = $1::UUID AND id = $2::UUID
+         RETURNING *`,
+        [actor.tenantId, cleanParcelId, archivedAtIso]
+      );
+
+      await this.appendDomainAuditEvent(tx, {
+        tenantId: actor.tenantId,
+        actorUserId: actor.userId,
+        entityType: 'PARCEL',
+        entityId: cleanParcelId,
+        actionType: 'PARCEL_ARCHIVED',
+        summaryText: `Archived land parcel "${curr.display_alias}"`,
+        payload: {
+          farmId: curr.farm_id,
+          previousStatus: curr.lifecycle_status,
+          nextLifecycle: 'ARCHIVED',
+          archivedAtIso,
+          reason: cleanReason,
+        },
+      });
+
+      const rels = await this.loadParcelRelationships(
+        tx,
+        actor.tenantId,
+        cleanParcelId
+      );
+      return {
+        ...this.mapParcelRowToDto(updateRes.rows[0], rels, actor.locale),
+        alreadyArchived: false,
+      };
+    });
+  }
+
+  /**
+   * GC-06.1: Safely archives a cultivation plot after verifying RBAC and zero active crops/open produce lots.
+   * Idempotent when already ARCHIVED.
+   */
+  public async archivePlot(
+    actor: RequestActorContext,
+    plotId: string,
+    reason?: string
+  ): Promise<PlotResponseDto & { readonly alreadyArchived: boolean }> {
+    const cleanPlotId = this.assertUuid(plotId, 'plot');
+    const cleanReason =
+      typeof reason === 'string' && reason.trim().length > 0
+        ? reason.trim().slice(0, 240)
+        : null;
+
+    return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      const currRes = await tx.query<{
+        id: string;
+        farm_id: string;
+        land_parcel_id: string;
+        public_display_id: string;
+        plot_code: string;
+        display_alias: string;
+        plot_status: PlotLifecycleStatus;
+        soil_type: string;
+        irrigation_source: string;
+        slope_category: string;
+        declared_area_hectares: string;
+        computed_area_hectares: string;
+        area_discrepancy_pct: string;
+        area_validation_status: PlotResponseDto['areaValidationStatus'];
+        boundary_geojson: GeoJsonPolygon;
+        created_at: Date | string;
+        updated_at: Date | string;
+      }>(
+        `SELECT * FROM public.plots WHERE tenant_id = $1::UUID AND id = $2::UUID FOR UPDATE`,
+        [actor.tenantId, cleanPlotId]
+      );
+      const curr = currRes.rows[0];
+      if (!curr) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_PLOT_NOT_FOUND',
+          title: 'Plot Not Found',
+          farmerFriendlyDetail:
+            'The requested cultivation plot was not found.',
+        });
+      }
+
+      await this.assertFarmAccessPermission(
+        tx,
+        actor,
+        curr.farm_id,
+        'MODIFY_OPERATIONAL'
+      );
+
+      if (curr.plot_status === 'ARCHIVED') {
+        return {
+          ...this.mapPlotRowToDto(curr),
+          alreadyArchived: true,
+        };
+      }
+
+      await this.assertPlotCanBeArchived(tx, actor.tenantId, cleanPlotId);
+
+      const archivedAtIso = new Date().toISOString();
+      const updateRes = await tx.query<typeof curr>(
+        `UPDATE public.plots
+         SET plot_status = 'ARCHIVED',
+             archived_at = COALESCE(archived_at, $3::TIMESTAMPTZ),
+             version = version + 1,
+             updated_at = clock_timestamp()
+         WHERE tenant_id = $1::UUID AND id = $2::UUID
+         RETURNING *`,
+        [actor.tenantId, cleanPlotId, archivedAtIso]
+      );
+
+      await this.appendDomainAuditEvent(tx, {
+        tenantId: actor.tenantId,
+        actorUserId: actor.userId,
+        entityType: 'PLOT',
+        entityId: cleanPlotId,
+        actionType: 'PLOT_ARCHIVED',
+        summaryText: `Archived plot "${curr.display_alias}"`,
+        payload: {
+          farmId: curr.farm_id,
+          parcelId: curr.land_parcel_id,
+          previousStatus: curr.plot_status,
+          nextStatus: 'ARCHIVED',
+          archivedAtIso,
+          reason: cleanReason,
+        },
+      });
+
+      return {
+        ...this.mapPlotRowToDto(updateRes.rows[0]),
+        alreadyArchived: false,
       };
     });
   }
@@ -3891,6 +4396,14 @@ export class CoreDomainService {
         });
       }
 
+      if (nextLifecycle === 'ARCHIVED') {
+        await this.assertLandParcelCanBeArchived(
+          tx,
+          actor.tenantId,
+          cleanParcelId
+        );
+      }
+
       if (
         nextLifecycle === 'DISPUTED' &&
         (!dto.disputeReason || dto.disputeReason.trim().length < 5)
@@ -5078,6 +5591,9 @@ export class CoreDomainService {
 
           const nextStatus: PlotLifecycleStatus =
             dto.plotStatus ?? curr.plot_status;
+          if (nextStatus === 'ARCHIVED' && curr.plot_status !== 'ARCHIVED') {
+            await this.assertPlotCanBeArchived(tx, actor.tenantId, cleanPlotId);
+          }
 
           // Load active sibling plots in the SAME parent parcel (FOR UPDATE)
           const siblingRes = await tx.query<{

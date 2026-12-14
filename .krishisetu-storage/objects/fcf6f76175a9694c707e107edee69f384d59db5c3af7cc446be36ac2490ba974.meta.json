@@ -1,0 +1,26 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-fcf6f76175a9",
+  "latencyMs": 0,
+  "tenantId": "01a274c5-42ed-7faf-ad20-6d79f2768ae8",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a274c5-42ed-7faf-ad20-6d79f2768ae8/logistics/shipments/01a274c5-4938-7f98-baac-1a9d20654887/pod_document/01a274c5-4ad5-7671-aee6-1790277c77a3_signed_pod_receipt.pdf",
+  "sizeBytes": 51,
+  "mimeType": "application/pdf",
+  "sha256Checksum": "eadef7418e14af08d4dab416d408d94121199f49e60eed1caa7a6bec3b16ebe0",
+  "eTag": "\"eadef7418e14af08d4dab416d408d941\"",
+  "createdAtIso": "2026-12-14 13:36:56.534+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "orderId": "01a274c5-48dd-7118-83ba-c687dce9ae53",
+    "proofStage": "POD_DOCUMENT",
+    "shipmentId": "01a274c5-4938-7f98-baac-1a9d20654887",
+    "uploadedByRole": "TRANSPORTER",
+    "uploadedByUserId": "01a274c5-4554-788f-9928-f747498b0306"
+  }
+}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Bookmark,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -10,16 +11,22 @@ import {
   Home,
   Layers,
   MapPin,
+  MessageSquare,
   Package,
   Plus,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sprout,
+  Store,
   Tractor,
+  Trash2,
+  User,
   UserCheck,
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { ActionConfirmationModal } from './frontend/components/ActionConfirmationModal';
 import { SupportedFarmerLocale } from './backend/core-domain/common/farmer-ux-feedback';
 import {
   AuthorizedFarmSummaryDto,
@@ -32,6 +39,8 @@ import {
   PlotResponseDto,
 } from './backend/core-domain/dto/core-domain.dto';
 import {
+  ActivityMediaUploadPolicyResponseDto,
+  ActivityPhotoResponseDto,
   CreateCropCycleRequestDto,
   CreateFarmActivityRequestDto,
   CropCycleResponseDto,
@@ -49,25 +58,36 @@ import {
 } from './backend/core-domain/dto/harvest-produce.dto';
 import {
   ActiveFarmerSession,
+  CreateMarketplaceListingRequestDto,
   defaultKrishiSetuApi,
+  EligibleProduceLotForListingDto,
   enqueuePendingOfflineActivity,
   enqueuePendingOfflineHarvest,
   FarmerApiClientError,
   KrishiSetuApiClient,
+  loadOfflineMarketplaceDrafts,
   loadPendingOfflineActivities,
   loadPendingOfflineHarvests,
   loadSavedFarmerSession,
   mapAuthSessionDtoToActiveSession,
+  MarketplaceDashboardResponseDto,
+  MarketplaceListingResponseDto,
   PendingOfflineActivityItem,
   PendingOfflineHarvestItem,
+  PendingOfflineMarketplaceDraft,
+  removeOfflineMarketplaceDraft,
   removePendingOfflineActivity,
   removePendingOfflineHarvest,
   saveFarmerSession,
+  saveOfflineMarketplaceDraft,
+  UpdateMarketplaceListingRequestDto,
 } from './frontend/api/krishisetu-api.client';
+import type { MarketplaceLifecycleAction } from './backend/core-domain/dto/marketplace.dto';
 import {
   BoundaryMapPreview,
 } from './frontend/components/BoundaryMapPreview';
 import {
+  ActivityBinaryMediaUploadOptions,
   CropActivityTimelineModal,
   HomeMyCropsSection,
   PlotCropAndActivitiesCard,
@@ -92,6 +112,23 @@ import {
   RecordHarvestModal,
   UpdateProduceLotStorageModal,
 } from './frontend/components/HarvestProduceSection';
+import {
+  CreateOrEditMarketplaceListingModal,
+  MarketplaceDashboardScreen,
+} from './frontend/components/MarketplaceSection';
+import {
+  BuyerMarketplaceWorkspace,
+  BuyerNavTab,
+  EnableBuyerModeModal,
+  FarmerIncomingEnquiriesPanel,
+  getBuyerTypeLabel,
+  InAppNotificationBell,
+} from './frontend/components/BuyerMarketplaceSection';
+import { CommercialHubPanel } from './frontend/components/CommerceRfqOrdersSection';
+import { FinancialManagementHub } from './frontend/components/FinancialManagementSection';
+import { LogisticsFulfilmentHub } from './frontend/components/LogisticsFulfilmentSection';
+import type { BuyerType } from './backend/core-domain/dto/buyer-marketplace.dto';
+import type { TransporterEntityType } from './backend/core-domain/dto/logistics-fulfilment.dto';
 import {
   FARMER_TRANSLATIONS,
   INDIAN_LOCATION_PRESETS,
@@ -126,7 +163,8 @@ export type ActiveScreen =
   | 'PARCELS_LIST'
   | 'PARCEL_DETAIL'
   | 'PLOTS_LIST'
-  | 'PRODUCE_LOTS';
+  | 'PRODUCE_LOTS'
+  | 'MARKETPLACE';
 
 export type ActiveModal =
   | null
@@ -144,6 +182,8 @@ export type ActiveModal =
   | 'CREATE_PRODUCE_LOT'
   | 'EDIT_PRODUCE_LOT'
   | 'UPDATE_LOT_STORAGE'
+  | 'CREATE_LISTING'
+  | 'EDIT_LISTING'
   | 'SWITCH_FARMER'
   | 'MANAGE_FARM_STAFF';
 
@@ -204,6 +244,9 @@ export function App(props: KrishiSetuAppProps) {
   const [activities, setActivities] = useState<
     readonly FarmActivityResponseDto[]
   >([]);
+  const [mediaUploadPolicy, setMediaUploadPolicy] = useState<
+    ActivityMediaUploadPolicyResponseDto | undefined
+  >(undefined);
   const [pendingOfflineActivities, setPendingOfflineActivities] = useState<
     readonly PendingOfflineActivityItem[]
   >([]);
@@ -218,6 +261,21 @@ export function App(props: KrishiSetuAppProps) {
   const [pendingOfflineHarvests, setPendingOfflineHarvests] = useState<
     readonly PendingOfflineHarvestItem[]
   >([]);
+
+  // GC-07: Farmer Marketplace Foundation & Produce Listings state
+  const [marketplaceDashboard, setMarketplaceDashboard] =
+    useState<MarketplaceDashboardResponseDto | null>(null);
+  const [eligibleProduceLots, setEligibleProduceLots] = useState<
+    readonly EligibleProduceLotForListingDto[]
+  >([]);
+  const [offlineMarketplaceDrafts, setOfflineMarketplaceDrafts] = useState<
+    readonly PendingOfflineMarketplaceDraft[]
+  >([]);
+  const [selectedLotIdForListing, setSelectedLotIdForListing] = useState<
+    string | null
+  >(null);
+  const [editingMarketplaceListing, setEditingMarketplaceListing] =
+    useState<MarketplaceListingResponseDto | null>(null);
 
   // UI Feedback & Loading states
   const [isLoadingData, setIsLoadingData] = useState<boolean>(false);
@@ -235,6 +293,25 @@ export function App(props: KrishiSetuAppProps) {
   const [showAccountMenu, setShowAccountMenu] = useState<boolean>(
     () => props.initialAccountMenuOpen ?? false
   );
+  const [pendingLifecycleConfirm, setPendingLifecycleConfirm] = useState<{
+    readonly kind:
+      | 'ARCHIVE_FARM'
+      | 'ARCHIVE_PARCEL'
+      | 'ARCHIVE_PLOT'
+      | 'CANCEL_CROP'
+      | 'CLOSE_LOT';
+    readonly id: string;
+    readonly title: string;
+    readonly entityLabel: string;
+    readonly description: string;
+    readonly confirmButtonLabel: string;
+    readonly tone: 'danger' | 'warning';
+  } | null>(null);
+  const [lifecycleConfirmBusy, setLifecycleConfirmBusy] =
+    useState<boolean>(false);
+  const [lifecycleConfirmError, setLifecycleConfirmError] = useState<
+    string | null
+  >(null);
 
   // Sign-In & OTP Authentication Form State (GC-01.1 / GC-02 Final Remediation)
   const [signInName, setSignInName] = useState<string>('');
@@ -256,6 +333,36 @@ export function App(props: KrishiSetuAppProps) {
     readonly title: string;
     readonly message: string;
   } | null>(null);
+
+  // GC-08/GC-11: Buyer & Transporter Sign-In, Navigation & Role Switching State
+  const [signInMode, setSignInMode] = useState<'FARMER' | 'BUYER' | 'TRANSPORTER'>('FARMER');
+  const [transporterSignInEntityType, setTransporterSignInEntityType] =
+    useState<TransporterEntityType>('INDIVIDUAL');
+  const [transporterSignInRegions, setTransporterSignInRegions] =
+    useState<string>('Nashik, Pune');
+  const [buyerSignInType, setBuyerSignInType] =
+    useState<BuyerType>('WHOLESALER');
+  const [buyerSignInBusinessName, setBuyerSignInBusinessName] =
+    useState<string>('');
+  const [buyerSignInGstin, setBuyerSignInGstin] = useState<string>('');
+  const [buyerSignInEmail, setBuyerSignInEmail] = useState<string>('');
+  const [buyerSignInState, setBuyerSignInState] =
+    useState<string>('Maharashtra');
+  const [buyerSignInDistrict, setBuyerSignInDistrict] =
+    useState<string>('Nashik');
+  const [buyerSignInTaluka, setBuyerSignInTaluka] = useState<string>('Niphad');
+  const [buyerActiveTab, setBuyerActiveTab] = useState<BuyerNavTab>('HOME');
+  const [showEnableBuyerModal, setShowEnableBuyerModal] =
+    useState<boolean>(false);
+  const [farmerIncomingEnquiriesCount, setFarmerIncomingEnquiriesCount] =
+    useState<number>(0);
+  const [farmerCommerceBadgeCount, setFarmerCommerceBadgeCount] =
+    useState<number>(0);
+  const [farmerMarketplaceInitialSubTab, setFarmerMarketplaceInitialSubTab] =
+    useState<'LISTINGS' | 'INCOMING_ENQUIRIES' | 'COMMERCE' | 'FINANCE' | 'LOGISTICS'>('LISTINGS');
+
+  const isBuyerMode = session?.primaryRole === 'BUYER';
+  const isTransporterMode = session?.primaryRole === 'TRANSPORTER';
 
   // Farm Form State
   const [farmNameInput, setFarmNameInput] = useState<string>('');
@@ -372,6 +479,13 @@ export function App(props: KrishiSetuAppProps) {
       activeSession: ActiveFarmerSession,
       options?: { silent?: boolean }
     ) => {
+      if (
+        activeSession.primaryRole === 'BUYER' ||
+        activeSession.primaryRole === 'TRANSPORTER'
+      ) {
+        setIsLoadingData(false);
+        return;
+      }
       if (!options?.silent) {
         setIsLoadingData(true);
       }
@@ -428,6 +542,32 @@ export function App(props: KrishiSetuAppProps) {
         setPendingOfflineHarvests(
           loadPendingOfflineHarvests(activeSession.tenantId)
         );
+        setOfflineMarketplaceDrafts(
+          loadOfflineMarketplaceDrafts(activeSession.tenantId)
+        );
+        if (typeof apiClient.getMarketplaceDashboard === 'function') {
+          void Promise.all([
+            apiClient.getMarketplaceDashboard(activeSession),
+            apiClient.getEligibleProduceLots(activeSession),
+          ])
+            .then(([mktDashboard, eligibleLots]) => {
+              if (mktDashboard?.summary) {
+                setMarketplaceDashboard(mktDashboard);
+              }
+              setEligibleProduceLots(
+                Array.isArray(eligibleLots) ? eligibleLots : []
+              );
+            })
+            .catch(() => {
+              // Keep existing marketplace state on transient fetch issue
+            });
+        }
+        void apiClient
+          .getActivityMediaPolicy(activeSession)
+          .then((policy) => setMediaUploadPolicy(policy))
+          .catch(() => {
+            // Keep default client media upload limits if policy fetch fails transiently
+          });
       } catch (err) {
         if (err instanceof FarmerApiClientError && err.status === 401) {
           saveFarmerSession(null);
@@ -663,6 +803,358 @@ export function App(props: KrishiSetuAppProps) {
             ? err.title
             : 'OTP Verification Failed',
         detail: msg,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // GC-08: Buyer OTP Request & Registration/Sign-In Handlers
+  const handleRequestBuyerOtpSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const mobileCheck = normalizeAndValidateIndianMobileE164(
+      signInPhone,
+      locale
+    );
+    if (!mobileCheck.isValid || !mobileCheck.phoneE164) {
+      setDemoOtpBanner(null);
+      setOtpDeliveryStatus(null);
+      setOtpDeliveryError({
+        title: mobileCheck.title,
+        message: mobileCheck.farmerFriendlyMessage,
+      });
+      setBannerMessage({
+        type: 'error',
+        title: mobileCheck.title,
+        detail: mobileCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
+
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    setOtpDeliveryError(null);
+    try {
+      const otpRes = await apiClient.requestBuyerOtp({
+        phoneE164: mobileCheck.phoneE164,
+        preferredLocale: locale,
+      });
+      setSignInPhone(mobileCheck.phoneE164);
+      setOtpChallengeId(otpRes.challengeId);
+      setOtpCodeInput('');
+      setOtpResendCooldownSec(otpRes.resendCooldownSeconds || 30);
+      if (otpRes.otpDeliveryMode === 'MOCK' && otpRes.demoOtpCode) {
+        setDemoOtpBanner({
+          label: otpRes.demoOtpLabel ?? 'Development Demo OTP — Not an SMS',
+          code: otpRes.demoOtpCode,
+        });
+        setOtpDeliveryStatus('MOCK_DISPLAY_ONLY');
+      } else {
+        setDemoOtpBanner(null);
+        setOtpDeliveryStatus(otpRes.deliveryStatus ?? null);
+      }
+      setBannerMessage({
+        type: 'info',
+        title: t.buyerRegistrationHeading,
+        detail: otpRes.message,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof FarmerApiClientError
+          ? err.farmerFriendlyMessage
+          : 'Could not send OTP. Please check your mobile number.';
+      setOtpDeliveryError({ title: 'OTP Delivery Failed', message: msg });
+      setBannerMessage({ type: 'error', title: 'OTP Delivery Failed', detail: msg });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyBuyerOtpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpChallengeId) {
+      await handleRequestBuyerOtpSubmit();
+      return;
+    }
+    const mobileCheck = normalizeAndValidateIndianMobileE164(
+      signInPhone,
+      locale
+    );
+    if (!mobileCheck.isValid || !mobileCheck.phoneE164) {
+      setBannerMessage({
+        type: 'error',
+        title: mobileCheck.title,
+        detail: mobileCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const res = await apiClient.registerOrSignInBuyerWithOtp({
+        challengeId: otpChallengeId,
+        phoneE164: mobileCheck.phoneE164,
+        otpCode: otpCodeInput.trim(),
+        fullName: signInName.trim() || undefined,
+        email: buyerSignInEmail.trim() || undefined,
+        buyerType: buyerSignInType,
+        businessName:
+          buyerSignInType !== 'INDIVIDUAL'
+            ? buyerSignInBusinessName.trim() || undefined
+            : undefined,
+        gstinOrRegNumber:
+          buyerSignInType !== 'INDIVIDUAL'
+            ? buyerSignInGstin.trim() || undefined
+            : undefined,
+        stateName: buyerSignInState.trim() || undefined,
+        districtName: buyerSignInDistrict.trim() || undefined,
+        talukaOrCity: buyerSignInTaluka.trim() || undefined,
+        preferredLocale: locale,
+      });
+      const nextSession = mapAuthSessionDtoToActiveSession(res.session, locale);
+      saveFarmerSession(nextSession);
+      setSession(nextSession);
+      setBuyerActiveTab('HOME');
+      setShowFarmSelectionScreen(false);
+      setOtpChallengeId(null);
+      setOtpCodeInput('');
+      setDemoOtpBanner(null);
+      setOtpDeliveryStatus(null);
+      setOtpDeliveryError(null);
+      setSignInName('');
+      setBannerMessage({
+        type: 'success',
+        title: res.feedback.message,
+        detail: res.feedback.nextStepHint,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Buyer Registration Failed',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please verify your OTP and buyer details.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // GC-11: Transporter OTP Request & Registration/Sign-In Handlers
+  const handleRequestTransporterOtpSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const mobileCheck = normalizeAndValidateIndianMobileE164(
+      signInPhone,
+      locale
+    );
+    if (!mobileCheck.isValid || !mobileCheck.phoneE164) {
+      setDemoOtpBanner(null);
+      setOtpDeliveryStatus(null);
+      setOtpDeliveryError({
+        title: mobileCheck.title,
+        message: mobileCheck.farmerFriendlyMessage,
+      });
+      setBannerMessage({
+        type: 'error',
+        title: mobileCheck.title,
+        detail: mobileCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
+
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    setOtpDeliveryError(null);
+    try {
+      const otpRes = await apiClient.requestTransporterOtp(
+        {
+          phoneE164: mobileCheck.phoneE164,
+          preferredLocale: locale,
+        },
+        locale
+      );
+      setSignInPhone(mobileCheck.phoneE164);
+      setOtpChallengeId(otpRes.challengeId);
+      setOtpCodeInput('');
+      setOtpResendCooldownSec(30);
+      if (otpRes.deliveryMode === 'MOCK' && otpRes.demoOtpCode) {
+        setDemoOtpBanner({
+          label: 'Development Demo OTP — Not an SMS',
+          code: otpRes.demoOtpCode,
+        });
+        setOtpDeliveryStatus('MOCK_DISPLAY_ONLY');
+      } else {
+        setDemoOtpBanner(null);
+        setOtpDeliveryStatus('SMS_ACCEPTED_BY_PROVIDER');
+      }
+      setBannerMessage({
+        type: 'info',
+        title: t.transporterRegistrationHeading,
+        detail: `Enter the 6-digit OTP sent to ${otpRes.maskedPhone} to sign in to the Transporter Portal.`,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof FarmerApiClientError
+          ? err.farmerFriendlyMessage
+          : 'Could not send transporter OTP. Please verify your mobile number.';
+      setOtpDeliveryError({ title: 'OTP Delivery Failed', message: msg });
+      setBannerMessage({
+        type: 'error',
+        title: 'OTP Delivery Failed',
+        detail: msg,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyTransporterOtpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpChallengeId) {
+      await handleRequestTransporterOtpSubmit();
+      return;
+    }
+    const mobileCheck = normalizeAndValidateIndianMobileE164(
+      signInPhone,
+      locale
+    );
+    if (!mobileCheck.isValid || !mobileCheck.phoneE164) {
+      setBannerMessage({
+        type: 'error',
+        title: mobileCheck.title,
+        detail: mobileCheck.farmerFriendlyMessage,
+      });
+      return;
+    }
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const regions = transporterSignInRegions
+        .split(',')
+        .map((r) => r.trim())
+        .filter((r) => r.length > 0);
+      const res = await apiClient.registerOrSignInTransporter(
+        {
+          phoneE164: mobileCheck.phoneE164,
+          challengeId: otpChallengeId,
+          otpCode: otpCodeInput.trim(),
+          transporterName: signInName.trim() || 'KrishiSetu Transporter',
+          entityType: transporterSignInEntityType,
+          operatingRegions: regions,
+          preferredLocale: locale,
+        },
+        locale
+      );
+      const nextSession = mapAuthSessionDtoToActiveSession(res.session, locale);
+      saveFarmerSession(nextSession);
+      setSession(nextSession);
+      setShowFarmSelectionScreen(false);
+      setOtpChallengeId(null);
+      setOtpCodeInput('');
+      setDemoOtpBanner(null);
+      setOtpDeliveryStatus(null);
+      setOtpDeliveryError(null);
+      setSignInName('');
+      setBannerMessage({
+        type: 'success',
+        title: t.transporterPortalTitle,
+        detail: res.isNewTransporter
+          ? `Registered ${res.transporterProfile.transporterName} (${res.transporterProfile.verificationStatus}).`
+          : `Welcome back, ${res.transporterProfile.transporterName}.`,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Transporter Sign-In Failed',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Please verify your OTP and transporter details.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSwitchToBuyerModeClick = async () => {
+    if (!session) return;
+    setShowAccountMenu(false);
+    const existingBuyerWs = session.availableWorkspaces?.find(
+      (ws) => ws.primaryRole === 'BUYER'
+    );
+    if (existingBuyerWs) {
+      setIsSubmitting(true);
+      try {
+        const switchedDto = await apiClient.switchWorkspace(
+          session,
+          existingBuyerWs.tenantId
+        );
+        const nextSession = mapAuthSessionDtoToActiveSession(switchedDto, locale);
+        saveFarmerSession(nextSession);
+        setSession(nextSession);
+        setBuyerActiveTab('HOME');
+        setBannerMessage({
+          type: 'success',
+          title: t.switchToBuyerModeButton,
+          detail: switchedDto.feedback?.message ?? nextSession.workspaceName,
+        });
+      } catch (err) {
+        setBannerMessage({
+          type: 'error',
+          title: 'Could Not Switch Mode',
+          detail:
+            err instanceof FarmerApiClientError
+              ? err.farmerFriendlyMessage
+              : 'Unable to switch to Buyer Mode right now.',
+        });
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+    setShowEnableBuyerModal(true);
+  };
+
+  const handleSwitchToFarmerModeFromMenu = async () => {
+    if (!session) return;
+    setShowAccountMenu(false);
+    const existingFarmerWs = session.availableWorkspaces?.find(
+      (ws) => ws.primaryRole !== 'BUYER'
+    );
+    if (!existingFarmerWs) {
+      setBuyerActiveTab('PROFILE');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const switchedDto = await apiClient.switchToFarmerMode(session, {
+        targetFarmerTenantId: existingFarmerWs.tenantId,
+        preferredLocale: locale,
+      });
+      const nextSession = mapAuthSessionDtoToActiveSession(switchedDto, locale);
+      saveFarmerSession(nextSession);
+      setSession(nextSession);
+      setActiveScreen('HOME');
+      setBannerMessage({
+        type: 'success',
+        title: t.switchToFarmerModeButton,
+        detail: switchedDto.feedback?.message ?? nextSession.workspaceName,
+      });
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title: 'Could Not Switch Mode',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Unable to switch to Farmer Mode right now.',
       });
     } finally {
       setIsSubmitting(false);
@@ -1634,8 +2126,9 @@ export function App(props: KrishiSetuAppProps) {
   };
 
   const handleRecordActivitySubmit = async (
-    dto: CreateFarmActivityRequestDto
-  ) => {
+    dto: CreateFarmActivityRequestDto,
+    options?: { readonly keepOpenForMediaUpload?: boolean }
+  ): Promise<FarmActivityResponseDto | void> => {
     if (!session) return;
     setIsSubmitting(true);
     setBannerMessage(null);
@@ -1662,7 +2155,9 @@ export function App(props: KrishiSetuAppProps) {
         created,
         ...prev.filter((a) => a.activityId !== created.activityId),
       ]);
-      setActiveModal(null);
+      if (!options?.keepOpenForMediaUpload) {
+        setActiveModal(null);
+      }
       setBannerMessage({
         type: 'success',
         title: created.feedback?.message ?? 'Farming Activity Saved',
@@ -1671,6 +2166,7 @@ export function App(props: KrishiSetuAppProps) {
           `Recorded ${created.farmerFriendlyTypeLabel} on ${created.activityDate}.`,
       });
       void loadAllWorkspaceData(session, { silent: true });
+      return created;
     } catch (err) {
       setBannerMessage({
         type: 'error',
@@ -1686,6 +2182,54 @@ export function App(props: KrishiSetuAppProps) {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleUploadActivityMediaFile = async (
+    activityId: string,
+    file: File,
+    options: ActivityBinaryMediaUploadOptions
+  ): Promise<ActivityPhotoResponseDto | void> => {
+    if (!session) return;
+    const uploaded = await apiClient.uploadActivityMediaBinary(
+      session,
+      activityId,
+      file,
+      {
+        fileName: file.name,
+        mimeType: file.type,
+        caption: options.caption,
+        durationSeconds: options.durationSeconds,
+        clientUploadId: options.clientUploadId,
+        onProgress: options.onProgress,
+        signal: options.signal,
+      }
+    );
+    setActivities((prev) =>
+      prev.map((act) => {
+        if (act.activityId !== activityId) return act;
+        const alreadyExists = act.photos.some(
+          (p) => p.photoId === uploaded.photoId
+        );
+        return {
+          ...act,
+          photos: alreadyExists
+            ? act.photos.map((p) =>
+                p.photoId === uploaded.photoId ? uploaded : p
+              )
+            : [...act.photos, uploaded],
+        };
+      })
+    );
+    void loadAllWorkspaceData(session, { silent: true });
+    setBannerMessage({
+      type: 'success',
+      title:
+        uploaded.mediaType === 'VIDEO'
+          ? 'Video Uploaded Successfully'
+          : 'Photo Uploaded Successfully',
+      detail: `Attached "${uploaded.originalFileName || uploaded.fileName}" to your farming activity.`,
+    });
+    return uploaded;
   };
 
   const handleCompleteCropCycle = async (cropCycleId: string) => {
@@ -1752,6 +2296,213 @@ export function App(props: KrishiSetuAppProps) {
       });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // ==========================================================================
+  // GC-06.1: DELETE, ARCHIVE, CANCEL & CLOSE LIFECYCLE HANDLERS
+  // ==========================================================================
+  const handleDeleteActivityMedia = async (
+    activityId: string,
+    mediaId: string,
+    reason?: string
+  ): Promise<void> => {
+    if (!session) return;
+    const result = await apiClient.deleteActivityMedia(
+      session,
+      activityId,
+      mediaId,
+      reason
+    );
+    setActivities((prev) =>
+      prev.map((act) =>
+        act.activityId === activityId
+          ? {
+              ...act,
+              photos: act.photos.filter((p) => p.photoId !== mediaId),
+            }
+          : act
+      )
+    );
+    setBannerMessage({
+      type: 'success',
+      title:
+        result.mediaType === 'VIDEO'
+          ? 'Activity Video Deleted'
+          : 'Activity Photo Deleted',
+      detail: `Removed "${result.fileName}" from your farming activity.`,
+    });
+    void loadAllWorkspaceData(session, { silent: true });
+  };
+
+  const handleArchiveFarmActivity = async (
+    activityId: string,
+    reason?: string
+  ): Promise<void> => {
+    if (!session) return;
+    await apiClient.archiveActivity(session, activityId, reason);
+    setActivities((prev) => prev.filter((a) => a.activityId !== activityId));
+    setBannerMessage({
+      type: 'success',
+      title: 'Farming Activity Removed',
+      detail:
+        'The erroneous farming activity has been archived out of your active timeline and logged in the audit trail.',
+    });
+    void loadAllWorkspaceData(session, { silent: true });
+  };
+
+  const requestArchiveFarm = (farm: FarmResponseDto) => {
+    setLifecycleConfirmError(null);
+    setPendingLifecycleConfirm({
+      kind: 'ARCHIVE_FARM',
+      id: farm.farmId,
+      title: 'Archive Farm?',
+      entityLabel: `${farm.farmName} (${farm.publicDisplayId})`,
+      description:
+        'Archiving moves this farm out of active operations while keeping historical audit records intact. Archiving is blocked if active land parcels, plots, crop cycles, or open produce lots still exist.',
+      confirmButtonLabel: 'Archive Farm',
+      tone: 'warning',
+    });
+  };
+
+  const requestArchiveParcel = (parcel: LandParcelResponseDto) => {
+    setLifecycleConfirmError(null);
+    setPendingLifecycleConfirm({
+      kind: 'ARCHIVE_PARCEL',
+      id: parcel.parcelId,
+      title: 'Archive Land Parcel?',
+      entityLabel: `${parcel.parcelName} · Survey ${parcel.surveyOrGatNumber}`,
+      description:
+        'Archiving retires this land parcel from active cultivation while preserving historical land records. All child plots and active crop cycles must be archived or completed first.',
+      confirmButtonLabel: 'Archive Parcel',
+      tone: 'warning',
+    });
+  };
+
+  const requestArchivePlot = (plot: PlotResponseDto) => {
+    setLifecycleConfirmError(null);
+    setPendingLifecycleConfirm({
+      kind: 'ARCHIVE_PLOT',
+      id: plot.plotId,
+      title: 'Archive Cultivation Plot?',
+      entityLabel: `${plot.plotName} (${plot.computedAreaHectares.toFixed(2)} ha)`,
+      description:
+        'Archiving retires this plot from active cultivation while preserving historical records. Active crop cycles and open produce lots must be finished or closed first.',
+      confirmButtonLabel: 'Archive Plot',
+      tone: 'warning',
+    });
+  };
+
+  const requestCancelCropCycle = (crop: CropCycleResponseDto) => {
+    setLifecycleConfirmError(null);
+    setPendingLifecycleConfirm({
+      kind: 'CANCEL_CROP',
+      id: crop.cropCycleId,
+      title: 'Cancel Crop Cycle?',
+      entityLabel: `${crop.cropName}${crop.varietyOrSeedName ? ` (${crop.varietyOrSeedName})` : ''} · Sown ${crop.sowingDate}`,
+      description:
+        'Cancelling marks this crop cycle as cancelled and removes it from active crops. If harvests have already been recorded, please use Complete Crop instead.',
+      confirmButtonLabel: 'Cancel Crop',
+      tone: 'danger',
+    });
+  };
+
+  const requestCloseProduceLot = (lot: ProduceLotResponseDto) => {
+    setLifecycleConfirmError(null);
+    setPendingLifecycleConfirm({
+      kind: 'CLOSE_LOT',
+      id: lot.lotId,
+      title: 'Close Produce Lot?',
+      entityLabel: `${lot.lotCode} · ${lot.quantity} ${lot.unit} (${lot.cropName})`,
+      description:
+        'Closing marks this produce lot as Closed while preserving harvest quantity reconciliation and audit history. Reserved lots cannot be closed until released.',
+      confirmButtonLabel: 'Close Lot',
+      tone: 'warning',
+    });
+  };
+
+  const executePendingLifecycleConfirm = async (reason?: string) => {
+    if (!session || !pendingLifecycleConfirm || lifecycleConfirmBusy) return;
+    setLifecycleConfirmBusy(true);
+    setLifecycleConfirmError(null);
+    try {
+      const target = pendingLifecycleConfirm;
+      if (target.kind === 'ARCHIVE_FARM') {
+        const updated = await apiClient.archiveFarm(session, target.id, reason);
+        setFarms((prev) =>
+          prev.map((f) => (f.farmId === updated.farmId ? updated : f))
+        );
+        setBannerMessage({
+          type: 'success',
+          title: 'Farm Archived',
+          detail: `"${updated.farmName}" has been archived and recorded in the audit log.`,
+        });
+      } else if (target.kind === 'ARCHIVE_PARCEL') {
+        const updated = await apiClient.archiveParcel(
+          session,
+          target.id,
+          reason
+        );
+        setParcels((prev) =>
+          prev.map((p) => (p.parcelId === updated.parcelId ? updated : p))
+        );
+        setBannerMessage({
+          type: 'success',
+          title: 'Land Parcel Archived',
+          detail: `"${updated.parcelName}" has been archived and recorded in the audit log.`,
+        });
+      } else if (target.kind === 'ARCHIVE_PLOT') {
+        const updated = await apiClient.archivePlot(session, target.id, reason);
+        setPlots((prev) =>
+          prev.map((p) => (p.plotId === updated.plotId ? updated : p))
+        );
+        setBannerMessage({
+          type: 'success',
+          title: 'Plot Archived',
+          detail: `"${updated.plotName}" has been archived and recorded in the audit log.`,
+        });
+      } else if (target.kind === 'CANCEL_CROP') {
+        const updated = await apiClient.cancelCropCycle(
+          session,
+          target.id,
+          reason,
+          reason
+        );
+        setCropCycles((prev) =>
+          prev.map((c) => (c.cropCycleId === updated.cropCycleId ? updated : c))
+        );
+        setBannerMessage({
+          type: 'success',
+          title: 'Crop Cycle Cancelled',
+          detail: `"${updated.cropName}" has been marked as cancelled.`,
+        });
+      } else if (target.kind === 'CLOSE_LOT') {
+        const updated = await apiClient.closeProduceLot(
+          session,
+          target.id,
+          reason
+        );
+        setProduceLots((prev) =>
+          prev.map((l) => (l.lotId === updated.lotId ? updated : l))
+        );
+        setBannerMessage({
+          type: 'success',
+          title: 'Produce Lot Closed',
+          detail: `Lot "${updated.lotCode}" is now closed while preserving harvest yield reconciliation.`,
+        });
+      }
+      setPendingLifecycleConfirm(null);
+      void loadAllWorkspaceData(session, { silent: true });
+    } catch (err) {
+      setLifecycleConfirmError(
+        err instanceof FarmerApiClientError
+          ? err.farmerFriendlyMessage
+          : err instanceof Error
+            ? err.message
+            : 'Could not complete this action. Please check dependencies and retry.'
+      );
+    } finally {
+      setLifecycleConfirmBusy(false);
     }
   };
 
@@ -2066,6 +2817,314 @@ export function App(props: KrishiSetuAppProps) {
     }
   };
 
+  // ==========================================================================
+  // GC-07: FARMER MARKETPLACE WORKFLOW HANDLERS
+  // ==========================================================================
+  const refreshMarketplaceData = useCallback(
+    async (activeSession: ActiveFarmerSession) => {
+      if (typeof apiClient.getMarketplaceDashboard !== 'function') return;
+      try {
+        const [mktDashboard, eligibleLots] = await Promise.all([
+          apiClient.getMarketplaceDashboard(activeSession),
+          apiClient.getEligibleProduceLots(activeSession),
+        ]);
+        if (mktDashboard?.summary) {
+          setMarketplaceDashboard(mktDashboard);
+        }
+        setEligibleProduceLots(Array.isArray(eligibleLots) ? eligibleLots : []);
+        setOfflineMarketplaceDrafts(
+          loadOfflineMarketplaceDrafts(activeSession.tenantId)
+        );
+      } catch {
+        // Ignore silent refresh failures
+      }
+    },
+    [apiClient]
+  );
+
+  const openCreateMarketplaceListingModal = (produceLotId?: string) => {
+    setSelectedLotIdForListing(produceLotId ?? null);
+    setEditingMarketplaceListing(null);
+    setActiveModal('CREATE_LISTING');
+  };
+
+  const openEditMarketplaceListingModal = (
+    listing: MarketplaceListingResponseDto
+  ) => {
+    setEditingMarketplaceListing(listing);
+    setSelectedLotIdForListing(listing.produceLotId);
+    setActiveModal('EDIT_LISTING');
+  };
+
+  const handleCreateMarketplaceListingSubmit = async (
+    dto: CreateMarketplaceListingRequestDto,
+    queuedFiles: readonly File[]
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const created = await apiClient.createMarketplaceListing(session, dto);
+      let uploadedCount = 0;
+      for (const file of queuedFiles) {
+        try {
+          await apiClient.uploadMarketplaceListingMediaBinary(
+            session,
+            created.id,
+            file
+          );
+          uploadedCount += 1;
+        } catch {
+          // Keep created listing intact even if one optional media upload fails
+        }
+      }
+      setActiveModal(null);
+      setActiveScreen('MARKETPLACE');
+      setBannerMessage({
+        type: 'success',
+        title: created.farmerFeedback?.message ?? 'Produce Listing Saved',
+        detail:
+          uploadedCount > 0
+            ? `${created.farmerFeedback?.nextStepHint ?? `Saved ${created.listingCode}.`} Uploaded ${uploadedCount} produce media file(s).`
+            : (created.farmerFeedback?.nextStepHint ??
+              `Saved produce listing ${created.listingCode}.`),
+      });
+      await refreshMarketplaceData(session);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUpdateMarketplaceListingSubmit = async (
+    listingId: string,
+    dto: UpdateMarketplaceListingRequestDto,
+    queuedFiles: readonly File[]
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const updated = await apiClient.updateMarketplaceListing(
+        session,
+        listingId,
+        dto
+      );
+      for (const file of queuedFiles) {
+        try {
+          await apiClient.uploadMarketplaceListingMediaBinary(
+            session,
+            listingId,
+            file
+          );
+        } catch {
+          // Non-fatal optional media error
+        }
+      }
+      setEditingMarketplaceListing(null);
+      setActiveModal(null);
+      setBannerMessage({
+        type: 'success',
+        title: updated.farmerFeedback?.message ?? 'Produce Listing Updated',
+        detail:
+          updated.farmerFeedback?.nextStepHint ??
+          `Updated listing ${updated.listingCode}.`,
+      });
+      await refreshMarketplaceData(session);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleTransitionMarketplaceListing = async (
+    listing: MarketplaceListingResponseDto,
+    action: MarketplaceLifecycleAction,
+    reason?: string
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const updated = await apiClient.transitionMarketplaceListingStatus(
+        session,
+        listing.id,
+        { action, reason }
+      );
+      setBannerMessage({
+        type: 'success',
+        title: updated.farmerFeedback?.message ?? 'Listing Status Updated',
+        detail:
+          updated.farmerFeedback?.nextStepHint ??
+          `Listing ${updated.listingCode} is now ${updated.listingStatus}.`,
+      });
+      await refreshMarketplaceData(session);
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Status Change Blocked',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Could not update listing status.',
+      });
+      throw err;
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleModerateMarketplaceListing = async (
+    listing: MarketplaceListingResponseDto,
+    decision: 'APPROVE' | 'REJECT',
+    notes?: string
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const updated = await apiClient.moderateMarketplaceListing(
+        session,
+        listing.id,
+        { decision, moderationNotes: notes }
+      );
+      setBannerMessage({
+        type: 'success',
+        title:
+          decision === 'APPROVE' ? 'Listing Approved & Published' : 'Listing Rejected',
+        detail:
+          updated.farmerFeedback?.nextStepHint ??
+          `Updated moderation decision for ${updated.listingCode}.`,
+      });
+      await refreshMarketplaceData(session);
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError
+            ? err.title
+            : 'Moderation Not Permitted',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Could not moderate this listing.',
+      });
+      throw err;
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteMarketplaceListing = async (
+    listing: MarketplaceListingResponseDto,
+    reason?: string
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    setBannerMessage(null);
+    try {
+      const res = await apiClient.deleteMarketplaceListing(
+        session,
+        listing.id,
+        reason
+      );
+      setBannerMessage({
+        type: 'success',
+        title: 'Draft Listing Deleted',
+        detail: res.farmerFeedback.nextStepHint,
+      });
+      await refreshMarketplaceData(session);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteMarketplaceListingMedia = async (
+    listingId: string,
+    mediaId: string,
+    reason?: string
+  ) => {
+    if (!session) return;
+    const res = await apiClient.deleteMarketplaceListingMedia(
+      session,
+      listingId,
+      mediaId,
+      reason
+    );
+    setBannerMessage({
+      type: 'success',
+      title: 'Listing Media Removed',
+      detail: res.farmerFeedback.nextStepHint,
+    });
+    if (editingMarketplaceListing?.id === listingId) {
+      const refreshed = await apiClient.getMarketplaceListing(
+        session,
+        listingId
+      );
+      setEditingMarketplaceListing(refreshed);
+    }
+    await refreshMarketplaceData(session);
+  };
+
+  const handleSaveOfflineMarketplaceDraft = (
+    draft: PendingOfflineMarketplaceDraft
+  ) => {
+    const next = saveOfflineMarketplaceDraft(draft);
+    setOfflineMarketplaceDrafts(next);
+    setBannerMessage({
+      type: 'info',
+      title: 'Offline Listing Draft Saved',
+      detail:
+        'Saved safely on this device. You can review and sync it when network connectivity returns.',
+    });
+  };
+
+  const handleSyncOfflineMarketplaceDraft = async (
+    draft: PendingOfflineMarketplaceDraft
+  ) => {
+    if (!session) return;
+    setIsSubmitting(true);
+    try {
+      const created = await apiClient.createMarketplaceListing(
+        session,
+        draft.payload
+      );
+      const remaining = removeOfflineMarketplaceDraft(
+        session.tenantId,
+        draft.clientListingId
+      );
+      setOfflineMarketplaceDrafts(remaining);
+      setBannerMessage({
+        type: 'success',
+        title: 'Offline Listing Draft Synced',
+        detail: `Synchronized ${created.listingCode} cleanly to your Marketplace drafts.`,
+      });
+      await refreshMarketplaceData(session);
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        title:
+          err instanceof FarmerApiClientError ? err.title : 'Draft Sync Failed',
+        detail:
+          err instanceof FarmerApiClientError
+            ? err.farmerFriendlyMessage
+            : 'Could not sync offline draft yet. It remains safely saved.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDiscardOfflineMarketplaceDraft = (clientListingId: string) => {
+    if (!session) return;
+    const remaining = removeOfflineMarketplaceDraft(
+      session.tenantId,
+      clientListingId
+    );
+    setOfflineMarketplaceDrafts(remaining);
+  };
+
   const formatSoilLabel = (code: string): string => {
     switch (code) {
       case 'BLACK_COTTON_REGUR':
@@ -2114,96 +3173,162 @@ export function App(props: KrishiSetuAppProps) {
         </a>
 
         {session ? (
-          <>
-            <nav
-              aria-label="Primary Navigation"
-              className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
-            >
-              <a
-                href="#home"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setActiveScreen('HOME');
-                }}
-                className={`transition-colors whitespace-nowrap shrink-0 ${
-                  activeScreen === 'HOME'
-                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                    : 'hover:text-slate-900'
-                }`}
+          isTransporterMode ? (
+            <div className="flex items-center gap-3 text-sm font-semibold text-emerald-900">
+              <span>{t.transporterPortalTitle}</span>
+            </div>
+          ) : isBuyerMode ? (
+            <>
+              <nav
+                aria-label="Buyer Navigation"
+                className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
               >
-                {t.navHome}
-              </a>
-              <a
-                href="#farms"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setActiveScreen('FARMS_LIST');
-                }}
-                className={`transition-colors whitespace-nowrap shrink-0 ${
-                  activeScreen === 'FARMS_LIST' || activeScreen === 'FARM_DETAIL'
-                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                    : 'hover:text-slate-900'
-                }`}
-              >
-                {t.navFarms}
-              </a>
-              <a
-                href="#parcels"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setActiveScreen('PARCELS_LIST');
-                }}
-                className={`transition-colors whitespace-nowrap shrink-0 ${
-                  activeScreen === 'PARCELS_LIST' ||
-                  activeScreen === 'PARCEL_DETAIL'
-                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                    : 'hover:text-slate-900'
-                }`}
-              >
-                {t.navParcels}
-              </a>
-              <a
-                href="#plots"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setActiveScreen('PLOTS_LIST');
-                }}
-                className={`transition-colors whitespace-nowrap shrink-0 ${
-                  activeScreen === 'PLOTS_LIST'
-                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                    : 'hover:text-slate-900'
-                }`}
-              >
-                {t.navPlots}
-              </a>
-              <a
-                href="#produce-lots"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setActiveScreen('PRODUCE_LOTS');
-                }}
-                className={`transition-colors whitespace-nowrap shrink-0 ${
-                  activeScreen === 'PRODUCE_LOTS'
-                    ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
-                    : 'hover:text-slate-900'
-                }`}
-              >
-                {t.navProduceLots}
-              </a>
-            </nav>
+                {(
+                  [
+                    { key: 'HOME', label: t.buyerNavHome },
+                    { key: 'SEARCH', label: t.buyerNavSearch },
+                    { key: 'SAVED', label: t.buyerNavSaved },
+                    { key: 'ENQUIRIES', label: t.buyerNavEnquiries },
+                    { key: 'ORDERS', label: t.buyerNavOrders },
+                    { key: 'PROFILE', label: t.buyerNavProfile },
+                  ] as const
+                ).map((item) => (
+                  <a
+                    key={item.key}
+                    href={`#buyer-${item.key.toLowerCase()}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setBuyerActiveTab(item.key);
+                    }}
+                    className={`transition-colors whitespace-nowrap shrink-0 ${
+                      buyerActiveTab === item.key
+                        ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                        : 'hover:text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                  </a>
+                ))}
+              </nav>
 
-            <div className="flex items-center gap-2 shrink-0">
-              {session.canManageFarms !== false && (
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={openCreateFarmModal}
-                  className="min-h-[44px] rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 whitespace-nowrap shrink-0"
+                  onClick={() => setBuyerActiveTab('SEARCH')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-900 whitespace-nowrap shrink-0"
                 >
-                  {t.ctaAddFarm}
+                  <Search className="h-4 w-4" />
+                  <span>{t.buyerNavSearch}</span>
                 </button>
-              )}
-            </div>
-          </>
+              </div>
+            </>
+          ) : (
+            <>
+              <nav
+                aria-label="Primary Navigation"
+                className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
+              >
+                <a
+                  href="#home"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('HOME');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'HOME'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navHome}
+                </a>
+                <a
+                  href="#farms"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('FARMS_LIST');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'FARMS_LIST' || activeScreen === 'FARM_DETAIL'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navFarms}
+                </a>
+                <a
+                  href="#parcels"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('PARCELS_LIST');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'PARCELS_LIST' ||
+                    activeScreen === 'PARCEL_DETAIL'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navParcels}
+                </a>
+                <a
+                  href="#plots"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('PLOTS_LIST');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'PLOTS_LIST'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navPlots}
+                </a>
+                <a
+                  href="#produce-lots"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('PRODUCE_LOTS');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'PRODUCE_LOTS'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navProduceLots}
+                </a>
+                <a
+                  href="#marketplace"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('MARKETPLACE');
+                    if (session) void refreshMarketplaceData(session);
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'MARKETPLACE'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navMarketplace}
+                </a>
+              </nav>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {session.canManageFarms !== false && (
+                  <button
+                    type="button"
+                    onClick={openCreateFarmModal}
+                    className="min-h-[44px] rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 whitespace-nowrap shrink-0"
+                  >
+                    {t.ctaAddFarm}
+                  </button>
+                )}
+              </div>
+            </>
+          )
         ) : (
           <div className="flex items-center gap-2 text-xs font-medium text-emerald-900">
             <ShieldCheck className="h-4 w-4 text-emerald-800" />
@@ -2280,18 +3405,62 @@ export function App(props: KrishiSetuAppProps) {
             {session && (
               <>
                 <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={() => void loadAllWorkspaceData(session)}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${
-                      isLoadingData ? 'animate-spin' : ''
-                    }`}
-                  />
-                  <span>Refresh</span>
-                </button>
+                <InAppNotificationBell
+                  session={session}
+                  apiClient={apiClient}
+                  t={t}
+                  locale={locale}
+                  onSelectNotification={(notif) => {
+                    const nType =
+                      notif && typeof notif.notificationType === 'string'
+                        ? notif.notificationType
+                        : '';
+                    const isLogisticsNotif =
+                      nType.startsWith('SHIPMENT_') ||
+                      nType.startsWith('TRANSPORTER_') ||
+                      nType.startsWith('PICKUP_') ||
+                      nType.startsWith('DELIVERY_') ||
+                      nType.startsWith('PARTIAL_DELIVERY_');
+                    const isCommercialNotif =
+                      nType.startsWith('RFQ_') ||
+                      nType.startsWith('QUOTATION_') ||
+                      nType.startsWith('ORDER_');
+                    if (isTransporterMode) {
+                      return;
+                    }
+                    if (isBuyerMode) {
+                      setBuyerActiveTab(
+                        isCommercialNotif || isLogisticsNotif
+                          ? 'ORDERS'
+                          : 'ENQUIRIES'
+                      );
+                    } else {
+                      setFarmerMarketplaceInitialSubTab(
+                        isLogisticsNotif
+                          ? 'LOGISTICS'
+                          : isCommercialNotif
+                            ? 'COMMERCE'
+                            : 'INCOMING_ENQUIRIES'
+                      );
+                      setActiveScreen('MARKETPLACE');
+                      void refreshMarketplaceData(session);
+                    }
+                  }}
+                />
+                {!isBuyerMode && !isTransporterMode && (
+                  <button
+                    type="button"
+                    onClick={() => void loadAllWorkspaceData(session)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${
+                        isLoadingData ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>Refresh</span>
+                  </button>
+                )}
 
                 {/* Account / Profile Menu Trigger (Consolidated Single Account Menu) */}
                 <div className="relative">
@@ -2305,7 +3474,13 @@ export function App(props: KrishiSetuAppProps) {
                     <UserCheck className="h-3.5 w-3.5 text-emerald-800" />
                     <span data-testid="active-farmer-summary">
                       {session.displayName}
-                      {selectedFarm ? ` · ${selectedFarm.farmName}` : ''}
+                      {!isBuyerMode && !isTransporterMode && selectedFarm
+                        ? ` · ${selectedFarm.farmName}`
+                        : isBuyerMode
+                          ? ` · ${t.signInAsBuyerTab}`
+                          : isTransporterMode
+                            ? ` · ${t.signInAsTransporterTab}`
+                            : ''}
                     </span>
                   </button>
 
@@ -2335,9 +3510,13 @@ export function App(props: KrishiSetuAppProps) {
                             data-testid="account-menu-current-farm-role"
                             className="inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-950"
                           >
-                            {selectedFarm
-                              ? `${selectedFarm.farmName} (${selectedFarm.myFarmRoleLabel ?? 'Farm Owner'})`
-                              : `${session.workspaceName} (No Active Farm Yet)`}
+                            {isTransporterMode
+                              ? `${session.workspaceName} (${t.signInAsTransporterTab})`
+                              : isBuyerMode
+                                ? `${session.workspaceName} (${t.signInAsBuyerTab})`
+                                : selectedFarm
+                                  ? `${selectedFarm.farmName} (${selectedFarm.myFarmRoleLabel ?? 'Farm Owner'})`
+                                  : `${session.workspaceName} (No Active Farm Yet)`}
                           </p>
                           <p className="text-[11px] text-slate-500">
                             Workspace: {session.workspaceName}
@@ -2346,31 +3525,58 @@ export function App(props: KrishiSetuAppProps) {
                       </div>
 
                       <div className="mt-3 space-y-2">
-                        {switchableAuthorizedFarms.length > 1 && (
+                        {!isBuyerMode &&
+                          !isTransporterMode &&
+                          switchableAuthorizedFarms.length > 1 && (
+                            <button
+                              type="button"
+                              data-testid="open-farm-selection-screen-btn"
+                              onClick={() => {
+                                setShowAccountMenu(false);
+                                setShowFarmSelectionScreen(true);
+                              }}
+                              className="flex min-h-[42px] w-full items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100"
+                            >
+                              Switch Active Farm (
+                              {switchableAuthorizedFarms.length} Farms)
+                            </button>
+                          )}
+
+                        {!isBuyerMode && !isTransporterMode && (
                           <button
                             type="button"
-                            data-testid="open-farm-selection-screen-btn"
+                            data-testid="switch-farmer-btn"
                             onClick={() => {
                               setShowAccountMenu(false);
-                              setShowFarmSelectionScreen(true);
+                              setActiveModal('SWITCH_FARMER');
                             }}
-                            className="flex min-h-[42px] w-full items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100"
+                            className="flex min-h-[42px] w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950"
                           >
-                            Switch Active Farm ({switchableAuthorizedFarms.length} Farms)
+                            {t.switchFarmerButton}
                           </button>
                         )}
 
-                        <button
-                          type="button"
-                          data-testid="switch-farmer-btn"
-                          onClick={() => {
-                            setShowAccountMenu(false);
-                            setActiveModal('SWITCH_FARMER');
-                          }}
-                          className="flex min-h-[42px] w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-950"
-                        >
-                          {t.switchFarmerButton}
-                        </button>
+                        {isBuyerMode ? (
+                          <button
+                            type="button"
+                            data-testid="switch-to-farmer-mode-btn"
+                            onClick={() =>
+                              void handleSwitchToFarmerModeFromMenu()
+                            }
+                            className="flex min-h-[42px] w-full items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100"
+                          >
+                            {t.switchToFarmerModeButton}
+                          </button>
+                        ) : !isTransporterMode ? (
+                          <button
+                            type="button"
+                            data-testid="switch-to-buyer-mode-btn"
+                            onClick={() => void handleSwitchToBuyerModeClick()}
+                            className="flex min-h-[42px] w-full items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100"
+                          >
+                            {t.switchToBuyerModeButton}
+                          </button>
+                        ) : null}
 
                         <button
                           type="button"
@@ -2471,24 +3677,105 @@ export function App(props: KrishiSetuAppProps) {
               id="farmer-signin-card"
               className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-5"
             >
+              {/* GC-08/GC-11: Role Mode Toggle (Farmer | Buyer | Transporter) */}
+              <div
+                role="tablist"
+                aria-label="Sign-In Account Type"
+                className="mb-4 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={signInMode === 'FARMER'}
+                  data-testid="signin-mode-farmer-tab"
+                  onClick={() => {
+                    setSignInMode('FARMER');
+                    setOtpChallengeId(null);
+                    setDemoOtpBanner(null);
+                    setOtpDeliveryError(null);
+                  }}
+                  className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
+                    signInMode === 'FARMER'
+                      ? 'bg-emerald-800 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-slate-950'
+                  }`}
+                >
+                  {t.signInAsFarmerTab}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={signInMode === 'BUYER'}
+                  data-testid="signin-mode-buyer-tab"
+                  onClick={() => {
+                    setSignInMode('BUYER');
+                    setOtpChallengeId(null);
+                    setDemoOtpBanner(null);
+                    setOtpDeliveryError(null);
+                  }}
+                  className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
+                    signInMode === 'BUYER'
+                      ? 'bg-emerald-800 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-slate-950'
+                  }`}
+                >
+                  {t.signInAsBuyerTab}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={signInMode === 'TRANSPORTER'}
+                  data-testid="signin-mode-transporter-tab"
+                  onClick={() => {
+                    setSignInMode('TRANSPORTER');
+                    setOtpChallengeId(null);
+                    setDemoOtpBanner(null);
+                    setOtpDeliveryError(null);
+                  }}
+                  className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
+                    signInMode === 'TRANSPORTER'
+                      ? 'bg-emerald-800 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-slate-950'
+                  }`}
+                >
+                  {t.signInAsTransporterTab}
+                </button>
+              </div>
+
               <div className="mb-4">
                 <h2 className="font-display text-xl font-bold text-slate-900">
-                  {t.startUsingKrishiSetu}
+                  {signInMode === 'TRANSPORTER'
+                    ? t.transporterRegistrationHeading
+                    : signInMode === 'BUYER'
+                      ? t.buyerRegistrationHeading
+                      : t.startUsingKrishiSetu}
                 </h2>
                 <p className="mt-1 text-xs text-slate-600">
-                  {otpChallengeId
-                    ? isExistingUserOtpFlow
-                      ? 'Existing farmer account found. Enter your 6-digit OTP to sign in.'
-                      : 'New farmer registration. Enter your full name and 6-digit OTP to create your account.'
-                    : 'Sign in with your Indian mobile number (+91) and 6-digit OTP.'}
+                  {signInMode === 'TRANSPORTER'
+                    ? t.transporterRegistrationSubtitle
+                    : signInMode === 'BUYER'
+                      ? t.buyerRegistrationSubtitle
+                      : otpChallengeId
+                        ? isExistingUserOtpFlow
+                          ? 'Existing farmer account found. Enter your 6-digit OTP to sign in.'
+                          : 'New farmer registration. Enter your full name and 6-digit OTP to create your account.'
+                        : 'Sign in with your Indian mobile number (+91) and 6-digit OTP.'}
                 </p>
               </div>
 
               <form
                 onSubmit={
-                  otpChallengeId
-                    ? handleVerifyOtpAndSignInSubmit
-                    : handleRequestOtpSubmit
+                  signInMode === 'TRANSPORTER'
+                    ? otpChallengeId
+                      ? handleVerifyTransporterOtpSubmit
+                      : handleRequestTransporterOtpSubmit
+                    : signInMode === 'BUYER'
+                      ? otpChallengeId
+                        ? handleVerifyBuyerOtpSubmit
+                        : handleRequestBuyerOtpSubmit
+                      : otpChallengeId
+                        ? handleVerifyOtpAndSignInSubmit
+                        : handleRequestOtpSubmit
                 }
                 className="space-y-4"
               >
@@ -2514,34 +3801,218 @@ export function App(props: KrishiSetuAppProps) {
                   </p>
                 </div>
 
-                {otpChallengeId && isExistingUserOtpFlow === false && (
+                {signInMode === 'FARMER' &&
+                  otpChallengeId &&
+                  isExistingUserOtpFlow === false && (
+                    <div
+                      data-testid="new-user-registration-fields"
+                      className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4"
+                    >
+                      <p className="text-xs font-bold uppercase tracking-wide text-amber-950">
+                        New Farmer Account Registration
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        This mobile number is not yet registered. Enter your full name below. After signing in, you can create your farm or access a farm where the owner added your mobile number.
+                      </p>
+                      <div className="mt-3">
+                        <label
+                          htmlFor="signin-farmer-name"
+                          className="block text-sm font-semibold text-slate-800"
+                        >
+                          {t.farmerNameLabel} *
+                        </label>
+                        <input
+                          id="signin-farmer-name"
+                          data-testid="signin-farmer-name-input"
+                          type="text"
+                          required
+                          value={signInName}
+                          onChange={(e) => setSignInName(e.target.value)}
+                          placeholder={t.farmerNamePlaceholder}
+                          className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                {signInMode === 'BUYER' && otpChallengeId && (
                   <div
-                    data-testid="new-user-registration-fields"
-                    className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4"
+                    data-testid="buyer-registration-fields"
+                    className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4"
                   >
-                    <p className="text-xs font-bold uppercase tracking-wide text-amber-950">
-                      New Farmer Account Registration
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      This mobile number is not yet registered. Enter your full name below. After signing in, you can create your farm or access a farm where the owner added your mobile number.
-                    </p>
-                    <div className="mt-3">
-                      <label
-                        htmlFor="signin-farmer-name"
-                        className="block text-sm font-semibold text-slate-800"
-                      >
-                        {t.farmerNameLabel} *
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800">
+                        {t.buyerFullNameLabel}
                       </label>
                       <input
-                        id="signin-farmer-name"
-                        data-testid="signin-farmer-name-input"
                         type="text"
-                        required
+                        data-testid="buyer-signin-name-input"
                         value={signInName}
                         onChange={(e) => setSignInName(e.target.value)}
-                        placeholder={t.farmerNamePlaceholder}
-                        className="mt-1.5 w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none"
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                       />
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-800">
+                          {t.buyerTypeLabel}
+                        </label>
+                        <select
+                          data-testid="buyer-signin-type-select"
+                          value={buyerSignInType}
+                          onChange={(e) =>
+                            setBuyerSignInType(e.target.value as BuyerType)
+                          }
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                        >
+                          {(
+                            [
+                              'INDIVIDUAL',
+                              'RETAILER',
+                              'WHOLESALER',
+                              'FOOD_PROCESSOR',
+                              'EXPORTER',
+                              'RESTAURANT_HOTEL',
+                              'INSTITUTIONAL_BUYER',
+                              'OTHER',
+                            ] as const
+                          ).map((bt) => (
+                            <option key={bt} value={bt}>
+                              {getBuyerTypeLabel(bt, t)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-800">
+                          {t.buyerEmailOptionalLabel}
+                        </label>
+                        <input
+                          type="email"
+                          value={buyerSignInEmail}
+                          onChange={(e) => setBuyerSignInEmail(e.target.value)}
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+                    {buyerSignInType !== 'INDIVIDUAL' && (
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-800">
+                            {t.buyerBusinessNameOptionalLabel}
+                          </label>
+                          <input
+                            type="text"
+                            value={buyerSignInBusinessName}
+                            onChange={(e) =>
+                              setBuyerSignInBusinessName(e.target.value)
+                            }
+                            className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-800">
+                            {t.buyerGstinOptionalLabel}
+                          </label>
+                          <input
+                            type="text"
+                            value={buyerSignInGstin}
+                            onChange={(e) => setBuyerSignInGstin(e.target.value)}
+                            className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                          />
+                        </div>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-800">
+                          {t.buyerStateLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={buyerSignInState}
+                          onChange={(e) => setBuyerSignInState(e.target.value)}
+                          className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-800">
+                          {t.buyerDistrictLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={buyerSignInDistrict}
+                          onChange={(e) =>
+                            setBuyerSignInDistrict(e.target.value)
+                          }
+                          className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-800">
+                          {t.buyerTalukaCityLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={buyerSignInTaluka}
+                          onChange={(e) => setBuyerSignInTaluka(e.target.value)}
+                          className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {signInMode === 'TRANSPORTER' && otpChallengeId && (
+                  <div
+                    data-testid="transporter-registration-fields"
+                    className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-4"
+                  >
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800">
+                        {t.transporterNameLabel} *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        data-testid="transporter-signin-name-input"
+                        value={signInName}
+                        onChange={(e) => setSignInName(e.target.value)}
+                        placeholder="Sahyadri Agro Transport"
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-800">
+                          {t.transporterEntityTypeLabel}
+                        </label>
+                        <select
+                          value={transporterSignInEntityType}
+                          onChange={(e) =>
+                            setTransporterSignInEntityType(
+                              e.target.value as TransporterEntityType
+                            )
+                          }
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                        >
+                          <option value="INDIVIDUAL">Individual Driver</option>
+                          <option value="COMPANY">Transport Company</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-800">
+                          {t.operatingRegionsLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={transporterSignInRegions}
+                          onChange={(e) =>
+                            setTransporterSignInRegions(e.target.value)
+                          }
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
@@ -2682,6 +4153,40 @@ export function App(props: KrishiSetuAppProps) {
               </form>
             </div>
           </div>
+        ) : isTransporterMode ? (
+          /* ==================================================================
+             GC-11: DEDICATED AUTHENTICATED TRANSPORTER PORTAL
+             ================================================================== */
+          <LogisticsFulfilmentHub
+            role="TRANSPORTER"
+            session={session}
+            apiClient={apiClient}
+            locale={locale}
+            t={t}
+            isOnline={isOnline}
+          />
+        ) : isBuyerMode ? (
+          /* ==================================================================
+             GC-08: AUTHENTICATED BUYER MARKETPLACE EXPERIENCE
+             ================================================================== */
+          <BuyerMarketplaceWorkspace
+            session={session}
+            apiClient={apiClient}
+            t={t}
+            locale={locale}
+            activeTab={buyerActiveTab}
+            onTabChange={setBuyerActiveTab}
+            onSessionUpdated={(nextSession, bannerTitle, bannerDetail) => {
+              saveFarmerSession(nextSession);
+              setSession(nextSession);
+              setActiveScreen('HOME');
+              setBannerMessage({
+                type: 'success',
+                title: bannerTitle,
+                detail: bannerDetail,
+              });
+            }}
+          />
         ) : showFarmSelectionScreen && switchableAuthorizedFarms.length > 1 ? (
           /* ==================================================================
              GC-03: MULTI-FARM WORKER / SERVANT FARM SELECTION SCREEN
@@ -2989,6 +4494,8 @@ export function App(props: KrishiSetuAppProps) {
                     selectedFarm ? activitiesForSelectedFarm : activities
                   }
                   pendingOfflineActivities={pendingOfflineActivities}
+                  session={session}
+                  apiClient={apiClient}
                   onOpenStartCrop={(plotId) => openStartCropModal(plotId)}
                   onOpenRecordActivity={(plotId, cropCycleId) =>
                     openRecordActivityModal(plotId, cropCycleId)
@@ -2999,6 +4506,8 @@ export function App(props: KrishiSetuAppProps) {
                   onCompleteCropCycle={(cropCycleId) =>
                     void handleCompleteCropCycle(cropCycleId)
                   }
+                  onCancelCropCycle={(crop) => requestCancelCropCycle(crop)}
+                  onDeleteActivityMedia={handleDeleteActivityMedia}
                   onSyncOfflineActivities={() =>
                     void handleSyncOfflineActivities()
                   }
@@ -3375,6 +4884,17 @@ export function App(props: KrishiSetuAppProps) {
                               <Plus className="h-4 w-4" />
                               <span>{t.addLandParcelButton}</span>
                             </button>
+                            {selectedFarm.farmStatus !== 'ARCHIVED' && (
+                              <button
+                                type="button"
+                                data-testid="farm-detail-archive-btn"
+                                onClick={() => requestArchiveFarm(selectedFarm)}
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>Archive Farm</span>
+                              </button>
+                            )}
                           </>
                         )}
                       </div>
@@ -3801,6 +5321,18 @@ export function App(props: KrishiSetuAppProps) {
                           <UserCheck className="h-4 w-4 text-slate-600" />
                           <span>{t.checkMarketplaceEligibilityButton}</span>
                         </button>
+
+                        {selectedParcel.lifecycleStatus !== 'ARCHIVED' && (
+                          <button
+                            type="button"
+                            data-testid="parcel-detail-archive-btn"
+                            onClick={() => requestArchiveParcel(selectedParcel)}
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Archive Parcel</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -3897,13 +5429,25 @@ export function App(props: KrishiSetuAppProps) {
                                   {formatIrrigationLabel(plot.irrigationSource)}
                                 </p>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => openEditPlotModal(plot)}
-                                className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-                              >
-                                {t.editDetails}
-                              </button>
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditPlotModal(plot)}
+                                  className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                                >
+                                  {t.editDetails}
+                                </button>
+                                {plot.plotStatus !== 'ARCHIVED' && (
+                                  <button
+                                    type="button"
+                                    data-testid={`parcel-archive-plot-btn-${plot.plotId}`}
+                                    onClick={() => requestArchivePlot(plot)}
+                                    className="min-h-[44px] rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0"
+                                  >
+                                    Archive
+                                  </button>
+                                )}
+                              </div>
                             </div>
 
                             <PlotCropAndActivitiesCard
@@ -3922,6 +5466,9 @@ export function App(props: KrishiSetuAppProps) {
                               }
                               onCompleteCropCycle={(cId) =>
                                 void handleCompleteCropCycle(cId)
+                              }
+                              onCancelCropCycle={(crop) =>
+                                requestCancelCropCycle(crop)
                               }
                             />
 
@@ -4154,13 +5701,25 @@ export function App(props: KrishiSetuAppProps) {
                                 {formatIrrigationLabel(plot.irrigationSource)}
                               </p>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => openEditPlotModal(plot)}
-                              className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-                            >
-                              {t.editDetails}
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openEditPlotModal(plot)}
+                                className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                              >
+                                {t.editDetails}
+                              </button>
+                              {plot.plotStatus !== 'ARCHIVED' && (
+                                <button
+                                  type="button"
+                                  data-testid={`plots-archive-plot-btn-${plot.plotId}`}
+                                  onClick={() => requestArchivePlot(plot)}
+                                  className="min-h-[44px] rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0"
+                                >
+                                  Archive
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           <PlotCropAndActivitiesCard
@@ -4179,6 +5738,9 @@ export function App(props: KrishiSetuAppProps) {
                             }
                             onCompleteCropCycle={(cId) =>
                               void handleCompleteCropCycle(cId)
+                            }
+                            onCancelCropCycle={(crop) =>
+                              requestCancelCropCycle(crop)
                             }
                           />
 
@@ -4232,6 +5794,96 @@ export function App(props: KrishiSetuAppProps) {
                 }
                 onOpenEditProduceLot={(lot) => openEditProduceLotModal(lot)}
                 onOpenUpdateStorage={(lot) => openUpdateLotStorageModal(lot)}
+                onCloseProduceLot={(lot) => requestCloseProduceLot(lot)}
+                onListProduceLotForSale={(lot) => {
+                  if (session) void refreshMarketplaceData(session);
+                  openCreateMarketplaceListingModal(lot.lotId);
+                }}
+              />
+            )}
+
+            {/* ==============================================================
+                SCREEN 8: FARMER MARKETPLACE & PRODUCE LISTINGS (GC-07)
+                ============================================================== */}
+            {activeScreen === 'MARKETPLACE' && session && (
+              <MarketplaceDashboardScreen
+                t={t}
+                locale={locale}
+                session={session}
+                apiClient={apiClient}
+                dashboard={marketplaceDashboard}
+                eligibleLots={eligibleProduceLots}
+                offlineDrafts={offlineMarketplaceDrafts}
+                isOnline={isOnline}
+                isLoading={isLoadingData}
+                onBackToHome={() => setActiveScreen('HOME')}
+                onRefresh={() => void refreshMarketplaceData(session)}
+                onOpenCreateListing={(lotId) =>
+                  openCreateMarketplaceListingModal(lotId)
+                }
+                onOpenEditListing={(listing) =>
+                  openEditMarketplaceListingModal(listing)
+                }
+                onTransitionListing={(listing, action, reason) =>
+                  handleTransitionMarketplaceListing(listing, action, reason)
+                }
+                onModerateListing={(listing, decision, notes) =>
+                  handleModerateMarketplaceListing(listing, decision, notes)
+                }
+                onDeleteListing={(listing, reason) =>
+                  handleDeleteMarketplaceListing(listing, reason)
+                }
+                onDeleteListingMedia={(listingId, mediaId, reason) =>
+                  handleDeleteMarketplaceListingMedia(listingId, mediaId, reason)
+                }
+                onSyncOfflineDraft={(draft) =>
+                  handleSyncOfflineMarketplaceDraft(draft)
+                }
+                onDiscardOfflineDraft={(clientListingId) =>
+                  handleDiscardOfflineMarketplaceDraft(clientListingId)
+                }
+                initialSubTab={farmerMarketplaceInitialSubTab}
+                incomingEnquiriesBadgeCount={farmerIncomingEnquiriesCount}
+                incomingEnquiriesContent={
+                  <FarmerIncomingEnquiriesPanel
+                    session={session}
+                    apiClient={apiClient}
+                    t={t}
+                    onCountChange={setFarmerIncomingEnquiriesCount}
+                  />
+                }
+                commercialOrdersBadgeCount={farmerCommerceBadgeCount}
+                commercialOrdersContent={
+                  <CommercialHubPanel
+                    role="FARMER"
+                    session={session}
+                    apiClient={apiClient}
+                    locale={locale}
+                    t={t}
+                    isOnline={isOnline}
+                    onBadgeCountChange={setFarmerCommerceBadgeCount}
+                  />
+                }
+                financeContent={
+                  <FinancialManagementHub
+                    role="FARMER"
+                    session={session}
+                    apiClient={apiClient}
+                    locale={locale}
+                    t={t}
+                    isOnline={isOnline}
+                  />
+                }
+                logisticsContent={
+                  <LogisticsFulfilmentHub
+                    role="FARMER"
+                    session={session}
+                    apiClient={apiClient}
+                    locale={locale}
+                    t={t}
+                    isOnline={isOnline}
+                  />
+                }
               />
             )}
           </div>
@@ -4241,15 +5893,88 @@ export function App(props: KrishiSetuAppProps) {
       {/* ====================================================================
           MOBILE THUMB-ZONE BOTTOM NAVIGATION BAR (Only on small screens when signed in)
           ==================================================================== */}
-      {session && (
+      {session && isTransporterMode ? null : session && isBuyerMode ? (
+        <nav
+          aria-label="Buyer Mobile Bottom Navigation"
+          data-testid="buyer-mobile-bottom-nav"
+          className="fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-6 items-center border-t border-slate-200 bg-white/95 px-1 backdrop-blur-md md:hidden"
+        >
+          <button
+            type="button"
+            onClick={() => setBuyerActiveTab('HOME')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              buyerActiveTab === 'HOME' ? 'text-emerald-900' : 'text-slate-500'
+            }`}
+          >
+            <Home className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.buyerNavHome}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBuyerActiveTab('SEARCH')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              buyerActiveTab === 'SEARCH' ? 'text-emerald-900' : 'text-slate-500'
+            }`}
+          >
+            <Search className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.buyerNavSearch}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBuyerActiveTab('SAVED')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              buyerActiveTab === 'SAVED' ? 'text-emerald-900' : 'text-slate-500'
+            }`}
+          >
+            <Bookmark className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.buyerNavSaved}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBuyerActiveTab('ENQUIRIES')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              buyerActiveTab === 'ENQUIRIES'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <MessageSquare className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.buyerNavEnquiries}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBuyerActiveTab('ORDERS')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              buyerActiveTab === 'ORDERS'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Package className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.buyerNavOrders}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBuyerActiveTab('PROFILE')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              buyerActiveTab === 'PROFILE'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <User className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.buyerNavProfile}</span>
+          </button>
+        </nav>
+      ) : session ? (
         <nav
           aria-label="Mobile Bottom Navigation"
-          className="fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-5 items-center border-t border-slate-200 bg-white/95 px-2 backdrop-blur-md md:hidden"
+          className="fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-6 items-center border-t border-slate-200 bg-white/95 px-1 backdrop-blur-md md:hidden"
         >
           <button
             type="button"
             onClick={() => setActiveScreen('HOME')}
-            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
               activeScreen === 'HOME' ? 'text-emerald-900' : 'text-slate-500'
             }`}
           >
@@ -4259,7 +5984,7 @@ export function App(props: KrishiSetuAppProps) {
           <button
             type="button"
             onClick={() => setActiveScreen('FARMS_LIST')}
-            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
               activeScreen === 'FARMS_LIST' || activeScreen === 'FARM_DETAIL'
                 ? 'text-emerald-900'
                 : 'text-slate-500'
@@ -4271,7 +5996,7 @@ export function App(props: KrishiSetuAppProps) {
           <button
             type="button"
             onClick={() => setActiveScreen('PARCELS_LIST')}
-            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
               activeScreen === 'PARCELS_LIST' ||
               activeScreen === 'PARCEL_DETAIL'
                 ? 'text-emerald-900'
@@ -4284,7 +6009,7 @@ export function App(props: KrishiSetuAppProps) {
           <button
             type="button"
             onClick={() => setActiveScreen('PLOTS_LIST')}
-            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
               activeScreen === 'PLOTS_LIST'
                 ? 'text-emerald-900'
                 : 'text-slate-500'
@@ -4296,7 +6021,7 @@ export function App(props: KrishiSetuAppProps) {
           <button
             type="button"
             onClick={() => setActiveScreen('PRODUCE_LOTS')}
-            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
               activeScreen === 'PRODUCE_LOTS'
                 ? 'text-emerald-900'
                 : 'text-slate-500'
@@ -4305,8 +6030,23 @@ export function App(props: KrishiSetuAppProps) {
             <Package className="h-5 w-5" />
             <span className="mt-0.5 truncate">{t.navProduceLots}</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveScreen('MARKETPLACE');
+              void refreshMarketplaceData(session);
+            }}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              activeScreen === 'MARKETPLACE'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Store className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navMarketplace}</span>
+          </button>
         </nav>
-      )}
+      ) : null}
 
       {/* ====================================================================
           GUIDED WORKFLOW MODALS (Farm, Land Parcel, Cultivation Plot)
@@ -4446,7 +6186,12 @@ export function App(props: KrishiSetuAppProps) {
           cropCycles={cropCycles}
           initialPlotId={selectedPlotIdForCrop}
           initialCropCycleId={selectedCropCycleIdForActivity}
+          session={session}
+          apiClient={apiClient}
+          mediaUploadPolicy={mediaUploadPolicy}
           onSubmit={handleRecordActivitySubmit}
+          onUploadMediaFileToActivity={handleUploadActivityMediaFile}
+          onMediaUploadsCompleted={() => setActiveModal(null)}
           onCancel={() => setActiveModal(null)}
         />
       )}
@@ -4468,6 +6213,9 @@ export function App(props: KrishiSetuAppProps) {
           }
           initialCropCycleId={selectedCropCycleIdForActivity}
           initialPlotId={selectedPlotIdForCrop}
+          session={session}
+          apiClient={apiClient}
+          mediaUploadPolicy={mediaUploadPolicy}
           onRecordNewActivity={(plotId, cropCycleId) =>
             openRecordActivityModal(plotId, cropCycleId)
           }
@@ -4485,6 +6233,9 @@ export function App(props: KrishiSetuAppProps) {
               detail: `Attached photo "${uploaded.fileName}" to your farming activity.`,
             });
           }}
+          onUploadMediaFileToActivity={handleUploadActivityMediaFile}
+          onDeleteActivityMedia={handleDeleteActivityMedia}
+          onArchiveActivity={handleArchiveFarmActivity}
           onClose={() => setActiveModal(null)}
         />
       )}
@@ -4546,6 +6297,44 @@ export function App(props: KrishiSetuAppProps) {
         />
       )}
 
+      {/* GC-07: Create or Edit Farmer Marketplace Produce Listing Modal */}
+      {(activeModal === 'CREATE_LISTING' || activeModal === 'EDIT_LISTING') &&
+        session && (
+          <CreateOrEditMarketplaceListingModal
+            t={t}
+            locale={locale}
+            session={session}
+            apiClient={apiClient}
+            eligibleLots={eligibleProduceLots}
+            initialProduceLotId={selectedLotIdForListing}
+            editingListing={
+              activeModal === 'EDIT_LISTING' ? editingMarketplaceListing : null
+            }
+            moderationRequired={
+              marketplaceDashboard?.summary?.moderationRequired ?? true
+            }
+            isOnline={isOnline}
+            isSubmitting={isSubmitting}
+            onSubmitCreate={(dto, files) =>
+              handleCreateMarketplaceListingSubmit(dto, files)
+            }
+            onSubmitUpdate={(listingId, dto, files) =>
+              handleUpdateMarketplaceListingSubmit(listingId, dto, files)
+            }
+            onSaveOfflineDraft={(draft) =>
+              handleSaveOfflineMarketplaceDraft(draft)
+            }
+            onDeleteExistingMedia={(listingId, mediaId, reason) =>
+              handleDeleteMarketplaceListingMedia(listingId, mediaId, reason)
+            }
+            onCancel={() => {
+              setEditingMarketplaceListing(null);
+              setSelectedLotIdForListing(null);
+              setActiveModal(null);
+            }}
+          />
+        )}
+
       {/* GC-01.3: Switch Farmer / Switch Workspace Modal */}
       {activeModal === 'SWITCH_FARMER' && session && (
         <SwitchFarmerWorkspaceModal
@@ -4588,6 +6377,49 @@ export function App(props: KrishiSetuAppProps) {
             });
           }}
           onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {/* GC-06.1: Confirmation Modal for Farm / Parcel / Plot Archive, Crop Cancel & Lot Close */}
+      {pendingLifecycleConfirm && (
+        <ActionConfirmationModal
+          testId="lifecycle-action-confirm-modal"
+          title={pendingLifecycleConfirm.title}
+          entityLabel={pendingLifecycleConfirm.entityLabel}
+          description={pendingLifecycleConfirm.description}
+          confirmButtonLabel={pendingLifecycleConfirm.confirmButtonLabel}
+          tone={pendingLifecycleConfirm.tone}
+          showReasonInput
+          isSubmitting={lifecycleConfirmBusy}
+          errorMessage={lifecycleConfirmError}
+          onConfirm={executePendingLifecycleConfirm}
+          onCancel={() => {
+            if (!lifecycleConfirmBusy) {
+              setPendingLifecycleConfirm(null);
+              setLifecycleConfirmError(null);
+            }
+          }}
+        />
+      )}
+      {/* GC-08: Enable Buyer Mode Modal for Signed-In Farmers */}
+      {showEnableBuyerModal && session && (
+        <EnableBuyerModeModal
+          session={session}
+          apiClient={apiClient}
+          t={t}
+          locale={locale}
+          onEnabled={(nextSession) => {
+            setShowEnableBuyerModal(false);
+            saveFarmerSession(nextSession);
+            setSession(nextSession);
+            setBuyerActiveTab('HOME');
+            setBannerMessage({
+              type: 'success',
+              title: t.switchToBuyerModeButton,
+              detail: nextSession.workspaceName,
+            });
+          }}
+          onCancel={() => setShowEnableBuyerModal(false)}
         />
       )}
     </div>

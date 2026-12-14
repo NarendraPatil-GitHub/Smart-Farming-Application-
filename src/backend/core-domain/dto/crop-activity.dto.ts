@@ -102,31 +102,95 @@ export interface CropCycleResponseDto {
 }
 
 // ============================================================================
-// FARM ACTIVITY & PHOTO ATTACHMENT DTOs
+// FARM ACTIVITY & MEDIA (PHOTO / VIDEO) ATTACHMENT DTOs
 // ============================================================================
+export type ActivityMediaMimeType =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'video/mp4';
+
+export type ActivityMediaKind = 'IMAGE' | 'VIDEO';
+export type ActivityMediaUploadStatus = 'COMPLETED' | 'PENDING' | 'FAILED';
+
 export interface ActivityPhotoAttachmentInputDto {
   readonly fileName: string;
-  readonly mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  readonly mimeType: ActivityMediaMimeType;
   readonly base64Content: string;
   readonly caption?: string;
+  readonly durationSeconds?: number | null;
+  readonly clientUploadId?: string;
 }
 
 export interface ActivityPhotoResponseDto {
   readonly photoId: string;
   readonly activityId: string;
   readonly fileName: string;
+  readonly originalFileName?: string;
   readonly mimeType: string;
+  readonly mediaType?: ActivityMediaKind;
   readonly sizeBytes: number;
   readonly fileSizeBytes: number;
+  readonly durationSeconds?: number | null;
+  readonly uploadStatus?: ActivityMediaUploadStatus;
   readonly bucketName: string;
   readonly objectKey: string;
+  readonly storageReference?: string;
   readonly sha256Checksum: string;
   readonly caption: string | null;
   readonly presignedDownloadUrl: string;
   readonly presignedExpiresInSeconds: number;
   readonly contentUrl?: string;
+  readonly streamUrl?: string;
   readonly previewDataUrl?: string;
   readonly createdAtIso: string;
+}
+
+export interface ActivityMediaPlaybackTokenResponseDto {
+  readonly mediaId: string;
+  readonly activityId: string;
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly mediaType: ActivityMediaKind;
+  readonly sizeBytes: number;
+  readonly durationSeconds: number | null;
+  readonly playbackToken: string;
+  readonly streamUrl: string;
+  readonly expiresInSeconds: number;
+}
+
+export interface ActivityMediaUploadPolicyResponseDto {
+  readonly maxPhotoBytes: number;
+  readonly maxVideoBytes: number;
+  readonly supportedPhotoMimeTypes: readonly string[];
+  readonly supportedVideoMimeTypes: readonly string[];
+}
+
+export interface DeleteActivityMediaResponseDto {
+  readonly deleted: true;
+  readonly alreadyDeleted: boolean;
+  readonly mediaId: string;
+  readonly activityId: string;
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly mediaType: ActivityMediaKind;
+  readonly storageBinaryDeleted: boolean;
+  readonly sharedBinaryPreserved: boolean;
+  readonly deletedByUserId: string;
+  readonly deletedAtIso: string;
+  readonly reason: string | null;
+}
+
+export interface ArchiveFarmActivityResponseDto {
+  readonly archived: true;
+  readonly alreadyArchived: boolean;
+  readonly activityId: string;
+  readonly farmId: string;
+  readonly archivedMediaCount: number;
+  readonly deletedBinaryCount: number;
+  readonly archivedByUserId: string;
+  readonly archivedAtIso: string;
+  readonly reason: string | null;
 }
 
 export interface CreateFarmActivityRequestDto {

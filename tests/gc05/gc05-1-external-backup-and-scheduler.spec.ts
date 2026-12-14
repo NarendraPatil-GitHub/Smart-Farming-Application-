@@ -512,4 +512,270 @@ describe('GC-05.1 — External Backup Durability & Scheduled Recovery', () => {
     expect(costReport.totalStoredArchivesCount).toBeGreaterThanOrEqual(2);
     expect(costReport.estimatedMonthlyCostUsd).toBeGreaterThanOrEqual(0.01);
   }, 30_000);
+
+  it('5. GC-05.2 Fail-Closed GCS_REQUIRE_LIVE_BUCKET_UPLOAD=true: enforces mandatory >=32-byte high-entropy BACKUP_ENCRYPTION_KEY, exports all tenants in a REPEATABLE READ READ ONLY snapshot despite RLS, enforces live GCS upload, records GCS generation ID with zero Cloud SQL vault payload fallback, and restores directly from GCS', async () => {
+    process.env.GCS_REQUIRE_LIVE_BUCKET_UPLOAD = 'true';
+    process.env.BACKUP_REQUIRE_EXPLICIT_KEY = 'true';
+
+    try {
+      // 5a. Reject empty, <32-byte (e.g. 12-byte), low-entropy, or invalidly encoded keys
+      for (const badKey of [
+        '',
+        '12ByteKey123',
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'hex:zzzzzz',
+        'base64:not-valid-b64!',
+        'krishisetu-local-dev-mock-kek-v1-long-enough-to-be-32-bytes',
+      ]) {
+        process.env.BACKUP_ENCRYPTION_KEY = badKey;
+        await expect(
+          backupService.createEncryptedBackup({
+            backupLabel: 'GC05_2_WEAK_KEY_TEST',
+            retentionDays: 30,
+            purgeLocalStagingAfterUpload: true,
+          })
+        ).rejects.toThrow(/ERR_BACKUP_ENCRYPTION_KEY_/);
+      }
+
+      // Configure strong >=32-byte encryption key
+      process.env.BACKUP_ENCRYPTION_KEY =
+        'krishisetu-gc05-2-prod-verified-aes256gcm-master-secret-key-2026';
+
+      // 5b. Verify exportAllTablesInConsistentSnapshotRlsSafe exports all 19 tables and all tenants in a single REPEATABLE READ READ ONLY snapshot
+      const snapshotCheck =
+        await dbService.exportAllTablesInConsistentSnapshotRlsSafe([
+          'tenants',
+          'farms',
+          'land_parcels',
+          'plots',
+        ]);
+      expect(snapshotCheck.isolationLevel).toBe('REPEATABLE READ READ ONLY');
+      expect(snapshotCheck.mvccSnapshotId).toBeTruthy();
+      expect(snapshotCheck.tableRowCounts['tenants']).toBeGreaterThanOrEqual(3);
+      expect(snapshotCheck.tableRowCounts['farms']).toBeGreaterThanOrEqual(3);
+
+      // 5c. When GCS bucket or credentials are missing/denied, upload MUST fail closed with ERR_GCS_LIVE_UPLOAD_REQUIRED_FAILED
+      process.env.GCS_BACKUP_BEARER_TOKEN = 'invalid-token-triggering-403';
+      await expect(
+        backupService.createEncryptedBackup({
+          backupLabel: 'GC05_2_FAIL_CLOSED_UPLOAD_TEST',
+          retentionDays: 30,
+          purgeLocalStagingAfterUpload: true,
+        })
+      ).rejects.toThrow(/ERR_GCS_LIVE_UPLOAD_REQUIRED_FAILED/);
+
+      // Restore valid bearer token and run strict GCS-only backup export
+      process.env.GCS_BACKUP_BEARER_TOKEN = expectedBearerToken;
+
+      const strictDbBackup = await backupService.createEncryptedBackup({
+        backupLabel: 'GC05_2_LIVE_GCS_STRICT_DB',
+        retentionDays: 30,
+        purgeLocalStagingAfterUpload: true,
+      });
+
+      expect(strictDbBackup.externalUploadReceipt?.providerMode).toBe(
+        'GCS_JSON_API_V1'
+      );
+      expect(strictDbBackup.externalUploadReceipt?.gcsHttpUploaded).toBe(true);
+      expect(strictDbBackup.externalUploadReceipt?.gcsGenerationId).toBeTruthy();
+      expect(strictDbBackup.externalUploadReceipt?.externalVaultPersisted).toBe(
+        false
+      );
+
+      const strictMediaBackup = await backupService.createIndependentMediaBackup({
+        backupLabel: 'GC05_2_LIVE_GCS_STRICT_MEDIA',
+        retentionDays: 30,
+        purgeLocalStagingAfterUpload: true,
+      });
+
+      expect(strictMediaBackup.externalUploadReceipt?.providerMode).toBe(
+        'GCS_JSON_API_V1'
+      );
+      expect(strictMediaBackup.externalUploadReceipt?.gcsHttpUploaded).toBe(true);
+      expect(
+        strictMediaBackup.externalUploadReceipt?.gcsGenerationId
+      ).toBeTruthy();
+      expect(
+        strictMediaBackup.externalUploadReceipt?.externalVaultPersisted
+      ).toBe(false);
+
+      // 5c. Verify the backup ledger records provider = 'GCS_JSON_API_V1', gcs_object_uploaded = true,
+      // gcs_generation_id, and NO encrypted payload copy in Cloud SQL
+      const ledgerRes = await dbService.queryAsMigrator<{
+        backup_code: string;
+        provider: string;
+        gcs_object_uploaded: boolean;
+        gcs_generation_id: string | null;
+        encrypted_payload_text: string;
+      }>(
+        `SELECT backup_code, provider, gcs_object_uploaded, gcs_generation_id, encrypted_payload_text
+         FROM public.external_backup_archives
+         WHERE backup_code IN ($1, $2)`,
+        [strictDbBackup.backupCode, strictMediaBackup.mediaBackupCode]
+      );
+
+      expect(ledgerRes.rows.length).toBe(2);
+      for (const row of ledgerRes.rows) {
+        expect(row.provider).toBe('GCS_JSON_API_V1');
+        expect(row.gcs_object_uploaded).toBe(true);
+        expect(row.gcs_generation_id).toBeTruthy();
+        expect(row.encrypted_payload_text).toBe(
+          '__GCS_LIVE_OBJECT_ONLY_NO_CLOUDSQL_VAULT_FALLBACK__'
+        );
+      }
+
+      // 5d. Restore directly from GCS into isolated schema & media dir with zero Cloud SQL vault fallback
+      const strictRestore = await backupService.restoreFromExternalStorageAndVerify(
+        {
+          dbBackupCode: strictDbBackup.backupCode,
+          mediaBackupCode: strictMediaBackup.mediaBackupCode,
+          targetSchema: 'krishisetu_dr_exercise',
+          targetMediaDir: `/tmp/krishisetu-gc05-2-strict-media-${Date.now()}`,
+        }
+      );
+
+      expect(strictRestore.downloadedDbArchive.sourceProvider).toBe(
+        'GCS_JSON_API_V1'
+      );
+      expect(strictRestore.downloadedMediaArchive.sourceProvider).toBe(
+        'GCS_JSON_API_V1'
+      );
+      expect(strictRestore.schemaRestoreVerification.restoredTablesCount).toBe(19);
+      expect(
+        strictRestore.schemaRestoreVerification.foreignKeysVerified
+      ).toBe(true);
+      expect(
+        strictRestore.schemaRestoreVerification.tenantAssociationsVerified
+      ).toBe(true);
+      expect(
+        strictRestore.schemaRestoreVerification.postgisGeometryVerified
+      ).toBe(true);
+      expect(
+        strictRestore.schemaRestoreVerification.photoReferencesVerified
+      ).toBe(true);
+      expect(
+        strictRestore.mediaRestoreVerification.allChecksumsVerified
+      ).toBe(true);
+
+      // 5e. If the object is missing in GCS while GCS_REQUIRE_LIVE_BUCKET_UPLOAD=true, download MUST fail closed
+      const dbGcsKey = `${targetBucket}/database-backups/${strictDbBackup.backupCode}.enc.json`;
+      gcsBucketStore.delete(dbGcsKey);
+
+      await expect(
+        externalStorageService.downloadEncryptedArchiveFromExternalStorage(
+          strictDbBackup.backupCode
+        )
+      ).rejects.toThrow(/ERR_GCS_LIVE_DOWNLOAD_REQUIRED_FAILED/);
+    } finally {
+      process.env.GCS_BACKUP_BEARER_TOKEN = expectedBearerToken;
+      delete process.env.GCS_REQUIRE_LIVE_BUCKET_UPLOAD;
+      delete process.env.BACKUP_REQUIRE_EXPLICIT_KEY;
+      delete process.env.BACKUP_ENCRYPTION_KEY;
+    }
+  }, 60_000);
+
+  it('6. GC-05.2 Backup Completeness, RLS & Self-Contained Schema Restoration: exports all tenants & 19 tables in REPEATABLE READ READ ONLY snapshot with full schemaDefinition (PostGIS, constraints, indexes, extensions), restores and verifies tenant counts, representative records, ST_IsValid(geom)/SRID 4326, and referential integrity', async () => {
+    const dbBackup = await backupService.createEncryptedBackup({
+      backupLabel: 'GC05_2_SCHEMA_COMPLETENESS',
+      retentionDays: 30,
+      purgeLocalStagingAfterUpload: false,
+    });
+
+    const { payload } = backupService.decryptAndVerifyArchive(
+      dbBackup.backupArchivePath
+    );
+
+    // 6a. Confirm transactional consistency metadata & RLS-complete 19-table export
+    expect(payload.transactionConsistency?.isolationLevel).toBe(
+      'REPEATABLE READ READ ONLY'
+    );
+    expect(payload.transactionConsistency?.mvccSnapshotId).toBeTruthy();
+    expect(payload.transactionConsistency?.exportedTableCount).toBe(19);
+    expect(payload.transactionConsistency?.exportedTenantCount).toBe(
+      payload.tables.tenants.length
+    );
+    expect(payload.tables.tenants.length).toBeGreaterThanOrEqual(3);
+
+    // 6b. Confirm self-contained schemaDefinition includes PostGIS, pgcrypto, all 19 tables, constraints & indexes
+    expect(payload.schemaDefinition).toBeDefined();
+    const extNames = (payload.schemaDefinition?.extensions ?? []).map(
+      (e) => e.extname
+    );
+    expect(extNames).toContain('postgis');
+    expect(extNames).toContain('pgcrypto');
+
+    const schemaTables = payload.schemaDefinition?.tables ?? {};
+    expect(Object.keys(schemaTables).length).toBe(19);
+    const plotGeomCol = schemaTables.plots?.columns.find(
+      (c) => c.columnName === 'geom'
+    );
+    expect(plotGeomCol?.dataType).toMatch(/geometry\(Polygon,\s*4326\)/i);
+
+    const farmGeomCol = schemaTables.farms?.columns.find(
+      (c) => c.columnName === 'geom'
+    );
+    expect(farmGeomCol?.dataType).toMatch(/geometry\(MultiPolygon,\s*4326\)/i);
+
+    // Confirm buildSelfContainedSchemaDdl generates standalone DDL without LIKE public.*
+    const ddl = backupService.buildSelfContainedSchemaDdl(
+      payload.schemaDefinition!,
+      'krishisetu_dr_exercise'
+    );
+    expect(ddl.preDataSql.length).toBeGreaterThanOrEqual(19);
+    expect(ddl.preDataSql.join('\n')).not.toContain('LIKE public.');
+    expect(ddl.preDataSql.join('\n')).toContain('geometry(Polygon,4326)');
+
+    // 6c. Restore into krishisetu_dr_exercise and verify tenant counts, 19 table counts, representative records, real PostGIS ST_IsValid(geom) & SRID 4326, and FK integrity
+    const restoreRes = await backupService.verifyRestorationIntoIsolatedSchema(
+      dbBackup.backupArchivePath,
+      'krishisetu_dr_exercise'
+    );
+    expect(restoreRes.allTablesMatched).toBe(true);
+    expect(restoreRes.restoredTablesCount).toBe(19);
+    expect(restoreRes.foreignKeysVerified).toBe(true);
+    expect(restoreRes.tenantAssociationsVerified).toBe(true);
+    expect(restoreRes.postgisGeometryVerified).toBe(true);
+
+    const geomAndRep = await dbService.queryAsMigrator<{
+      valid_plots: string;
+      invalid_geoms: string;
+      tenant_count: string;
+      sample_farm: string | null;
+      sample_plot: string | null;
+    }>(`
+      SELECT
+        (SELECT COUNT(*)::TEXT FROM krishisetu_dr_exercise.plots WHERE geom IS NOT NULL AND public.ST_IsValid(geom) AND public.ST_SRID(geom) = 4326) AS valid_plots,
+        (
+          (SELECT COUNT(*) FROM krishisetu_dr_exercise.plots WHERE geom IS NOT NULL AND (NOT public.ST_IsValid(geom) OR public.ST_SRID(geom) <> 4326)) +
+          (SELECT COUNT(*) FROM krishisetu_dr_exercise.land_parcels WHERE geom IS NOT NULL AND (NOT public.ST_IsValid(geom) OR public.ST_SRID(geom) <> 4326)) +
+          (SELECT COUNT(*) FROM krishisetu_dr_exercise.farms WHERE geom IS NOT NULL AND (NOT public.ST_IsValid(geom) OR public.ST_SRID(geom) <> 4326))
+        )::TEXT AS invalid_geoms,
+        (SELECT COUNT(*)::TEXT FROM krishisetu_dr_exercise.tenants) AS tenant_count,
+        (SELECT display_alias FROM krishisetu_dr_exercise.farms ORDER BY created_at ASC LIMIT 1) AS sample_farm,
+        (SELECT plot_code FROM krishisetu_dr_exercise.plots WHERE geom IS NOT NULL ORDER BY created_at ASC LIMIT 1) AS sample_plot
+    `);
+
+    const row = geomAndRep.rows[0];
+    expect(Number(row.invalid_geoms)).toBe(0);
+    expect(Number(row.valid_plots)).toBeGreaterThanOrEqual(1);
+    expect(Number(row.tenant_count)).toBe(payload.tables.tenants.length);
+    expect(row.sample_farm).toBeTruthy();
+    expect(row.sample_plot).toBeTruthy();
+
+    console.log(
+      'GC05_2_COMPLETENESS_EVIDENCE:',
+      JSON.stringify({
+        backupCode: dbBackup.backupCode,
+        mvccSnapshotId: payload.transactionConsistency?.mvccSnapshotId,
+        exportedTenants: payload.tables.tenants.length,
+        exportedTables: 19,
+        restoredTotalRows: restoreRes.restoredTotalRows,
+        validPlotGeometriesSrid4326: Number(row.valid_plots),
+        invalidGeometries: Number(row.invalid_geoms),
+        sampleFarm: row.sample_farm,
+        samplePlot: row.sample_plot,
+        extensions: extNames,
+      })
+    );
+  }, 60_000);
 });

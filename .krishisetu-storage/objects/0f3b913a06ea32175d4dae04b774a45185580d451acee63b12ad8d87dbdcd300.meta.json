@@ -1,0 +1,25 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-0f3b913a06ea",
+  "latencyMs": 0,
+  "tenantId": "01a26faa-a2e8-790e-92e0-9012b0ffecf1",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a26faa-a2e8-790e-92e0-9012b0ffecf1/marketplace-listings/01a26faa-a3ab-7c8a-b70e-16108e5a8dfe/01a26faa-a3c4-77eb-9538-284ab78c2353-onions-crate.png",
+  "sizeBytes": 68,
+  "mimeType": "image/png",
+  "sha256Checksum": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
+  "eTag": "\"431ced6916a2a21a156e38701afe55bb\"",
+  "createdAtIso": "2026-12-13 13:49:43.759+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "entity": "MARKETPLACE_LISTING",
+    "mediaId": "01a26faa-a3c4-77eb-9538-284ab78c2353",
+    "listingId": "01a26faa-a3ab-7c8a-b70e-16108e5a8dfe",
+    "uploadedByUserId": "01a26faa-a2e8-790f-b3d7-f09bfbc611d4"
+  }
+}

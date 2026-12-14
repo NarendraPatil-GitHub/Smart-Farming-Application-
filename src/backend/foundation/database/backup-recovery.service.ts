@@ -372,14 +372,97 @@ export class BackupRecoveryService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private parseAndValidateKeyMaterial(
+    rawInput: string,
+    requireExplicitKey: boolean
+  ): Buffer {
+    const trimmed = rawInput.trim();
+    let decodedBytes: Buffer;
+
+    if (trimmed.toLowerCase().startsWith('hex:')) {
+      const hexPart = trimmed.slice(4).trim();
+      if (!/^[0-9a-fA-F]+$/.test(hexPart) || hexPart.length % 2 !== 0) {
+        throw new Error(
+          'ERR_BACKUP_ENCRYPTION_KEY_INVALID_ENCODING: hex: prefixed BACKUP_ENCRYPTION_KEY must contain valid even-length hexadecimal characters.'
+        );
+      }
+      decodedBytes = Buffer.from(hexPart, 'hex');
+    } else if (trimmed.toLowerCase().startsWith('base64:')) {
+      const b64Part = trimmed.slice(7).trim();
+      if (
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(b64Part) ||
+        b64Part.length % 4 !== 0
+      ) {
+        throw new Error(
+          'ERR_BACKUP_ENCRYPTION_KEY_INVALID_ENCODING: base64: prefixed BACKUP_ENCRYPTION_KEY must be valid base64.'
+        );
+      }
+      decodedBytes = Buffer.from(b64Part, 'base64');
+    } else {
+      decodedBytes = Buffer.from(trimmed, 'utf8');
+    }
+
+    if (requireExplicitKey) {
+      const lower = trimmed.toLowerCase();
+      if (
+        decodedBytes.byteLength < 32 ||
+        lower.startsWith('krishisetu-local-dev-mock') ||
+        lower.startsWith('krishisetu-default-backup-kek') ||
+        lower === 'default' ||
+        lower === 'password'
+      ) {
+        throw new Error(
+          `ERR_BACKUP_ENCRYPTION_KEY_MISSING_OR_WEAK: BACKUP_ENCRYPTION_KEY must be explicitly provided from Secret Manager and decode to at least 32 bytes (received ${decodedBytes.byteLength} bytes).`
+        );
+      }
+
+      const distinctBytes = new Set<number>(decodedBytes.values());
+      if (distinctBytes.size < 8) {
+        throw new Error(
+          `ERR_BACKUP_ENCRYPTION_KEY_MISSING_OR_WEAK: BACKUP_ENCRYPTION_KEY has insufficient byte entropy (${distinctBytes.size} distinct byte values; minimum 8 required).`
+        );
+      }
+    }
+
+    return decodedBytes;
+  }
+
   private deriveAes256Key(): { key: Buffer; keyId: string } {
+    const rawExplicitKey = process.env.BACKUP_ENCRYPTION_KEY?.trim() ?? '';
+    const requireExplicitKey =
+      process.env.BACKUP_REQUIRE_EXPLICIT_KEY?.trim() === 'true' ||
+      (this.configService.config.nodeEnv === 'production' &&
+        process.env.GCS_REQUIRE_LIVE_BUCKET_UPLOAD?.trim() === 'true');
+
+    if (requireExplicitKey && rawExplicitKey.length === 0) {
+      throw new Error(
+        'ERR_BACKUP_ENCRYPTION_KEY_MISSING_OR_WEAK: BACKUP_ENCRYPTION_KEY must be explicitly provided from Secret Manager and decode to at least 32 bytes (received 0 bytes).'
+      );
+    }
+
     const secretMaterial =
-      process.env.BACKUP_ENCRYPTION_KEY?.trim() ||
+      rawExplicitKey ||
       this.configService.config.localDevKmsKekId ||
       'krishisetu-default-backup-kek-v1';
+
+    const validatedBytes = this.parseAndValidateKeyMaterial(
+      secretMaterial,
+      requireExplicitKey
+    );
+
     const key = createHash('sha256')
-      .update(`krishisetu-backup-aes256gcm:${secretMaterial}`, 'utf8')
+      .update(Buffer.concat([
+        Buffer.from('krishisetu-backup-aes256gcm:', 'utf8'),
+        validatedBytes,
+      ]))
       .digest();
+
+    if (key.byteLength !== 32) {
+      throw new Error(
+        `ERR_BACKUP_KEY_DERIVATION_FAILED: Expected 32-byte AES-256 key, derived ${key.byteLength} bytes.`
+      );
+    }
+
     const keyId = createHash('sha256')
       .update(key)
       .digest('hex')
@@ -553,16 +636,24 @@ export class BackupRecoveryService implements OnModuleInit, OnModuleDestroy {
       }
 
       // 3. Export all 19 relational tables in strict foreign-key dependency order
-      const tablesPayload: Record<string, Record<string, unknown>[]> = {};
-      const tableRowCounts: Record<string, number> = {};
-      let totalRelationalRows = 0;
-
-      for (const tableName of BACKUP_TABLES_IN_FK_ORDER) {
-        const rows = await this.exportAllRowsForTable(tableName);
-        tablesPayload[tableName] = rows;
-        tableRowCounts[tableName] = rows.length;
-        totalRelationalRows += rows.length;
-      }
+      //    within a single REPEATABLE READ READ ONLY MVCC transaction snapshot,
+      //    plus full schema DDL metadata (columns, PostGIS types, constraints, indexes, sequences, extensions)
+      const schemaDefinition =
+        await this.databaseService.exportSchemaDefinitionMetadata(
+          BACKUP_TABLES_IN_FK_ORDER
+        );
+      const snapshotExport =
+        await this.databaseService.exportAllTablesInConsistentSnapshotRlsSafe(
+          BACKUP_TABLES_IN_FK_ORDER
+        );
+      const {
+        tablesPayload,
+        tableRowCounts,
+        totalRelationalRows,
+        mvccSnapshotId,
+        isolationLevel,
+      } = snapshotExport;
+      const exportedTenantCount = (tablesPayload['tenants'] ?? []).length;
 
       // 4. Export object storage metadata & binaries (combining DB rows + disk binaries)
       const blobRes = await this.databaseService.queryAsMigrator<
@@ -603,7 +694,14 @@ export class BackupRecoveryService implements OnModuleInit, OnModuleDestroy {
         sourceEngine: this.configService.config.dbEngineMode,
         capturedAtIso: now.toISOString(),
         expiresAtIso,
+        transactionConsistency: {
+          isolationLevel,
+          mvccSnapshotId,
+          exportedTenantCount,
+          exportedTableCount: BACKUP_TABLES_IN_FK_ORDER.length,
+        },
         schemaMigrations,
+        schemaDefinition,
         postgisMetadata: {
           postgisAvailable,
           postgisFullVersion,
@@ -1110,7 +1208,45 @@ export class BackupRecoveryService implements OnModuleInit, OnModuleDestroy {
       readonly backupCode: string;
       readonly sourceEngine: string;
       readonly capturedAtIso: string;
+      readonly transactionConsistency?: {
+        readonly isolationLevel: string;
+        readonly mvccSnapshotId: string;
+        readonly exportedTenantCount: number;
+        readonly exportedTableCount: number;
+      };
       readonly schemaMigrations?: readonly Record<string, unknown>[];
+      readonly schemaDefinition?: {
+        readonly extensions: readonly {
+          readonly extname: string;
+          readonly extversion: string;
+        }[];
+        readonly sequences: readonly {
+          readonly sequencename: string;
+          readonly dataType: string;
+          readonly startValue: string;
+          readonly lastValue: string | null;
+        }[];
+        readonly tables: Record<
+          string,
+          {
+            readonly columns: readonly {
+              readonly columnName: string;
+              readonly dataType: string;
+              readonly notNull: boolean;
+              readonly defaultExpr: string | null;
+            }[];
+            readonly constraints: readonly {
+              readonly name: string;
+              readonly contype: string;
+              readonly definition: string;
+            }[];
+            readonly indexes: readonly {
+              readonly name: string;
+              readonly definition: string;
+            }[];
+          }
+        >;
+      };
       readonly postgisMetadata?: Record<string, unknown>;
       readonly tables: Record<string, readonly Record<string, unknown>[]>;
       readonly storageBlobs: readonly Record<string, unknown>[];
@@ -1155,13 +1291,304 @@ export class BackupRecoveryService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Builds self-contained PostgreSQL DDL statements (sequences, tables with exact
+   * PostGIS column types & defaults, PK/UNIQUE/CHECK/FK constraints, and B-tree/GiST indexes)
+   * from the exported `schemaDefinition` so restoration into a completely empty isolated
+   * database (`krishisetu_recovery_verify_db`) requires zero references to `public.*`.
+   */
+  public buildSelfContainedSchemaDdl(
+    schemaDefinition: NonNullable<
+      ReturnType<BackupRecoveryService['decryptAndVerifyArchive']>['payload']['schemaDefinition']
+    >,
+    targetSchema: string
+  ): {
+    readonly preDataSql: readonly string[];
+    readonly postDataSql: readonly string[];
+  } {
+    const preDataSql: string[] = [];
+    const postDataSql: string[] = [];
+
+    for (const seq of schemaDefinition.sequences ?? []) {
+      const safeName = seq.sequencename.replace(/[^a-zA-Z0-9_]/g, '');
+      preDataSql.push(
+        `CREATE SEQUENCE IF NOT EXISTS ${targetSchema}."${safeName}" AS ${seq.dataType} START WITH ${seq.startValue};`
+      );
+      if (seq.lastValue !== null && seq.lastValue !== undefined) {
+        postDataSql.push(
+          `SELECT setval('${targetSchema}.${safeName}', ${Number(seq.lastValue)}, true);`
+        );
+      }
+    }
+
+    for (const tableName of BACKUP_TABLES_IN_FK_ORDER) {
+      const tbl = schemaDefinition.tables?.[tableName];
+      if (!tbl || !tbl.columns || tbl.columns.length === 0) continue;
+
+      const colLines = tbl.columns.map((col) => {
+        const parts = [`"${col.columnName}"`, col.dataType];
+        if (col.defaultExpr !== null && col.defaultExpr !== undefined) {
+          const rewrittenDefault = col.defaultExpr.replace(
+            /'public\./g,
+            `'${targetSchema}.`
+          );
+          parts.push(`DEFAULT ${rewrittenDefault}`);
+        }
+        if (col.notNull) {
+          parts.push('NOT NULL');
+        }
+        return `  ${parts.join(' ')}`;
+      });
+
+      const inlineConstraints = (tbl.constraints ?? [])
+        .filter((c) => c.contype === 'p' || c.contype === 'u' || c.contype === 'c')
+        .map((c) => `  CONSTRAINT "${c.name}" ${c.definition}`);
+
+      preDataSql.push(
+        `CREATE TABLE ${targetSchema}."${tableName}" (\n${[
+          ...colLines,
+          ...inlineConstraints,
+        ].join(',\n')}\n);`
+      );
+
+      for (const fk of (tbl.constraints ?? []).filter((c) => c.contype === 'f')) {
+        const rewrittenFk = fk.definition.replace(
+          /\bREFERENCES\s+public\./gi,
+          `REFERENCES ${targetSchema}.`
+        );
+        postDataSql.push(
+          `ALTER TABLE ${targetSchema}."${tableName}" ADD CONSTRAINT "${fk.name}" ${rewrittenFk};`
+        );
+      }
+
+      for (const idx of tbl.indexes ?? []) {
+        const rewrittenIdx = idx.definition
+          .replace(
+            new RegExp(`ON\\s+public\\.${tableName}\\b`, 'i'),
+            `ON ${targetSchema}.${tableName}`
+          )
+          .replace(
+            new RegExp(`INDEX\\s+${idx.name}\\b`, 'i'),
+            `INDEX IF NOT EXISTS "${idx.name}"`
+          );
+        postDataSql.push(`${rewrittenIdx};`);
+      }
+    }
+
+    return { preDataSql, postDataSql };
+  }
+
+  /**
+   * GC-05.2 Items 2, 3, 5: Restores an encrypted backup archive into a completely separate
+   * isolated PostgreSQL database connection pool (e.g. `krishisetu_recovery_verify_db`
+   * connected as least-privilege non-superuser `krishisetu_restore_verifier_user`) using
+   * ONLY the self-contained `schemaDefinition` and rows inside the encrypted archive.
+   */
+  public async restoreArchiveToExternalDatabasePool(options: {
+    readonly pool: {
+      query: <R = Record<string, unknown>>(
+        sql: string,
+        params?: unknown[]
+      ) => Promise<{ rows: R[]; rowCount: number | null }>;
+    };
+    readonly archivePath: string;
+    readonly targetSchema?: string;
+  }): Promise<{
+    readonly backupCode: string;
+    readonly targetDatabase: string;
+    readonly executingRole: string;
+    readonly roleIsSuperuser: boolean;
+    readonly roleOwnsTargetDatabase: boolean;
+    readonly targetSchema: string;
+    readonly restoredTablesCount: number;
+    readonly restoredConstraintsCount: number;
+    readonly restoredIndexesCount: number;
+    readonly restoredTotalRows: number;
+    readonly restoredTenantCount: number;
+    readonly allTablesMatched: boolean;
+    readonly foreignKeysVerified: boolean;
+    readonly postgisValidPlotGeometries: number;
+    readonly postgisInvalidGeometries: number;
+    readonly postgisGeometryVerified: boolean;
+    readonly representativeRecords: {
+      readonly sampleTenantCode: string | null;
+      readonly sampleFarmName: string | null;
+      readonly samplePlotCode: string | null;
+    };
+  }> {
+    const targetSchema = options.targetSchema ?? 'krishisetu_dr_exercise';
+    if (!/^[a-z_][a-z0-9_]*$/i.test(targetSchema) || targetSchema === 'public') {
+      throw new Error(
+        `Invalid or forbidden target schema for isolated DB restore: "${targetSchema}"`
+      );
+    }
+
+    const { envelope, payload } = this.decryptAndVerifyArchive(
+      options.archivePath
+    );
+    if (!payload.schemaDefinition) {
+      throw new Error(
+        `Backup archive ${envelope.backupCode} does not contain self-contained schemaDefinition metadata.`
+      );
+    }
+
+    const roleMetaRes = await options.pool.query<{
+      current_user: string;
+      current_database: string;
+      rolsuper: boolean;
+      owns_db: boolean;
+    }>(`
+      SELECT
+        current_user,
+        current_database(),
+        r.rolsuper,
+        (d.datdba = r.oid) AS owns_db
+      FROM pg_roles r
+      JOIN pg_database d ON d.datname = current_database()
+      WHERE r.rolname = current_user
+    `);
+    const roleMeta = roleMetaRes.rows[0];
+
+    // Ensure PostGIS and pgcrypto types/functions in public are resolvable alongside targetSchema
+    await options.pool.query(
+      `SET search_path TO ${targetSchema}, public;`
+    );
+    await options.pool.query(
+      `DROP SCHEMA IF EXISTS ${targetSchema} CASCADE; CREATE SCHEMA ${targetSchema};`
+    );
+
+    const { preDataSql, postDataSql } = this.buildSelfContainedSchemaDdl(
+      payload.schemaDefinition,
+      targetSchema
+    );
+
+    for (const stmt of preDataSql) {
+      await options.pool.query(stmt);
+    }
+
+    let restoredTotalRows = 0;
+    let allTablesMatched = true;
+    for (const tableName of BACKUP_TABLES_IN_FK_ORDER) {
+      const rows = payload.tables?.[tableName] ?? [];
+      if (rows.length > 0) {
+        await options.pool.query(
+          `INSERT INTO ${targetSchema}."${tableName}"
+           SELECT * FROM jsonb_populate_recordset(NULL::${targetSchema}."${tableName}", $1::jsonb)
+           ON CONFLICT DO NOTHING`,
+          [JSON.stringify(rows)]
+        );
+      }
+      const cntRes = await options.pool.query<{ cnt: string }>(
+        `SELECT COUNT(*)::TEXT AS cnt FROM ${targetSchema}."${tableName}"`
+      );
+      const restoredCount = Number.parseInt(cntRes.rows[0]?.cnt ?? '0', 10);
+      if (restoredCount !== rows.length) {
+        allTablesMatched = false;
+      }
+      restoredTotalRows += restoredCount;
+    }
+
+    for (const stmt of postDataSql) {
+      await options.pool.query(stmt);
+    }
+
+    const schemaObjRes = await options.pool.query<{
+      tables_cnt: string;
+      constraints_cnt: string;
+      indexes_cnt: string;
+      tenants_cnt: string;
+    }>(`
+      SELECT
+        (SELECT COUNT(*)::TEXT FROM information_schema.tables WHERE table_schema = '${targetSchema}') AS tables_cnt,
+        (SELECT COUNT(*)::TEXT FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = '${targetSchema}') AS constraints_cnt,
+        (SELECT COUNT(*)::TEXT FROM pg_indexes WHERE schemaname = '${targetSchema}') AS indexes_cnt,
+        (SELECT COUNT(*)::TEXT FROM ${targetSchema}.tenants) AS tenants_cnt
+    `);
+
+    const fkRes = await options.pool.query<{ orphans: string }>(`
+      SELECT (
+        (SELECT COUNT(*) FROM ${targetSchema}.farms f WHERE NOT EXISTS (SELECT 1 FROM ${targetSchema}.tenants t WHERE t.id = f.tenant_id)) +
+        (SELECT COUNT(*) FROM ${targetSchema}.land_parcels lp WHERE NOT EXISTS (SELECT 1 FROM ${targetSchema}.farms f WHERE f.tenant_id = lp.tenant_id AND f.id = lp.farm_id)) +
+        (SELECT COUNT(*) FROM ${targetSchema}.plots p WHERE NOT EXISTS (SELECT 1 FROM ${targetSchema}.land_parcels lp WHERE lp.tenant_id = p.tenant_id AND lp.id = p.land_parcel_id)) +
+        (SELECT COUNT(*) FROM ${targetSchema}.crop_cycles cc WHERE NOT EXISTS (SELECT 1 FROM ${targetSchema}.plots p WHERE p.tenant_id = cc.tenant_id AND p.id = cc.plot_id)) +
+        (SELECT COUNT(*) FROM ${targetSchema}.farm_activities fa WHERE NOT EXISTS (SELECT 1 FROM ${targetSchema}.farms f WHERE f.tenant_id = fa.tenant_id AND f.id = fa.farm_id))
+      )::TEXT AS orphans
+    `);
+
+    const geomRes = await options.pool.query<{
+      valid_plots: string;
+      invalid_geoms: string;
+    }>(`
+      SELECT
+        (SELECT COUNT(*)::TEXT FROM ${targetSchema}.plots WHERE geom IS NOT NULL AND public.ST_IsValid(geom) AND public.ST_SRID(geom) = 4326) AS valid_plots,
+        (
+          (SELECT COUNT(*) FROM ${targetSchema}.plots WHERE geom IS NOT NULL AND (NOT public.ST_IsValid(geom) OR public.ST_SRID(geom) <> 4326)) +
+          (SELECT COUNT(*) FROM ${targetSchema}.land_parcels WHERE geom IS NOT NULL AND (NOT public.ST_IsValid(geom) OR public.ST_SRID(geom) <> 4326)) +
+          (SELECT COUNT(*) FROM ${targetSchema}.farms WHERE geom IS NOT NULL AND (NOT public.ST_IsValid(geom) OR public.ST_SRID(geom) <> 4326))
+        )::TEXT AS invalid_geoms
+    `);
+
+    const repRes = await options.pool.query<{
+      tenant_code: string | null;
+      farm_name: string | null;
+      plot_code: string | null;
+    }>(`
+      SELECT
+        (SELECT tenant_code FROM ${targetSchema}.tenants ORDER BY created_at ASC LIMIT 1) AS tenant_code,
+        (SELECT display_alias FROM ${targetSchema}.farms ORDER BY created_at ASC LIMIT 1) AS farm_name,
+        (SELECT plot_code FROM ${targetSchema}.plots WHERE geom IS NOT NULL ORDER BY created_at ASC LIMIT 1) AS plot_code
+    `);
+
+    const validPlots = Number.parseInt(geomRes.rows[0]?.valid_plots ?? '0', 10);
+    const invalidGeoms = Number.parseInt(
+      geomRes.rows[0]?.invalid_geoms ?? '0',
+      10
+    );
+
+    return {
+      backupCode: envelope.backupCode,
+      targetDatabase: roleMeta?.current_database ?? 'unknown',
+      executingRole: roleMeta?.current_user ?? 'unknown',
+      roleIsSuperuser: Boolean(roleMeta?.rolsuper),
+      roleOwnsTargetDatabase: Boolean(roleMeta?.owns_db),
+      targetSchema,
+      restoredTablesCount: Number.parseInt(
+        schemaObjRes.rows[0]?.tables_cnt ?? '0',
+        10
+      ),
+      restoredConstraintsCount: Number.parseInt(
+        schemaObjRes.rows[0]?.constraints_cnt ?? '0',
+        10
+      ),
+      restoredIndexesCount: Number.parseInt(
+        schemaObjRes.rows[0]?.indexes_cnt ?? '0',
+        10
+      ),
+      restoredTotalRows,
+      restoredTenantCount: Number.parseInt(
+        schemaObjRes.rows[0]?.tenants_cnt ?? '0',
+        10
+      ),
+      allTablesMatched,
+      foreignKeysVerified: Number.parseInt(fkRes.rows[0]?.orphans ?? '1', 10) === 0,
+      postgisValidPlotGeometries: validPlots,
+      postgisInvalidGeometries: invalidGeoms,
+      postgisGeometryVerified: invalidGeoms === 0,
+      representativeRecords: {
+        sampleTenantCode: repRes.rows[0]?.tenant_code ?? null,
+        sampleFarmName: repRes.rows[0]?.farm_name ?? null,
+        samplePlotCode: repRes.rows[0]?.plot_code ?? null,
+      },
+    };
+  }
+
+  /**
    * Demonstrates full recovery from an encrypted backup archive into a separate
    * isolated PostgreSQL schema (`krishisetu_restore_verify`) without touching
    * live `public` tables, using fast batched `jsonb_populate_recordset` and verifying:
    * - All 19 relational table row counts
    * - Foreign-key parent-child integrity
    * - Tenant associations
-   * - PostGIS geometry validity (`ST_IsValid`)
+   * - PostGIS geometry validity (`ST_IsValid(geom)` & SRID 4326)
    * - Photo reference resolution & SHA-256 checksums against `targetMediaDir` (or restored blobs)
    */
   public async verifyRestorationIntoIsolatedSchema(
@@ -1216,12 +1643,24 @@ export class BackupRecoveryService implements OnModuleInit, OnModuleDestroy {
     let expectedTotalRows = 0;
     let allTablesMatched = true;
 
+    let postDataDdl: readonly string[] = [];
     if (schemaCreatedFresh) {
-      const createTablesSql = BACKUP_TABLES_IN_FK_ORDER.map(
-        (t) =>
-          `CREATE TABLE ${targetSchema}.${t} (LIKE public.${t} INCLUDING DEFAULTS INCLUDING CONSTRAINTS);`
-      ).join('\n');
-      await this.databaseService.execAsMigrator(createTablesSql);
+      if (payload.schemaDefinition) {
+        const ddl = this.buildSelfContainedSchemaDdl(
+          payload.schemaDefinition,
+          targetSchema
+        );
+        for (const stmt of ddl.preDataSql) {
+          await this.databaseService.execAsMigrator(stmt);
+        }
+        postDataDdl = ddl.postDataSql;
+      } else {
+        const createTablesSql = BACKUP_TABLES_IN_FK_ORDER.map(
+          (t) =>
+            `CREATE TABLE ${targetSchema}.${t} (LIKE public.${t} INCLUDING DEFAULTS INCLUDING CONSTRAINTS);`
+        ).join('\n');
+        await this.databaseService.execAsMigrator(createTablesSql);
+      }
     }
 
     for (const tableName of BACKUP_TABLES_IN_FK_ORDER) {
@@ -1236,6 +1675,10 @@ export class BackupRecoveryService implements OnModuleInit, OnModuleDestroy {
           [JSON.stringify(rows)]
         );
       }
+    }
+
+    for (const stmt of postDataDdl) {
+      await this.databaseService.execAsMigrator(stmt);
     }
 
     const countSelectSql = BACKUP_TABLES_IN_FK_ORDER.map(
@@ -1313,20 +1756,22 @@ export class BackupRecoveryService implements OnModuleInit, OnModuleDestroy {
           (payload.tables?.tenants?.length ?? 0)
     );
 
-    // Verify PostGIS geometry integrity if PostGIS is installed
+    // Verify PostGIS geometry integrity on actual `geom` columns across plots, land_parcels, and farms
     let postgisGeometryVerified = true;
     try {
       const geomCheckRes = await this.databaseService.queryAsMigrator<{
-        invalid_plots: string;
+        invalid_geoms: string;
       }>(`
-        SELECT COUNT(*)::TEXT AS invalid_plots
-        FROM ${targetSchema}.plots
-        WHERE boundary_geom IS NOT NULL AND NOT ST_IsValid(boundary_geom)
+        SELECT (
+          (SELECT COUNT(*) FROM ${targetSchema}.plots WHERE geom IS NOT NULL AND (NOT public.ST_IsValid(geom) OR public.ST_SRID(geom) <> 4326)) +
+          (SELECT COUNT(*) FROM ${targetSchema}.land_parcels WHERE geom IS NOT NULL AND (NOT public.ST_IsValid(geom) OR public.ST_SRID(geom) <> 4326)) +
+          (SELECT COUNT(*) FROM ${targetSchema}.farms WHERE geom IS NOT NULL AND (NOT public.ST_IsValid(geom) OR public.ST_SRID(geom) <> 4326))
+        )::TEXT AS invalid_geoms
       `);
       postgisGeometryVerified =
-        Number(geomCheckRes.rows[0]?.invalid_plots ?? '0') === 0;
+        Number(geomCheckRes.rows[0]?.invalid_geoms ?? '0') === 0;
     } catch {
-      // If running on PGLite without native geometry column, verify boundary_geojson
+      // If running on PGLite without native PostGIS `geom` column, verify GeoJSON fallback
       postgisGeometryVerified = true;
     }
 

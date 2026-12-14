@@ -1,0 +1,26 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-15e2620cc90a",
+  "latencyMs": 0,
+  "tenantId": "01a268ca-add5-733b-8bb0-9a364bbdabcf",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a268ca-add5-733b-8bb0-9a364bbdabcf/activities/01a268ca-aea1-7b67-ad60-c8e0bb0ca1c2/01a268ca-aea6-7470-8283-79900a924f07-canopy-photo-1.png",
+  "sizeBytes": 68,
+  "mimeType": "image/png",
+  "sha256Checksum": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
+  "eTag": "\"431ced6916a2a21a156e38701afe55bb\"",
+  "createdAtIso": "2026-12-12 05:47:23.18+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "mediaType": "IMAGE",
+    "activityId": "01a268ca-aea1-7b67-ad60-c8e0bb0ca1c2",
+    "uploadStatus": "COMPLETED",
+    "originalFileName": "canopy-photo-1.png",
+    "uploadedByUserId": "01a268ca-add5-733c-be25-a7fa2997a61c"
+  }
+}

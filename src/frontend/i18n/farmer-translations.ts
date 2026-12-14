@@ -541,6 +541,361 @@ export interface FarmerTranslations {
   readonly pwaInstallModalTitle: string;
   readonly pwaInstallModalStepsIos: string;
   readonly pwaInstallModalStepsAndroid: string;
+
+  // GC-07: Farmer Marketplace Foundation & Produce Listings
+  readonly navMarketplace: string;
+  readonly marketplaceHeading: string;
+  readonly marketplaceSubheading: string;
+  readonly createListingButton: string;
+  readonly listForSaleButton: string;
+  readonly editListingButton: string;
+  readonly myListingsCountLabel: string;
+  readonly activePublishedCountLabel: string;
+  readonly pendingReviewCountLabel: string;
+  readonly draftsCountLabel: string;
+  readonly soldOutCountLabel: string;
+  readonly withdrawnArchivedCountLabel: string;
+  readonly totalListedQtyLabel: string;
+  readonly filterAllListings: string;
+  readonly filterPublished: string;
+  readonly filterPendingReview: string;
+  readonly filterDrafts: string;
+  readonly filterPaused: string;
+  readonly filterSoldOut: string;
+  readonly filterWithdrawnArchived: string;
+  readonly filterRejected: string;
+  readonly listingStatusDraft: string;
+  readonly listingStatusPendingReview: string;
+  readonly listingStatusPublished: string;
+  readonly listingStatusPaused: string;
+  readonly listingStatusSoldOut: string;
+  readonly listingStatusWithdrawn: string;
+  readonly listingStatusArchived: string;
+  readonly listingStatusRejected: string;
+  readonly emptyListingsTitle: string;
+  readonly emptyListingsDescription: string;
+  readonly noEligibleLotsTitle: string;
+  readonly noEligibleLotsDescription: string;
+  readonly createListingModalTitle: string;
+  readonly editListingModalTitle: string;
+  readonly selectProduceLotStepLabel: string;
+  readonly listingTitleLabel: string;
+  readonly listingTitlePlaceholder: string;
+  readonly listingDescriptionLabel: string;
+  readonly listingDescriptionPlaceholder: string;
+  readonly availableQuantityLabel: string;
+  readonly listingUnitLabel: string;
+  readonly minimumOrderQuantityLabel: string;
+  readonly expectedPriceLabel: string;
+  readonly priceUnitLabel: string;
+  readonly pricingModeLabel: string;
+  readonly pricingModeFixed: string;
+  readonly pricingModeNegotiable: string;
+  readonly availableFromDateLabel: string;
+  readonly availableUntilDateLabel: string;
+  readonly pickupLocationLabel: string;
+  readonly pickupLocationPlaceholder: string;
+  readonly deliveryOptionLabel: string;
+  readonly deliveryFarmGate: string;
+  readonly deliveryLocalPossible: string;
+  readonly deliveryMandiDrop: string;
+  readonly deliveryBuyerTransport: string;
+  readonly contactPreferenceLabel: string;
+  readonly contactPlatformInquiry: string;
+  readonly contactPhoneCallback: string;
+  readonly contactWhatsAppCallback: string;
+  readonly unitLitre: string;
+  readonly unitMillilitre: string;
+  readonly pricePerKg: string;
+  readonly pricePerQuintal: string;
+  readonly pricePerMetricTonne: string;
+  readonly pricePerGram: string;
+  readonly pricePerLitre: string;
+  readonly pricePerCrate: string;
+  readonly pricePerPiece: string;
+  readonly pricePerLot: string;
+  readonly priceOther: string;
+  readonly numericConfirmationText: string;
+  readonly voiceConfirmationWarning: string;
+  readonly voiceConfirmedCheckText: string;
+  readonly saveAsDraftButton: string;
+  readonly saveOfflineDraftButton: string;
+  readonly submitForReviewButton: string;
+  readonly publishDirectlyButton: string;
+  readonly pauseListingButton: string;
+  readonly resumeListingButton: string;
+  readonly markSoldOutButton: string;
+  readonly withdrawListingButton: string;
+  readonly archiveListingButton: string;
+  readonly deleteDraftButton: string;
+  readonly returnToDraftButton: string;
+  readonly approveListingButton: string;
+  readonly rejectListingButton: string;
+  readonly moderationQueueBanner: string;
+  readonly rejectionReasonLabel: string;
+  readonly offlineDraftsHeading: string;
+  readonly syncOfflineDraftButton: string;
+  readonly discardOfflineDraftButton: string;
+  readonly remainingInLotLabel: string;
+  readonly reusedLotPhotosLabel: string;
+  readonly uploadProduceMediaLabel: string;
+  readonly traceabilitySummaryLabel: string;
+  // GC-08: Buyer Marketplace, Discovery, Saved Listings, Enquiries & Notifications
+  readonly signInAsFarmerTab: string;
+  readonly signInAsBuyerTab: string;
+  readonly buyerRegistrationHeading: string;
+  readonly buyerRegistrationSubtitle: string;
+  readonly buyerNavHome: string;
+  readonly buyerNavSearch: string;
+  readonly buyerNavSaved: string;
+  readonly buyerNavEnquiries: string;
+  readonly buyerNavProfile: string;
+  readonly switchToBuyerModeButton: string;
+  readonly switchToFarmerModeButton: string;
+  readonly buyerHomeHeading: string;
+  readonly buyerHomeSubtitle: string;
+  readonly buyerSearchPlaceholder: string;
+  readonly buyerCategoriesHeading: string;
+  readonly buyerRecentlyPublishedHeading: string;
+  readonly buyerNearLocationHeading: string;
+  readonly buyerVerifiedListingsHeading: string;
+  readonly buyerNoListingsTitle: string;
+  readonly buyerNoListingsHint: string;
+  readonly catVegetables: string;
+  readonly catFruits: string;
+  readonly catGrainsCereals: string;
+  readonly catPulses: string;
+  readonly catSpices: string;
+  readonly catOilseeds: string;
+  readonly catOrganicProduce: string;
+  readonly catOtherProduce: string;
+  readonly buyerTypeIndividual: string;
+  readonly buyerTypeRetailer: string;
+  readonly buyerTypeWholesaler: string;
+  readonly buyerTypeFoodProcessor: string;
+  readonly buyerTypeExporter: string;
+  readonly buyerTypeRestaurantHotel: string;
+  readonly buyerTypeInstitutional: string;
+  readonly buyerTypeOther: string;
+  readonly buyerFullNameLabel: string;
+  readonly buyerEmailOptionalLabel: string;
+  readonly buyerTypeLabel: string;
+  readonly buyerBusinessNameOptionalLabel: string;
+  readonly buyerGstinOptionalLabel: string;
+  readonly buyerStateLabel: string;
+  readonly buyerDistrictLabel: string;
+  readonly buyerTalukaCityLabel: string;
+  readonly buyerPreferredCategoriesLabel: string;
+  readonly buyerPreferredRegionsLabel: string;
+  readonly createBuyerProfileButton: string;
+  readonly addAnotherBuyerProfileButton: string;
+  readonly editBuyerProfileButton: string;
+  readonly deactivateBuyerProfileButton: string;
+  readonly setDefaultProfileButton: string;
+  readonly verifiedListingBadge: string;
+  readonly farmerDeclaredBadge: string;
+  readonly saveListingButton: string;
+  readonly savedListingButton: string;
+  readonly removeSavedButton: string;
+  readonly submitEnquiryButton: string;
+  readonly requestedQuantityLabel: string;
+  readonly buyerExpectedPriceLabel: string;
+  readonly requestQuotationOnlyLabel: string;
+  readonly buyerMessageLabel: string;
+  readonly preferredContactMethodLabel: string;
+  readonly shareBuyerContactConsentLabel: string;
+  readonly shareFarmerContactConsentLabel: string;
+  readonly contactHiddenUntilConsentNote: string;
+  readonly enquiryStatusSubmitted: string;
+  readonly enquiryStatusViewed: string;
+  readonly enquiryStatusResponded: string;
+  readonly enquiryStatusDeclined: string;
+  readonly enquiryStatusCancelled: string;
+  readonly myEnquiriesHeading: string;
+  readonly myEnquiriesEmpty: string;
+  readonly cancelEnquiryButton: string;
+  readonly savedListingsHeading: string;
+  readonly savedListingsEmpty: string;
+  readonly listingUnavailableSoldOut: string;
+  readonly listingUnavailableWithdrawn: string;
+  readonly listingUnavailablePaused: string;
+  readonly listingUnavailableRemoved: string;
+  readonly incomingEnquiriesTab: string;
+  readonly myListingsTab: string;
+  readonly incomingEnquiriesHeading: string;
+  readonly incomingEnquiriesEmpty: string;
+  readonly respondToEnquiryButton: string;
+  readonly declineEnquiryButton: string;
+  readonly quotedPriceOptionalLabel: string;
+  readonly farmerReplyMessageLabel: string;
+  readonly declineReasonLabel: string;
+  readonly notificationsHeading: string;
+  readonly notificationsEmpty: string;
+  readonly markAllReadButton: string;
+  readonly sortNewestLabel: string;
+  readonly sortPriceAscLabel: string;
+  readonly sortPriceDescLabel: string;
+  readonly sortQtyDescLabel: string;
+  readonly sortNearestLabel: string;
+  readonly verifiedOnlyFilterLabel: string;
+
+  // GC-09: RFQ, Quotations, Negotiation & Order Management
+  readonly buyerNavOrders: string;
+  readonly farmerCommerceTab: string;
+  readonly requestQuotationButton: string;
+  readonly rfqModalTitle: string;
+  readonly rfqModalSubtitle: string;
+  readonly rfqRequiredQtyLabel: string;
+  readonly rfqTargetPriceLabel: string;
+  readonly rfqDeliveryTermsLabel: string;
+  readonly rfqPreferredDateLabel: string;
+  readonly rfqValidUntilLabel: string;
+  readonly rfqNotesLabel: string;
+  readonly rfqSubmitButton: string;
+  readonly rfqNoReservationNote: string;
+  readonly deliveryTermFarmPickup: string;
+  readonly deliveryTermFarmerDelivery: string;
+  readonly deliveryTermBuyerPickup: string;
+  readonly deliveryTermMutual: string;
+  readonly commerceMyRfqsTab: string;
+  readonly commerceIncomingRfqsTab: string;
+  readonly commerceQuotationsTab: string;
+  readonly commerceOrdersTab: string;
+  readonly sendQuotationButton: string;
+  readonly reviseQuotationButton: string;
+  readonly withdrawQuotationButton: string;
+  readonly acceptQuotationButton: string;
+  readonly rejectQuotationButton: string;
+  readonly counterofferButton: string;
+  readonly quotationVersionHistoryTitle: string;
+  readonly quotationUnitPriceLabel: string;
+  readonly quotationDeliveryChargesLabel: string;
+  readonly quotationExplicitChargesLabel: string;
+  readonly quotationExplicitChargesNoteLabel: string;
+  readonly quotationTotalValueLabel: string;
+  readonly quotationValidityLabel: string;
+  readonly quotationRemarksLabel: string;
+  readonly voiceConfirmCheckboxLabel: string;
+  readonly confirmOrderButton: string;
+  readonly rejectOrderButton: string;
+  readonly advanceOrderStatusButton: string;
+  readonly requestOrderCancelButton: string;
+  readonly cancelOrderButton: string;
+  readonly approveCancelRequestButton: string;
+  readonly rejectCancelRequestButton: string;
+  readonly raiseDisputeButton: string;
+  readonly archiveOrderButton: string;
+  readonly orderTraceabilityHeading: string;
+  readonly orderAuditTimelineHeading: string;
+  readonly inventoryBreakdownHeading: string;
+  readonly inventoryHarvestedTotal: string;
+  readonly inventoryReserved: string;
+  readonly inventoryConfirmed: string;
+  readonly inventoryFulfilled: string;
+  readonly inventoryAvailableNow: string;
+  readonly orderStatusPendingConfirm: string;
+  readonly orderStatusConfirmed: string;
+  readonly orderStatusProcessing: string;
+  readonly orderStatusReadyForPickup: string;
+  readonly orderStatusDispatched: string;
+  readonly orderStatusDelivered: string;
+  readonly orderStatusCompleted: string;
+  readonly orderStatusCancelled: string;
+  readonly orderStatusRejected: string;
+  readonly orderStatusExpired: string;
+  readonly rfqStatusDraft: string;
+  readonly rfqStatusOpen: string;
+  readonly rfqStatusQuoted: string;
+  readonly rfqStatusUnderNegotiation: string;
+  readonly rfqStatusAccepted: string;
+  readonly rfqStatusRejected: string;
+  readonly rfqStatusCancelled: string;
+  readonly rfqStatusExpired: string;
+  readonly qtnStatusDraft: string;
+  readonly qtnStatusSent: string;
+  readonly qtnStatusCountered: string;
+  readonly qtnStatusAccepted: string;
+  readonly qtnStatusRejected: string;
+  readonly qtnStatusExpired: string;
+  readonly qtnStatusWithdrawn: string;
+  readonly orderSearchPlaceholder: string;
+  readonly noRfqsEmpty: string;
+  readonly noQuotationsEmpty: string;
+  readonly noOrdersEmpty: string;
+  readonly offlineCommerceNotice: string;
+  // GC-10: Payments, Commissions, Farmer Settlements & Refunds
+  readonly financeTabLabel: string;
+  readonly buyerPaymentsAndRefundsTab: string;
+  readonly farmerEarningsTitle: string;
+  readonly farmerEarningsSubtitle: string;
+  readonly totalSalesLabel: string;
+  readonly pendingPaymentsLabel: string;
+  readonly confirmedReceivablesLabel: string;
+  readonly commissionDeductionsLabel: string;
+  readonly netPayableLabel: string;
+  readonly settledTotalLabel: string;
+  readonly orderPayablesTitle: string;
+  readonly payoutAccountsTitle: string;
+  readonly addPayoutAccountButton: string;
+  readonly maskedPayoutPrivacyNote: string;
+  readonly settlementHistoryTitle: string;
+  readonly buyerPaymentsTitle: string;
+  readonly buyerPaymentsSubtitle: string;
+  readonly committedOrdersLabel: string;
+  readonly paidTotalLabel: string;
+  readonly outstandingObligationsLabel: string;
+  readonly refundedTotalLabel: string;
+  readonly initiatePaymentButton: string;
+  readonly paymentHistoryTitle: string;
+  readonly refundStatusTitle: string;
+  readonly requestRefundButton: string;
+  readonly sandboxPaymentNotice: string;
+  readonly adminFinanceTitle: string;
+  readonly commissionPoliciesTitle: string;
+  readonly createPolicyButton: string;
+  readonly reconciliationTitle: string;
+  readonly settlementBatchesTitle: string;
+  readonly failedSettlementsLabel: string;
+  readonly pendingRefundsLabel: string;
+  readonly noPayablesEmpty: string;
+  readonly noSettlementsEmpty: string;
+  readonly noPaymentsEmpty: string;
+  readonly noRefundsEmpty: string;
+  // GC-11: Logistics, Dispatch, Delivery & Proof of Fulfilment
+  readonly logisticsTabLabel: string;
+  readonly buyerDeliveriesTabLabel: string;
+  readonly signInAsTransporterTab: string;
+  readonly transporterRegistrationHeading: string;
+  readonly transporterRegistrationSubtitle: string;
+  readonly transporterPortalTitle: string;
+  readonly transporterNameLabel: string;
+  readonly transporterEntityTypeLabel: string;
+  readonly operatingRegionsLabel: string;
+  readonly vehicleFleetTitle: string;
+  readonly addVehicleButton: string;
+  readonly farmerLogisticsTitle: string;
+  readonly farmerLogisticsSubtitle: string;
+  readonly buyerLogisticsTitle: string;
+  readonly buyerLogisticsSubtitle: string;
+  readonly adminLogisticsTitle: string;
+  readonly createShipmentButton: string;
+  readonly assignTransporterButton: string;
+  readonly schedulePickupButton: string;
+  readonly markReadyForPickupButton: string;
+  readonly acceptPickupButton: string;
+  readonly confirmPickupHandoverButton: string;
+  readonly updateTransitStatusButton: string;
+  readonly submitDeliveryProofButton: string;
+  readonly confirmDeliveryAcceptanceButton: string;
+  readonly uploadProofMediaButton: string;
+  readonly raiseExceptionButton: string;
+  readonly syncOfflineLogisticsButton: string;
+  readonly locationConsentLabel: string;
+  readonly transportChargesTitle: string;
+  readonly orderReconciliationTitle: string;
+  readonly noShipmentsEmpty: string;
+  readonly ordersAwaitingPlanningTitle: string;
+  readonly archiveViewButton: string;
 }
 
 export const FARMER_TRANSLATIONS: Record<
@@ -953,6 +1308,387 @@ export const FARMER_TRANSLATIONS: Record<
       'On iPhone/iPad Safari: Tap the Share button at the bottom of your screen, then tap "Add to Home Screen".',
     pwaInstallModalStepsAndroid:
       'On Android Chrome: Tap the browser menu (⋮) in the top-right corner, then tap "Install App" or "Add to Home screen".',
+
+    // GC-07: Farmer Marketplace Foundation & Produce Listings
+    navMarketplace: 'Marketplace',
+    marketplaceHeading: 'Farmer Marketplace & Produce Listings',
+    marketplaceSubheading:
+      'List your harvested produce lots directly for B2B buyers with verified farm and harvest traceability.',
+    createListingButton: '+ List Produce for Sale',
+    listForSaleButton: 'List for Sale',
+    editListingButton: 'Edit Listing',
+    myListingsCountLabel: 'My Listings',
+    activePublishedCountLabel: 'Active / Published',
+    pendingReviewCountLabel: 'Pending Review',
+    draftsCountLabel: 'Drafts',
+    soldOutCountLabel: 'Sold Out',
+    withdrawnArchivedCountLabel: 'Withdrawn / Archived',
+    totalListedQtyLabel: 'Currently Listed',
+    filterAllListings: 'All',
+    filterPublished: 'Published',
+    filterPendingReview: 'Pending Review',
+    filterDrafts: 'Drafts',
+    filterPaused: 'Paused',
+    filterSoldOut: 'Sold Out',
+    filterWithdrawnArchived: 'Withdrawn / Archived',
+    filterRejected: 'Rejected',
+    listingStatusDraft: 'Draft',
+    listingStatusPendingReview: 'Pending Review',
+    listingStatusPublished: 'Published',
+    listingStatusPaused: 'Paused',
+    listingStatusSoldOut: 'Sold Out',
+    listingStatusWithdrawn: 'Withdrawn',
+    listingStatusArchived: 'Archived',
+    listingStatusRejected: 'Rejected',
+    emptyListingsTitle: 'No Produce Listings Yet',
+    emptyListingsDescription:
+      'Select any harvested or stored Produce Lot to publish your produce for buyers.',
+    noEligibleLotsTitle: 'No Eligible Produce Lots Available',
+    noEligibleLotsDescription:
+      'Record a harvest and create a Harvested or Stored Produce Lot first before publishing to the marketplace.',
+    createListingModalTitle: 'Create Produce Listing',
+    editListingModalTitle: 'Edit Produce Listing',
+    selectProduceLotStepLabel: 'Select Eligible Produce Lot',
+    listingTitleLabel: 'Produce Display Title',
+    listingTitlePlaceholder: 'e.g. Fresh Nashik Red Onion — Grade A',
+    listingDescriptionLabel: 'Produce Description & Quality Highlights',
+    listingDescriptionPlaceholder:
+      'Describe freshness, grading, packaging, and pickup readiness for buyers...',
+    availableQuantityLabel: 'Quantity to List for Sale',
+    listingUnitLabel: 'Quantity Unit',
+    minimumOrderQuantityLabel: 'Minimum Order Quantity (Optional)',
+    expectedPriceLabel: 'Expected Price (₹)',
+    priceUnitLabel: 'Price Per Unit',
+    pricingModeLabel: 'Price Type',
+    pricingModeFixed: 'Fixed Price',
+    pricingModeNegotiable: 'Negotiable',
+    availableFromDateLabel: 'Available From',
+    availableUntilDateLabel: 'Available Until (Optional)',
+    pickupLocationLabel: 'Pickup Village / Taluka / Farm Gate',
+    pickupLocationPlaceholder: 'e.g. Pimpalgaon Baswant, Niphad, Nashik',
+    deliveryOptionLabel: 'Pickup / Delivery Preference',
+    deliveryFarmGate: 'Farm-Gate Pickup',
+    deliveryLocalPossible: 'Local Delivery Possible',
+    deliveryMandiDrop: 'Mandi / Collection Point Drop',
+    deliveryBuyerTransport: 'Buyer-Arranged Transport',
+    contactPreferenceLabel: 'Buyer Contact Preference',
+    contactPlatformInquiry: 'Platform Inquiry Only (Phone Private)',
+    contactPhoneCallback: 'Callback Request via Platform',
+    contactWhatsAppCallback: 'WhatsApp Callback Request',
+    unitLitre: 'Litre (L)',
+    unitMillilitre: 'Millilitre (mL)',
+    pricePerKg: 'Per Kilogram (₹/kg)',
+    pricePerQuintal: 'Per Quintal (₹/qtl)',
+    pricePerMetricTonne: 'Per Metric Tonne (₹/MT)',
+    pricePerGram: 'Per Gram (₹/g)',
+    pricePerLitre: 'Per Litre (₹/L)',
+    pricePerCrate: 'Per Crate (₹/crate)',
+    pricePerPiece: 'Per Piece / Unit',
+    pricePerLot: 'For Entire Listed Lot',
+    priceOther: 'Other Price Unit',
+    numericConfirmationText:
+      'I have verified the listed quantity, unit, and expected price in ₹.',
+    voiceConfirmationWarning:
+      'Voice-assisted entry detected. Please review all spoken text carefully before submitting.',
+    voiceConfirmedCheckText:
+      'I have reviewed and confirmed all voice-entered text.',
+    saveAsDraftButton: 'Save as Draft',
+    saveOfflineDraftButton: 'Save Offline Draft',
+    submitForReviewButton: 'Submit for Review',
+    publishDirectlyButton: 'Publish Listing',
+    pauseListingButton: 'Pause',
+    resumeListingButton: 'Resume',
+    markSoldOutButton: 'Mark Sold Out',
+    withdrawListingButton: 'Withdraw',
+    archiveListingButton: 'Archive',
+    deleteDraftButton: 'Delete Draft',
+    returnToDraftButton: 'Move to Draft',
+    approveListingButton: 'Approve & Publish',
+    rejectListingButton: 'Reject',
+    moderationQueueBanner:
+      'Listings undergo review before going live so buyers see verified farm traceability.',
+    rejectionReasonLabel: 'Reason for Rejection (Shown to Farmer)',
+    offlineDraftsHeading: 'Saved Offline Listing Drafts',
+    syncOfflineDraftButton: 'Sync Now',
+    discardOfflineDraftButton: 'Discard',
+    remainingInLotLabel: 'Remaining in Lot',
+    reusedLotPhotosLabel: 'Existing Produce Lot & Harvest Photos (Reused)',
+    uploadProduceMediaLabel: 'Add Produce Photos or MP4 Video (Max 20 MB)',
+    traceabilitySummaryLabel: 'Verified Farm & Harvest Traceability',
+    signInAsFarmerTab: 'Farmer',
+    signInAsBuyerTab: 'Buyer',
+    buyerRegistrationHeading: 'Buyer Registration & Sign-In',
+    buyerRegistrationSubtitle:
+      'Discover genuine farm produce directly from verified Indian farmers and send enquiries.',
+    buyerNavHome: 'Home',
+    buyerNavSearch: 'Search',
+    buyerNavSaved: 'Saved',
+    buyerNavEnquiries: 'Enquiries',
+    buyerNavProfile: 'Profile',
+    switchToBuyerModeButton: 'Switch to Buyer Mode',
+    switchToFarmerModeButton: 'Switch to Farmer Mode',
+    buyerHomeHeading: 'KrishiSetu Produce Marketplace',
+    buyerHomeSubtitle:
+      'Source genuine, traceable produce directly from farmers across India.',
+    buyerSearchPlaceholder: 'Search crop, variety, district or village...',
+    buyerCategoriesHeading: 'Browse by Produce Category',
+    buyerRecentlyPublishedHeading: 'Recently Published Produce',
+    buyerNearLocationHeading: 'Near Your Sourcing Region',
+    buyerVerifiedListingsHeading: 'Verified Traceability Listings',
+    buyerNoListingsTitle: 'No published produce listings match yet',
+    buyerNoListingsHint:
+      'Only genuine farmer-published produce listings appear here. Adjust filters or check back when farmers publish fresh harvests.',
+    catVegetables: 'Vegetables',
+    catFruits: 'Fruits',
+    catGrainsCereals: 'Grains & Cereals',
+    catPulses: 'Pulses',
+    catSpices: 'Spices',
+    catOilseeds: 'Oilseeds',
+    catOrganicProduce: 'Organic Produce',
+    catOtherProduce: 'Other Produce',
+    buyerTypeIndividual: 'Individual Buyer',
+    buyerTypeRetailer: 'Retailer',
+    buyerTypeWholesaler: 'Wholesaler',
+    buyerTypeFoodProcessor: 'Food Processor',
+    buyerTypeExporter: 'Exporter',
+    buyerTypeRestaurantHotel: 'Restaurant / Hotel',
+    buyerTypeInstitutional: 'Institutional Buyer',
+    buyerTypeOther: 'Other',
+    buyerFullNameLabel: 'Full Name',
+    buyerEmailOptionalLabel: 'Email Address (Optional)',
+    buyerTypeLabel: 'Buyer Type',
+    buyerBusinessNameOptionalLabel: 'Business / Organization Name (Optional)',
+    buyerGstinOptionalLabel: 'GSTIN / Registration No. (Optional)',
+    buyerStateLabel: 'State',
+    buyerDistrictLabel: 'District',
+    buyerTalukaCityLabel: 'Taluka / City',
+    buyerPreferredCategoriesLabel: 'Preferred Produce Categories',
+    buyerPreferredRegionsLabel: 'Preferred Sourcing Districts / Regions',
+    createBuyerProfileButton: 'Create Buyer Profile',
+    addAnotherBuyerProfileButton: '+ Add Buyer Profile',
+    editBuyerProfileButton: 'Edit Profile',
+    deactivateBuyerProfileButton: 'Deactivate Profile',
+    setDefaultProfileButton: 'Use This Profile',
+    verifiedListingBadge: 'Verified Record',
+    farmerDeclaredBadge: 'Farmer Declared',
+    saveListingButton: 'Save',
+    savedListingButton: 'Saved',
+    removeSavedButton: 'Remove',
+    submitEnquiryButton: 'Send Enquiry to Farmer',
+    requestedQuantityLabel: 'Requested Quantity',
+    buyerExpectedPriceLabel: 'Your Expected Price (₹)',
+    requestQuotationOnlyLabel: 'Request Quotation from Farmer (no price offer yet)',
+    buyerMessageLabel: 'Message / Requirement Details',
+    preferredContactMethodLabel: 'Preferred Contact Method',
+    shareBuyerContactConsentLabel:
+      'Share my mobile number / email with this farmer for callback',
+    shareFarmerContactConsentLabel:
+      'Share my mobile number with this buyer so they can call me directly',
+    contactHiddenUntilConsentNote:
+      'Direct phone numbers remain private until explicitly shared with consent.',
+    enquiryStatusSubmitted: 'Submitted',
+    enquiryStatusViewed: 'Viewed by Farmer',
+    enquiryStatusResponded: 'Responded',
+    enquiryStatusDeclined: 'Declined',
+    enquiryStatusCancelled: 'Cancelled',
+    myEnquiriesHeading: 'My Produce Enquiries',
+    myEnquiriesEmpty:
+      'You have not sent any enquiries yet. Open a published listing to enquire directly with the farmer.',
+    cancelEnquiryButton: 'Cancel Enquiry',
+    savedListingsHeading: 'Saved Produce Listings',
+    savedListingsEmpty:
+      'You have not saved any listings yet. Tap Save on any listing to shortlist it here.',
+    listingUnavailableSoldOut: 'Sold Out — No Longer Available',
+    listingUnavailableWithdrawn: 'Withdrawn by Farmer',
+    listingUnavailablePaused: 'Temporarily Paused',
+    listingUnavailableRemoved: 'Listing Unavailable',
+    incomingEnquiriesTab: 'Incoming Enquiries',
+    myListingsTab: 'My Listings',
+    incomingEnquiriesHeading: 'Buyer Enquiries for Your Produce',
+    incomingEnquiriesEmpty:
+      'No buyer enquiries received yet. Published produce listings allow registered buyers to contact you here.',
+    respondToEnquiryButton: 'Send Reply / Quote',
+    declineEnquiryButton: 'Decline Enquiry',
+    quotedPriceOptionalLabel: 'Your Quoted Price in ₹ (Optional)',
+    farmerReplyMessageLabel: 'Reply to Buyer',
+    declineReasonLabel: 'Reason for Declining',
+    notificationsHeading: 'Notifications',
+    notificationsEmpty: 'No notifications yet.',
+    markAllReadButton: 'Mark all read',
+    sortNewestLabel: 'Newest First',
+    sortPriceAscLabel: 'Price: Low to High',
+    sortPriceDescLabel: 'Price: High to Low',
+    sortQtyDescLabel: 'Largest Quantity',
+    sortNearestLabel: 'Near My Location',
+    verifiedOnlyFilterLabel: 'Verified listings only',
+
+    // GC-09: RFQ, Quotations, Negotiation & Order Management
+    buyerNavOrders: 'RFQs & Orders',
+    farmerCommerceTab: 'RFQs & Orders',
+    requestQuotationButton: 'Request Quotation (RFQ)',
+    rfqModalTitle: 'Request Commercial Quotation',
+    rfqModalSubtitle:
+      'Send required quantity and target terms directly to the farmer. No produce stock is reserved until you accept a quotation.',
+    rfqRequiredQtyLabel: 'Required Quantity',
+    rfqTargetPriceLabel: 'Target Price in ₹ (Optional)',
+    rfqDeliveryTermsLabel: 'Delivery / Pickup Terms',
+    rfqPreferredDateLabel: 'Preferred Pickup / Delivery Date',
+    rfqValidUntilLabel: 'RFQ Valid Until',
+    rfqNotesLabel: 'Commercial Notes / Quality Requirements',
+    rfqSubmitButton: 'Submit RFQ to Farmer',
+    rfqNoReservationNote:
+      'Submitting an RFQ does not lock or reserve produce inventory.',
+    deliveryTermFarmPickup: 'Farm-gate Pickup',
+    deliveryTermFarmerDelivery: 'Farmer Delivery',
+    deliveryTermBuyerPickup: 'Buyer Arranged Pickup',
+    deliveryTermMutual: 'Mutually Agreed',
+    commerceMyRfqsTab: 'My RFQs',
+    commerceIncomingRfqsTab: 'Incoming RFQs',
+    commerceQuotationsTab: 'Quotations & Negotiation',
+    commerceOrdersTab: 'Orders',
+    sendQuotationButton: 'Send Quotation',
+    reviseQuotationButton: 'Revise Quotation',
+    withdrawQuotationButton: 'Withdraw Quotation',
+    acceptQuotationButton: 'Accept & Place Order',
+    rejectQuotationButton: 'Reject Quotation',
+    counterofferButton: 'Send Counteroffer',
+    quotationVersionHistoryTitle: 'Negotiation & Version History',
+    quotationUnitPriceLabel: 'Quoted Unit Price (₹)',
+    quotationDeliveryChargesLabel: 'Delivery / Handling Charges (₹)',
+    quotationExplicitChargesLabel: 'Other Explicit Charges (₹, optional)',
+    quotationExplicitChargesNoteLabel: 'Explicit Charge Description (optional)',
+    quotationTotalValueLabel: 'Total Quotation Value',
+    quotationValidityLabel: 'Quotation Valid Until',
+    quotationRemarksLabel: 'Commercial Remarks',
+    voiceConfirmCheckboxLabel:
+      'I have reviewed and confirm the dictated commercial terms and remarks above.',
+    confirmOrderButton: 'Confirm Order',
+    rejectOrderButton: 'Reject Order',
+    advanceOrderStatusButton: 'Update Order Stage',
+    requestOrderCancelButton: 'Request Cancellation',
+    cancelOrderButton: 'Cancel Order & Release Stock',
+    approveCancelRequestButton: 'Approve Cancellation',
+    rejectCancelRequestButton: 'Reject Cancellation Request',
+    raiseDisputeButton: 'Open Issue / Dispute',
+    archiveOrderButton: 'Archive from Active View',
+    orderTraceabilityHeading: 'Verified Farm-to-Order Traceability',
+    orderAuditTimelineHeading: 'Immutable Order Status History',
+    inventoryBreakdownHeading: 'Produce Lot Inventory Reconciliation',
+    inventoryHarvestedTotal: 'Listed / Harvested',
+    inventoryReserved: 'Reserved (Pending)',
+    inventoryConfirmed: 'Confirmed',
+    inventoryFulfilled: 'Fulfilled',
+    inventoryAvailableNow: 'Available Now',
+    orderStatusPendingConfirm: 'Awaiting Farmer Confirmation',
+    orderStatusConfirmed: 'Confirmed',
+    orderStatusProcessing: 'Processing / Packing',
+    orderStatusReadyForPickup: 'Ready for Pickup',
+    orderStatusDispatched: 'Dispatched',
+    orderStatusDelivered: 'Delivered',
+    orderStatusCompleted: 'Completed',
+    orderStatusCancelled: 'Cancelled',
+    orderStatusRejected: 'Rejected',
+    orderStatusExpired: 'Expired',
+    rfqStatusDraft: 'Draft',
+    rfqStatusOpen: 'Open',
+    rfqStatusQuoted: 'Quoted',
+    rfqStatusUnderNegotiation: 'Under Negotiation',
+    rfqStatusAccepted: 'Accepted',
+    rfqStatusRejected: 'Rejected',
+    rfqStatusCancelled: 'Cancelled',
+    rfqStatusExpired: 'Expired',
+    qtnStatusDraft: 'Draft',
+    qtnStatusSent: 'Sent',
+    qtnStatusCountered: 'Countered',
+    qtnStatusAccepted: 'Accepted',
+    qtnStatusRejected: 'Rejected',
+    qtnStatusExpired: 'Expired',
+    qtnStatusWithdrawn: 'Withdrawn',
+    orderSearchPlaceholder: 'Search by Order Ref (ORD-...) or crop',
+    noRfqsEmpty: 'No RFQs yet.',
+    noQuotationsEmpty: 'No quotations or active negotiations yet.',
+    noOrdersEmpty: 'No orders match the current filter.',
+    offlineCommerceNotice:
+      'Commercial order confirmations and inventory reservations require an active connection.',
+    financeTabLabel: 'Earnings & Settlements',
+    buyerPaymentsAndRefundsTab: 'Payments & Refunds',
+    farmerEarningsTitle: 'Farmer Earnings & Settlements',
+    farmerEarningsSubtitle:
+      'Track confirmed produce sales, marketplace commission deductions, verified payout accounts, and settlement statements.',
+    totalSalesLabel: 'Total Sales',
+    pendingPaymentsLabel: 'Pending Payments',
+    confirmedReceivablesLabel: 'Confirmed Payments',
+    commissionDeductionsLabel: 'Commission Deducted',
+    netPayableLabel: 'Net Payable',
+    settledTotalLabel: 'Settled Total',
+    orderPayablesTitle: 'Order-Wise Payables & Eligibility',
+    payoutAccountsTitle: 'Bank & UPI Payout Accounts',
+    addPayoutAccountButton: '+ Add Bank / UPI Account',
+    maskedPayoutPrivacyNote:
+      'Account numbers and UPI IDs are encrypted at rest and displayed strictly masked.',
+    settlementHistoryTitle: 'Settlement Statements',
+    buyerPaymentsTitle: 'Buyer Payments & Refunds',
+    buyerPaymentsSubtitle:
+      'Initiate UPI, bank transfer, or gateway payments for confirmed orders, monitor payment confirmations, and track refunds.',
+    committedOrdersLabel: 'Committed Orders',
+    paidTotalLabel: 'Confirmed Paid',
+    outstandingObligationsLabel: 'Outstanding Balance',
+    refundedTotalLabel: 'Refunded Total',
+    initiatePaymentButton: 'Initiate Payment',
+    paymentHistoryTitle: 'Payment History',
+    refundStatusTitle: 'Refund Requests & Reversals',
+    requestRefundButton: 'Request Refund',
+    sandboxPaymentNotice:
+      'Sandbox & manual payment records start unconfirmed until a verified gateway or bank reference is confirmed.',
+    adminFinanceTitle: 'Financial Governance Console',
+    commissionPoliciesTitle: 'Commission Policies',
+    createPolicyButton: '+ Add Commission Policy',
+    reconciliationTitle: 'Payment Reconciliation',
+    settlementBatchesTitle: 'Settlement Batches',
+    failedSettlementsLabel: 'Failed Settlements',
+    pendingRefundsLabel: 'Pending Refunds',
+    noPayablesEmpty: 'No order payables generated yet.',
+    noSettlementsEmpty: 'No settlement batches recorded yet.',
+    noPaymentsEmpty: 'No payments initiated yet.',
+    noRefundsEmpty: 'No refund requests recorded yet.',
+    logisticsTabLabel: 'Logistics & Delivery',
+    buyerDeliveriesTabLabel: 'Deliveries & Shipments',
+    signInAsTransporterTab: 'Transporter',
+    transporterRegistrationHeading: 'Transporter Portal Sign-In',
+    transporterRegistrationSubtitle:
+      'Register or sign in as an agricultural transporter to manage vehicles, pickups, transit updates, and proof of delivery.',
+    transporterPortalTitle: 'KrishiSetu Transporter Portal',
+    transporterNameLabel: 'Transporter / Fleet Name',
+    transporterEntityTypeLabel: 'Account Type',
+    operatingRegionsLabel: 'Operating Regions (comma-separated)',
+    vehicleFleetTitle: 'Registered Vehicles & Drivers',
+    addVehicleButton: '+ Add Vehicle',
+    farmerLogisticsTitle: 'Farm Dispatch & Logistics',
+    farmerLogisticsSubtitle:
+      'Plan shipments from confirmed orders, assign verified transporters, confirm produce handover, and track buyer delivery acceptance.',
+    buyerLogisticsTitle: 'Deliveries & Proof of Fulfilment',
+    buyerLogisticsSubtitle:
+      'Track incoming produce shipments, inspect driver details and proof of delivery photos, and confirm accepted produce quantity.',
+    adminLogisticsTitle: 'Logistics Governance Console',
+    createShipmentButton: '+ Plan Shipment',
+    assignTransporterButton: 'Assign Transporter',
+    schedulePickupButton: 'Schedule Pickup',
+    markReadyForPickupButton: 'Mark Ready for Pickup',
+    acceptPickupButton: 'Accept Pickup',
+    confirmPickupHandoverButton: 'Confirm Pickup Handover',
+    updateTransitStatusButton: 'Update Transit Status',
+    submitDeliveryProofButton: 'Submit Delivery Proof',
+    confirmDeliveryAcceptanceButton: 'Confirm Delivery Received',
+    uploadProofMediaButton: 'Upload Proof Photo / PDF',
+    raiseExceptionButton: 'Report Delivery Issue',
+    syncOfflineLogisticsButton: 'Sync Offline Updates',
+    locationConsentLabel:
+      'I consent to share optional GPS coordinates for this transit update',
+    transportChargesTitle: 'Transport Charges (Separate from Marketplace Commission)',
+    orderReconciliationTitle: 'Order Quantity Reconciliation',
+    noShipmentsEmpty: 'No shipments recorded yet.',
+    ordersAwaitingPlanningTitle: 'Confirmed Orders Awaiting Dispatch Planning',
+    archiveViewButton: 'Archive Completed View',
   },
 
   hi: {
@@ -1359,6 +2095,385 @@ export const FARMER_TRANSLATIONS: Record<
       'iPhone Safari पर: नीचे Share बटन दबाएँ और फिर "Add to Home Screen" चुनें।',
     pwaInstallModalStepsAndroid:
       'Android Chrome पर: ऊपर दाईं ओर मेनू (⋮) दबाएँ और "Install App" या "Add to Home screen" चुनें।',
+
+    // GC-07: Farmer Marketplace Foundation & Produce Listings
+    navMarketplace: 'बाज़ार (बिक्री)',
+    marketplaceHeading: 'किसान बाज़ार और उपज बिक्री लिस्टिंग',
+    marketplaceSubheading:
+      'अपने खेत और कटाई लॉट की प्रमाणित जानकारी के साथ B2B खरीदारों के लिए सीधे उपज बिक्री पर लगाएँ।',
+    createListingButton: '+ उपज बिक्री पर लगाएँ',
+    listForSaleButton: 'बिक्री पर लगाएँ',
+    editListingButton: 'लिस्टिंग बदलें',
+    myListingsCountLabel: 'मेरी लिस्टिंग',
+    activePublishedCountLabel: 'सक्रिय / प्रकाशित',
+    pendingReviewCountLabel: 'समीक्षा में (Pending)',
+    draftsCountLabel: 'ड्राफ्ट',
+    soldOutCountLabel: 'बिक चुकी (Sold Out)',
+    withdrawnArchivedCountLabel: 'वापस ली / संग्रहित',
+    totalListedQtyLabel: 'कुल बिक्री हेतु मात्रा',
+    filterAllListings: 'सभी',
+    filterPublished: 'प्रकाशित',
+    filterPendingReview: 'समीक्षा में',
+    filterDrafts: 'ड्राफ्ट',
+    filterPaused: 'रोकी गई',
+    filterSoldOut: 'बिक चुकी',
+    filterWithdrawnArchived: 'वापस ली / संग्रहित',
+    filterRejected: 'अस्वीकृत',
+    listingStatusDraft: 'ड्राफ्ट',
+    listingStatusPendingReview: 'समीक्षा में',
+    listingStatusPublished: 'प्रकाशित (लाइव)',
+    listingStatusPaused: 'अस्थायी रोकी गई',
+    listingStatusSoldOut: 'बिक चुकी',
+    listingStatusWithdrawn: 'वापस ली गई',
+    listingStatusArchived: 'संग्रहित',
+    listingStatusRejected: 'सुधार आवश्यक',
+    emptyListingsTitle: 'अभी कोई उपज बिक्री लिस्टिंग नहीं है',
+    emptyListingsDescription:
+      'खरीदारों को दिखाने के लिए किसी भी कटाई या भंडारित उपज लॉट (Produce Lot) से नई लिस्टिंग बनाएँ।',
+    noEligibleLotsTitle: 'बिक्री के लिए कोई उपलब्ध उपज लॉट नहीं है',
+    noEligibleLotsDescription:
+      'बाज़ार में उपज लगाने से पहले कृपया फसल कटाई दर्ज करें और उपज लॉट बनाएँ।',
+    createListingModalTitle: 'नई उपज बिक्री लिस्टिंग बनाएँ',
+    editListingModalTitle: 'उपज बिक्री लिस्टिंग बदलें',
+    selectProduceLotStepLabel: 'उपलब्ध उपज लॉट चुनें',
+    listingTitleLabel: 'उपज का शीर्षक (Display Title)',
+    listingTitlePlaceholder: 'उदा. ताज़ा नाशिक लाल प्याज — ग्रेड A',
+    listingDescriptionLabel: 'उपज का विवरण और गुणवत्ता जानकारी',
+    listingDescriptionPlaceholder:
+      'उपज की ताज़गी, छँटाई, पैकिंग और लोडिंग की जानकारी लिखें...',
+    availableQuantityLabel: 'बिक्री के लिए उपलब्ध मात्रा',
+    listingUnitLabel: 'मात्रा की इकाई',
+    minimumOrderQuantityLabel: 'न्यूनतम ऑर्डर मात्रा (वैकल्पिक)',
+    expectedPriceLabel: 'अपेक्षित भाव (₹)',
+    priceUnitLabel: 'भाव प्रति इकाई',
+    pricingModeLabel: 'भाव का प्रकार',
+    pricingModeFixed: 'निश्चित भाव (Fixed)',
+    pricingModeNegotiable: 'मोलभाव संभव (Negotiable)',
+    availableFromDateLabel: 'उपलब्धता प्रारंभ तिथि',
+    availableUntilDateLabel: 'उपलब्धता अंतिम तिथि (वैकल्पिक)',
+    pickupLocationLabel: 'पिकअप स्थान (गाँव / तालुका / खेत)',
+    pickupLocationPlaceholder: 'उदा. पिंपलगाँव बसवंत, निफाड़, नाशिक',
+    deliveryOptionLabel: 'पिकअप / डिलीवरी विकल्प',
+    deliveryFarmGate: 'खेत से सीधे पिकअप (Farm Gate)',
+    deliveryLocalPossible: 'स्थानीय डिलीवरी संभव',
+    deliveryMandiDrop: 'मंडी / संग्रहण केंद्र तक पहुँचाना संभव',
+    deliveryBuyerTransport: 'खरीदार द्वारा वाहन व्यवस्था',
+    contactPreferenceLabel: 'खरीदार संपर्क पसंद',
+    contactPlatformInquiry: 'केवल प्लेटफॉर्म पूछताछ (मोबाइल नंबर सुरक्षित)',
+    contactPhoneCallback: 'प्लेटफॉर्म द्वारा कॉलबैक अनुरोध',
+    contactWhatsAppCallback: 'व्हाट्सऐप कॉलबैक अनुरोध',
+    unitLitre: 'लीटर (L)',
+    unitMillilitre: 'मिलीलीटर (mL)',
+    pricePerKg: 'प्रति किलोग्राम (₹/kg)',
+    pricePerQuintal: 'प्रति क्विंटल (₹/क्विंटल)',
+    pricePerMetricTonne: 'प्रति मीट्रिक टन (₹/MT)',
+    pricePerGram: 'प्रति ग्राम (₹/g)',
+    pricePerLitre: 'प्रति लीटर (₹/L)',
+    pricePerCrate: 'प्रति क्रेट (₹/क्रेट)',
+    pricePerPiece: 'प्रति नग / पीस',
+    pricePerLot: 'पूरे लॉट का भाव',
+    priceOther: 'अन्य भाव इकाई',
+    numericConfirmationText:
+      'मैंने बिक्री की मात्रा, इकाई और अपेक्षित भाव (₹) की जांच कर ली है।',
+    voiceConfirmationWarning:
+      'आवाज़ से भरी गई जानकारी मौजूद है। जमा करने से पहले कृपया पूरा विवरण जांचें।',
+    voiceConfirmedCheckText:
+      'मैंने आवाज़ से दर्ज की गई जानकारी को पढ़कर सत्यापित कर लिया है।',
+    saveAsDraftButton: 'ड्राफ्ट सहेजें',
+    saveOfflineDraftButton: 'ऑफ़लाइन ड्राफ्ट सहेजें',
+    submitForReviewButton: 'समीक्षा के लिए भेजें',
+    publishDirectlyButton: 'बिक्री पर प्रकाशित करें',
+    pauseListingButton: 'रोकें (Pause)',
+    resumeListingButton: 'फिर शुरू करें',
+    markSoldOutButton: 'बिक चुकी चिह्नित करें',
+    withdrawListingButton: 'वापस लें',
+    archiveListingButton: 'संग्रहित करें',
+    deleteDraftButton: 'ड्राफ्ट हटाएँ',
+    returnToDraftButton: 'ड्राफ्ट में लाएँ',
+    approveListingButton: 'स्वीकृत व प्रकाशित करें',
+    rejectListingButton: 'अस्वीकृत करें',
+    moderationQueueBanner:
+      'प्रकाशित होने से पहले लिस्टिंग की समीक्षा की जाती है ताकि खरीदारों को विश्वसनीय जानकारी मिले।',
+    rejectionReasonLabel: 'अस्वीकृति का कारण (किसान को दिखेगा)',
+    offlineDraftsHeading: 'ऑफ़लाइन सहेजे गए लिस्टिंग ड्राफ्ट',
+    syncOfflineDraftButton: 'अभी सिंक करें',
+    discardOfflineDraftButton: 'हटाएँ',
+    remainingInLotLabel: 'लॉट में शेष उपलब्ध',
+    reusedLotPhotosLabel: 'उपज लॉट और कटाई के मौजूदा फोटो (पुनः उपयोग)',
+    uploadProduceMediaLabel: 'उपज के अतिरिक्त फोटो या MP4 वीडियो जोड़ें (अधिकतम 20 MB)',
+    traceabilitySummaryLabel: 'प्रमाणित खेत और कटाई विवरण',
+    signInAsFarmerTab: 'किसान',
+    signInAsBuyerTab: 'खरीदार',
+    buyerRegistrationHeading: 'खरीदार पंजीकरण और लॉगिन',
+    buyerRegistrationSubtitle:
+      'सीधे भारतीय किसानों की प्रकाशित उपज खोजें और सुरक्षित पूछताछ भेजें।',
+    buyerNavHome: 'होम',
+    buyerNavSearch: 'खोजें',
+    buyerNavSaved: 'सहेजे गए',
+    buyerNavEnquiries: 'पूछताछ',
+    buyerNavProfile: 'प्रोफ़ाइल',
+    switchToBuyerModeButton: 'खरीदार मोड पर जाएं',
+    switchToFarmerModeButton: 'किसान मोड पर जाएं',
+    buyerHomeHeading: 'कृषिसेतु उपज बाज़ार',
+    buyerHomeSubtitle: 'किसानों से सीधे ताज़ा और प्रामाणिक कृषि उपज प्राप्त करें।',
+    buyerSearchPlaceholder: 'फसल, किस्म, जिला या गाँव खोजें...',
+    buyerCategoriesHeading: 'श्रेणी के अनुसार उपज देखें',
+    buyerRecentlyPublishedHeading: 'हाल ही में प्रकाशित उपज',
+    buyerNearLocationHeading: 'आपके क्षेत्र के पास उपलब्ध',
+    buyerVerifiedListingsHeading: 'सत्यापित विवरण वाली उपज',
+    buyerNoListingsTitle: 'अभी कोई प्रकाशित उपज उपलब्ध नहीं है',
+    buyerNoListingsHint:
+      'यहाँ केवल किसानों द्वारा प्रकाशित वास्तविक उपज दिखाई देती है। फ़िल्टर बदलें या बाद में पुनः देखें।',
+    catVegetables: 'सब्ज़ियाँ',
+    catFruits: 'फल',
+    catGrainsCereals: 'अनाज',
+    catPulses: 'दालें',
+    catSpices: 'मसाले',
+    catOilseeds: 'तिलहन',
+    catOrganicProduce: 'जैविक उपज',
+    catOtherProduce: 'अन्य कृषि उपज',
+    buyerTypeIndividual: 'व्यक्तिगत खरीदार',
+    buyerTypeRetailer: 'खुदरा विक्रेता (रिटेलर)',
+    buyerTypeWholesaler: 'थोक विक्रेता (होलसेलर)',
+    buyerTypeFoodProcessor: 'खाद्य प्रसंस्करण (फूड प्रोसेसर)',
+    buyerTypeExporter: 'निर्यातक (एक्सपोर्टर)',
+    buyerTypeRestaurantHotel: 'रेस्टोरेंट / होटल',
+    buyerTypeInstitutional: 'संस्थागत खरीदार',
+    buyerTypeOther: 'अन्य',
+    buyerFullNameLabel: 'पूरा नाम',
+    buyerEmailOptionalLabel: 'ईमेल पता (वैकल्पिक)',
+    buyerTypeLabel: 'खरीदार का प्रकार',
+    buyerBusinessNameOptionalLabel: 'व्यवसाय / संस्था का नाम (वैकल्पिक)',
+    buyerGstinOptionalLabel: 'GSTIN / पंजीकरण संख्या (वैकल्पिक)',
+    buyerStateLabel: 'राज्य',
+    buyerDistrictLabel: 'जिला',
+    buyerTalukaCityLabel: 'तालुका / शहर',
+    buyerPreferredCategoriesLabel: 'पसंदीदा उपज श्रेणियाँ',
+    buyerPreferredRegionsLabel: 'पसंदीदा खरीद क्षेत्र / जिले',
+    createBuyerProfileButton: 'खरीदार प्रोफ़ाइल बनाएं',
+    addAnotherBuyerProfileButton: '+ नई खरीदार प्रोफ़ाइल जोड़ें',
+    editBuyerProfileButton: 'प्रोफ़ाइल संपादित करें',
+    deactivateBuyerProfileButton: 'प्रोफ़ाइल निष्क्रिय करें',
+    setDefaultProfileButton: 'यह प्रोफ़ाइल चुनें',
+    verifiedListingBadge: 'सत्यापित रिकॉर्ड',
+    farmerDeclaredBadge: 'किसान द्वारा घोषित',
+    saveListingButton: 'सहेजें',
+    savedListingButton: 'सहेजा गया',
+    removeSavedButton: 'हटाएँ',
+    submitEnquiryButton: 'किसान को पूछताछ भेजें',
+    requestedQuantityLabel: 'आवश्यक मात्रा',
+    buyerExpectedPriceLabel: 'आपका अपेक्षित मूल्य (₹)',
+    requestQuotationOnlyLabel: 'किसान से भाव (कोटेशन) माँगें',
+    buyerMessageLabel: 'संदेश / आवश्यकता विवरण',
+    preferredContactMethodLabel: 'पसंदीदा संपर्क माध्यम',
+    shareBuyerContactConsentLabel:
+      'कॉल के लिए मेरा मोबाइल नंबर / ईमेल इस किसान के साथ साझा करें',
+    shareFarmerContactConsentLabel:
+      'सीधे संपर्क के लिए मेरा मोबाइल नंबर इस खरीदार के साथ साझा करें',
+    contactHiddenUntilConsentNote:
+      'स्पष्ट सहमति के बिना व्यक्तिगत मोबाइल नंबर गोपनीय रहते हैं।',
+    enquiryStatusSubmitted: 'भेजी गई',
+    enquiryStatusViewed: 'किसान ने देखी',
+    enquiryStatusResponded: 'जवाब मिला',
+    enquiryStatusDeclined: 'अस्वीकृत',
+    enquiryStatusCancelled: 'रद्द',
+    myEnquiriesHeading: 'मेरी उपज पूछताछ',
+    myEnquiriesEmpty:
+      'आपने अभी तक कोई पूछताछ नहीं भेजी है। किसी प्रकाशित उपज पर जाकर किसान को पूछताछ भेजें।',
+    cancelEnquiryButton: 'पूछताछ रद्द करें',
+    savedListingsHeading: 'सहेजी गई उपज लिस्टिंग',
+    savedListingsEmpty:
+      'अभी कोई उपज सहेजी नहीं गई है। पसंदीदा बनाने के लिए किसी भी लिस्टिंग पर सहेजें दबाएँ।',
+    listingUnavailableSoldOut: 'बिक चुकी — अब उपलब्ध नहीं',
+    listingUnavailableWithdrawn: 'किसान द्वारा वापस ली गई',
+    listingUnavailablePaused: 'अस्थायी रूप से रुकी हुई',
+    listingUnavailableRemoved: 'लिस्टिंग उपलब्ध नहीं',
+    incomingEnquiriesTab: 'प्राप्त पूछताछ',
+    myListingsTab: 'मेरी लिस्टिंग',
+    incomingEnquiriesHeading: 'आपकी उपज के लिए खरीदार पूछताछ',
+    incomingEnquiriesEmpty:
+      'अभी तक कोई खरीदार पूछताछ नहीं आई है। प्रकाशित उपज पर खरीदार आपसे यहाँ संपर्क कर सकते हैं।',
+    respondToEnquiryButton: 'जवाब / भाव भेजें',
+    declineEnquiryButton: 'पूछताछ अस्वीकार करें',
+    quotedPriceOptionalLabel: 'आपका भाव ₹ में (वैकल्पिक)',
+    farmerReplyMessageLabel: 'खरीदार को जवाब लिखें',
+    declineReasonLabel: 'अस्वीकार करने का कारण',
+    notificationsHeading: 'सूचनाएँ',
+    notificationsEmpty: 'अभी कोई सूचना नहीं है।',
+    markAllReadButton: 'सभी पठित करें',
+    sortNewestLabel: 'नवीनतम पहले',
+    sortPriceAscLabel: 'मूल्य: कम से अधिक',
+    sortPriceDescLabel: 'मूल्य: अधिक से कम',
+    sortQtyDescLabel: 'अधिकतम मात्रा',
+    sortNearestLabel: 'मेरे स्थान के पास',
+    verifiedOnlyFilterLabel: 'केवल सत्यापित लिस्टिंग',
+
+    // GC-09: RFQ, Quotations, Negotiation & Order Management
+    buyerNavOrders: 'कोटेशन व ऑर्डर',
+    farmerCommerceTab: 'कोटेशन व ऑर्डर',
+    requestQuotationButton: 'कोटेशन माँगें (RFQ)',
+    rfqModalTitle: 'कोटेशन अनुरोध (RFQ) भेजें',
+    rfqModalSubtitle:
+      'किसान को आवश्यक मात्रा और अनुमानित दर भेजें। कोटेशन स्वीकार करने से पहले कोई स्टॉक आरक्षित नहीं होता।',
+    rfqRequiredQtyLabel: 'आवश्यक मात्रा',
+    rfqTargetPriceLabel: 'लक्ष्य भाव ₹ में (वैकल्पिक)',
+    rfqDeliveryTermsLabel: 'डिलीवरी / पिकअप शर्तें',
+    rfqPreferredDateLabel: 'पसंदीदा पिकअप / डिलीवरी तारीख',
+    rfqValidUntilLabel: 'अनुरोध की वैधता तारीख',
+    rfqNotesLabel: 'व्यावसायिक टिप्पणी / गुणवत्ता आवश्यकताएँ',
+    rfqSubmitButton: 'किसान को RFQ भेजें',
+    rfqNoReservationNote: 'RFQ भेजने से उपज का स्टॉक आरक्षित नहीं होता।',
+    deliveryTermFarmPickup: 'खेत से पिकअप',
+    deliveryTermFarmerDelivery: 'किसान द्वारा डिलीवरी',
+    deliveryTermBuyerPickup: 'खरीदार द्वारा पिकअप',
+    deliveryTermMutual: 'आपसी सहमति से',
+    commerceMyRfqsTab: 'मेरे RFQ',
+    commerceIncomingRfqsTab: 'आए हुए RFQ',
+    commerceQuotationsTab: 'कोटेशन व मोलभाव',
+    commerceOrdersTab: 'ऑर्डर',
+    sendQuotationButton: 'कोटेशन भेजें',
+    reviseQuotationButton: 'कोटेशन संशोधित करें',
+    withdrawQuotationButton: 'कोटेशन वापस लें',
+    acceptQuotationButton: 'स्वीकारें व ऑर्डर करें',
+    rejectQuotationButton: 'कोटेशन अस्वीकार करें',
+    counterofferButton: 'काउंटर-ऑफ़र भेजें',
+    quotationVersionHistoryTitle: 'मोलभाव और संस्करण इतिहास',
+    quotationUnitPriceLabel: 'प्रस्तावित भाव (₹)',
+    quotationDeliveryChargesLabel: 'डिलीवरी / हैंडलिंग शुल्क (₹)',
+    quotationExplicitChargesLabel: 'अन्य स्पष्ट शुल्क (₹, वैकल्पिक)',
+    quotationExplicitChargesNoteLabel: 'अन्य शुल्क विवरण (वैकल्पिक)',
+    quotationTotalValueLabel: 'कुल कोटेशन मूल्य',
+    quotationValidityLabel: 'कोटेशन वैधता तारीख',
+    quotationRemarksLabel: 'व्यावसायिक टिप्पणी',
+    voiceConfirmCheckboxLabel:
+      'मैंने बोलकर दर्ज की गई उपरोक्त शर्तों और टिप्पणी की जांच कर पुष्टि कर ली है।',
+    confirmOrderButton: 'ऑर्डर पक्का करें',
+    rejectOrderButton: 'ऑर्डर अस्वीकार करें',
+    advanceOrderStatusButton: 'ऑर्डर स्थिति अपडेट करें',
+    requestOrderCancelButton: 'रद्द करने का अनुरोध करें',
+    cancelOrderButton: 'ऑर्डर रद्द करें और स्टॉक मुक्त करें',
+    approveCancelRequestButton: 'रद्दीकरण स्वीकार करें',
+    rejectCancelRequestButton: 'रद्दीकरण अनुरोध अस्वीकार करें',
+    raiseDisputeButton: 'समस्या / विवाद दर्ज करें',
+    archiveOrderButton: 'सक्रिय सूची से हटाएँ (आर्काइव)',
+    orderTraceabilityHeading: 'सत्यापित खेत-से-ऑर्डर ट्रेसेबिलिटी',
+    orderAuditTimelineHeading: 'अपरिवर्तनीय ऑर्डर स्थिति इतिहास',
+    inventoryBreakdownHeading: 'प्रोड्यूस लॉट स्टॉक हिसाब',
+    inventoryHarvestedTotal: 'सूचीबद्ध / कुल उपज',
+    inventoryReserved: 'आरक्षित (लंबित)',
+    inventoryConfirmed: 'पक्का ऑर्डर',
+    inventoryFulfilled: 'पूर्ण डिलीवरी',
+    inventoryAvailableNow: 'अभी उपलब्ध',
+    orderStatusPendingConfirm: 'किसान पुष्टि की प्रतीक्षा',
+    orderStatusConfirmed: 'पक्का ऑर्डर',
+    orderStatusProcessing: 'तैयारी / पैकिंग',
+    orderStatusReadyForPickup: 'पिकअप के लिए तैयार',
+    orderStatusDispatched: 'रवाना हो चुका',
+    orderStatusDelivered: 'डिलीवर हो चुका',
+    orderStatusCompleted: 'पूर्ण',
+    orderStatusCancelled: 'रद्द',
+    orderStatusRejected: 'अस्वीकृत',
+    orderStatusExpired: 'समय समाप्त',
+    rfqStatusDraft: 'ड्राफ़्ट',
+    rfqStatusOpen: 'खुला',
+    rfqStatusQuoted: 'कोटेशन मिला',
+    rfqStatusUnderNegotiation: 'मोलभाव जारी',
+    rfqStatusAccepted: 'स्वीकृत',
+    rfqStatusRejected: 'अस्वीकृत',
+    rfqStatusCancelled: 'रद्द',
+    rfqStatusExpired: 'समय समाप्त',
+    qtnStatusDraft: 'ड्राफ़्ट',
+    qtnStatusSent: 'भेजा गया',
+    qtnStatusCountered: 'काउंटर-ऑफ़र',
+    qtnStatusAccepted: 'स्वीकृत',
+    qtnStatusRejected: 'अस्वीकृत',
+    qtnStatusExpired: 'समय समाप्त',
+    qtnStatusWithdrawn: 'वापस लिया गया',
+    orderSearchPlaceholder: 'ऑर्डर नंबर (ORD-...) या फसल खोजें',
+    noRfqsEmpty: 'अभी कोई RFQ नहीं है।',
+    noQuotationsEmpty: 'अभी कोई कोटेशन या मोलभाव नहीं है।',
+    noOrdersEmpty: 'इस फ़िल्टर में कोई ऑर्डर नहीं मिला।',
+    offlineCommerceNotice:
+      'ऑर्डर पुष्टि और स्टॉक आरक्षण के लिए इंटरनेट कनेक्शन आवश्यक है।',
+    financeTabLabel: 'आय और सेटलमेंट',
+    buyerPaymentsAndRefundsTab: 'भुगतान और रिफंड',
+    farmerEarningsTitle: 'किसान आय और सेटलमेंट',
+    farmerEarningsSubtitle:
+      'अपनी बिक्री, मार्केटप्लेस कमीशन कटौती, सत्यापित बैंक/UPI खाते और सेटलमेंट स्टेटमेंट देखें।',
+    totalSalesLabel: 'कुल बिक्री',
+    pendingPaymentsLabel: 'लंबित भुगतान',
+    confirmedReceivablesLabel: 'पुष्ट भुगतान',
+    commissionDeductionsLabel: 'कमीशन कटौती',
+    netPayableLabel: 'शुद्ध देय राशि',
+    settledTotalLabel: 'कुल सेटल राशि',
+    orderPayablesTitle: 'ऑर्डर-वार देय राशि और पात्रता',
+    payoutAccountsTitle: 'बैंक और UPI पेआउट खाते',
+    addPayoutAccountButton: '+ बैंक / UPI खाता जोड़ें',
+    maskedPayoutPrivacyNote:
+      'खाता संख्या और UPI ID एन्क्रिप्टेड रूप में सुरक्षित हैं और केवल मास्क किए हुए दिखते हैं।',
+    settlementHistoryTitle: 'सेटलमेंट स्टेटमेंट',
+    buyerPaymentsTitle: 'खरीदार भुगतान और रिफंड',
+    buyerPaymentsSubtitle:
+      'पक्के ऑर्डर के लिए UPI, बैंक ट्रांसफ़र या गेटवे भुगतान शुरू करें और रिफंड की स्थिति देखें।',
+    committedOrdersLabel: 'कुल ऑर्डर मूल्य',
+    paidTotalLabel: 'पुष्ट भुगतान',
+    outstandingObligationsLabel: 'बकाया राशि',
+    refundedTotalLabel: 'कुल रिफंड',
+    initiatePaymentButton: 'भुगतान शुरू करें',
+    paymentHistoryTitle: 'भुगतान इतिहास',
+    refundStatusTitle: 'रिफंड अनुरोध और रिवर्सल',
+    requestRefundButton: 'रिफंड का अनुरोध करें',
+    sandboxPaymentNotice:
+      'सैंडबॉक्स और मैनुअल भुगतान तब तक अपुष्ट रहते हैं जब तक सत्यापित संदर्भ की पुष्टि न हो जाए।',
+    adminFinanceTitle: 'वित्तीय प्रशासन कंसोल',
+    commissionPoliciesTitle: 'कमीशन नीतियाँ',
+    createPolicyButton: '+ नई कमीशन नीति',
+    reconciliationTitle: 'भुगतान मिलान (रिकंसिलिएशन)',
+    settlementBatchesTitle: 'सेटलमेंट बैच',
+    failedSettlementsLabel: 'विफल सेटलमेंट',
+    pendingRefundsLabel: 'लंबित रिफंड',
+    noPayablesEmpty: 'अभी कोई ऑर्डर देय राशि दर्ज नहीं है।',
+    noSettlementsEmpty: 'अभी कोई सेटलमेंट बैच दर्ज नहीं है।',
+    noPaymentsEmpty: 'अभी कोई भुगतान शुरू नहीं किया गया है।',
+    noRefundsEmpty: 'अभी कोई रिफंड अनुरोध दर्ज नहीं है।',
+    logisticsTabLabel: 'परिवहन और डिलीवरी',
+    buyerDeliveriesTabLabel: 'डिलीवरी और शिपमेंट',
+    signInAsTransporterTab: 'ट्रांसपोर्टर',
+    transporterRegistrationHeading: 'ट्रांसपोर्टर पोर्टल लॉगिन',
+    transporterRegistrationSubtitle:
+      'वाहन, पिकअप, ट्रांज़िट अपडेट और डिलीवरी प्रमाण प्रबंधित करने के लिए ट्रांसपोर्टर के रूप में लॉगिन या पंजीकरण करें।',
+    transporterPortalTitle: 'कृषिसेतु ट्रांसपोर्टर पोर्टल',
+    transporterNameLabel: 'ट्रांसपोर्टर / कंपनी का नाम',
+    transporterEntityTypeLabel: 'खाता प्रकार',
+    operatingRegionsLabel: 'सेवा क्षेत्र (अल्पविराम से अलग)',
+    vehicleFleetTitle: 'पंजीकृत वाहन और ड्राइवर',
+    addVehicleButton: '+ वाहन जोड़ें',
+    farmerLogisticsTitle: 'उपज डिस्पैच और परिवहन',
+    farmerLogisticsSubtitle:
+      'पक्के ऑर्डर के लिए शिपमेंट बनाएं, सत्यापित ट्रांसपोर्टर चुनें, पिकअप हैंडओवर की पुष्टि करें और डिलीवरी ट्रैक करें।',
+    buyerLogisticsTitle: 'डिलीवरी और प्राप्ति प्रमाण',
+    buyerLogisticsSubtitle:
+      'आने वाले शिपमेंट ट्रैक करें, ड्राइवर और डिलीवरी फोटो देखें और प्राप्त उपज की मात्रा की पुष्टि करें।',
+    adminLogisticsTitle: 'लॉजिस्टिक्स प्रशासन कंसोल',
+    createShipmentButton: '+ शिपमेंट बनाएं',
+    assignTransporterButton: 'ट्रांसपोर्टर नियुक्त करें',
+    schedulePickupButton: 'पिकअप समय तय करें',
+    markReadyForPickupButton: 'पिकअप के लिए तैयार चिह्नित करें',
+    acceptPickupButton: 'पिकअप स्वीकार करें',
+    confirmPickupHandoverButton: 'पिकअप हैंडओवर की पुष्टि करें',
+    updateTransitStatusButton: 'ट्रांज़िट स्थिति अपडेट करें',
+    submitDeliveryProofButton: 'डिलीवरी प्रमाण जमा करें',
+    confirmDeliveryAcceptanceButton: 'डिलीवरी प्राप्ति की पुष्टि करें',
+    uploadProofMediaButton: 'प्रमाण फोटो / PDF अपलोड करें',
+    raiseExceptionButton: 'डिलीवरी समस्या दर्ज करें',
+    syncOfflineLogisticsButton: 'ऑफ़लाइन अपडेट सिंक करें',
+    locationConsentLabel:
+      'मैं इस ट्रांज़िट अपडेट के लिए वैकल्पिक GPS स्थान साझा करने की सहमति देता/देती हूँ',
+    transportChargesTitle: 'परिवहन शुल्क (मार्केटप्लेस कमीशन से अलग)',
+    orderReconciliationTitle: 'ऑर्डर मात्रा मिलान',
+    noShipmentsEmpty: 'अभी कोई शिपमेंट दर्ज नहीं है।',
+    ordersAwaitingPlanningTitle: 'डिस्पैच योजना के लिए प्रतीक्षारत पक्के ऑर्डर',
+    archiveViewButton: 'पूर्ण दृश्य आर्काइव करें',
   },
 
   mr: {
@@ -1765,6 +2880,385 @@ export const FARMER_TRANSLATIONS: Record<
       'iPhone Safari वर: खालील Share बटण दाबा आणि "Add to Home Screen" निवडा.',
     pwaInstallModalStepsAndroid:
       'Android Chrome वर: वरच्या उजव्या कोपऱ्यातील मेनू (⋮) दाबा आणि "Install App" किंवा "Add to Home screen" निवडा.',
+
+    // GC-07: Farmer Marketplace Foundation & Produce Listings
+    navMarketplace: 'बाजारपेठ (विक्री)',
+    marketplaceHeading: 'शेतकरी बाजारपेठ व शेतीमाल विक्री यादी',
+    marketplaceSubheading:
+      'तुमच्या शेत व काढणी लॉटच्या विश्वासार्ह नोंदींसह B2B खरेदीदारांसाठी थेट शेतीमाल विक्रीस ठेवा.',
+    createListingButton: '+ शेतीमाल विक्रीस ठेवा',
+    listForSaleButton: 'विक्रीस ठेवा',
+    editListingButton: 'यादी बदला',
+    myListingsCountLabel: 'माझ्या याद्या',
+    activePublishedCountLabel: 'सक्रिय / प्रकाशित',
+    pendingReviewCountLabel: 'तपासणी प्रलंबित',
+    draftsCountLabel: 'मसुदे (Drafts)',
+    soldOutCountLabel: 'विक्री पूर्ण',
+    withdrawnArchivedCountLabel: 'मागे घेतले / संग्रहित',
+    totalListedQtyLabel: 'सध्या विक्रीसाठी एकूण',
+    filterAllListings: 'सर्व',
+    filterPublished: 'प्रकाशित',
+    filterPendingReview: 'तपासणीत',
+    filterDrafts: 'मसुदे',
+    filterPaused: 'थांबवलेले',
+    filterSoldOut: 'विक्री पूर्ण',
+    filterWithdrawnArchived: 'मागे घेतले / संग्रहित',
+    filterRejected: 'दुरुस्ती आवश्यक',
+    listingStatusDraft: 'मसुदा (Draft)',
+    listingStatusPendingReview: 'तपासणी प्रलंबित',
+    listingStatusPublished: 'प्रकाशित (लाइव्ह)',
+    listingStatusPaused: 'तात्पुरते थांबवलेले',
+    listingStatusSoldOut: 'विक्री पूर्ण',
+    listingStatusWithdrawn: 'मागे घेतलेले',
+    listingStatusArchived: 'संग्रहित',
+    listingStatusRejected: 'दुरुस्ती आवश्यक',
+    emptyListingsTitle: 'अजून कोणताही शेतीमाल विक्रीस ठेवलेला नाही',
+    emptyListingsDescription:
+      'खरेदीदारांसाठी तुमचा शेतीमाल प्रकाशित करण्यासाठी काढणी किंवा साठवणूक केलेला उपज लॉट निवडा.',
+    noEligibleLotsTitle: 'विक्रीसाठी पात्र उपज लॉट उपलब्ध नाही',
+    noEligibleLotsDescription:
+      'बाजारपेठेत शेतीमाल विक्रीस ठेवण्यापूर्वी कृपया काढणी नोंदवा आणि उपज लॉट तयार करा.',
+    createListingModalTitle: 'नवीन शेतीमाल विक्री यादी तयार करा',
+    editListingModalTitle: 'शेतीमाल विक्री यादी बदला',
+    selectProduceLotStepLabel: 'पात्र शेतीमाल लॉट निवडा',
+    listingTitleLabel: 'शेतीमालाचे शीर्षक (Title)',
+    listingTitlePlaceholder: 'उदा. ताजा नाशिक लाल कांदा — ग्रेड A',
+    listingDescriptionLabel: 'शेतीमालाची माहिती व प्रतवारी तपशील',
+    listingDescriptionPlaceholder:
+      'ताजेपणा, प्रतवारी, पॅकिंग आणि लोडिंगची सोय याबद्दल माहिती लिहा...',
+    availableQuantityLabel: 'विक्रीसाठी उपलब्ध प्रमाण',
+    listingUnitLabel: 'मोजमापाचे एकक',
+    minimumOrderQuantityLabel: 'किमान ऑर्डर प्रमाण (ऐच्छिक)',
+    expectedPriceLabel: 'अपेक्षित दर (₹)',
+    priceUnitLabel: 'दर प्रति एकक',
+    pricingModeLabel: 'दराचा प्रकार',
+    pricingModeFixed: 'ठरलेला दर (Fixed)',
+    pricingModeNegotiable: 'चर्चेद्वारे दर (Negotiable)',
+    availableFromDateLabel: 'उपलब्धता सुरुवातीची तारीख',
+    availableUntilDateLabel: 'उपलब्धता शेवटची तारीख (ऐच्छिक)',
+    pickupLocationLabel: 'पिकअप ठिकाण (गाव / तालुका / शेत)',
+    pickupLocationPlaceholder: 'उदा. पिंपळगाव बसवंत, निफाड, नाशिक',
+    deliveryOptionLabel: 'पिकअप / वाहतूक पर्याय',
+    deliveryFarmGate: 'शेतावरून थेट पिकअप (Farm Gate)',
+    deliveryLocalPossible: 'स्थानिक डिलिव्हरी शक्य',
+    deliveryMandiDrop: 'बाजार समिती / केंद्रापर्यंत पोहोचवणे शक्य',
+    deliveryBuyerTransport: 'खरेदीदाराची वाहतूक व्यवस्था',
+    contactPreferenceLabel: 'खरेदीदार संपर्क पसंती',
+    contactPlatformInquiry: 'फक्त प्लॅटफॉर्म चौकशी (मोबाईल नंबर गोपनीय)',
+    contactPhoneCallback: 'प्लॅटफॉर्मद्वारे कॉलबॅक विनंती',
+    contactWhatsAppCallback: 'व्हॉट्सॲप कॉलबॅक विनंती',
+    unitLitre: 'लिटर (L)',
+    unitMillilitre: 'मिलिलिटर (mL)',
+    pricePerKg: 'प्रति किलोग्रॅम (₹/kg)',
+    pricePerQuintal: 'प्रति क्विंटल (₹/क्विंटल)',
+    pricePerMetricTonne: 'प्रति मेट्रिक टन (₹/MT)',
+    pricePerGram: 'प्रति ग्रॅम (₹/g)',
+    pricePerLitre: 'प्रति लिटर (₹/L)',
+    pricePerCrate: 'प्रति क्रेट (₹/क्रेट)',
+    pricePerPiece: 'प्रति नग / पीस',
+    pricePerLot: 'संपूर्ण लॉटसाठी दर',
+    priceOther: 'इतर दर एकक',
+    numericConfirmationText:
+      'मी विक्रीचे प्रमाण, एकक आणि अपेक्षित दर (₹) तपासून खात्री केली आहे.',
+    voiceConfirmationWarning:
+      'व्हॉइसद्वारे भरलेला मजकूर आहे. पाठवण्यापूर्वी कृपया सर्व मजकूर नीट तपासा.',
+    voiceConfirmedCheckText:
+      'मी व्हॉइसद्वारे भरलेला मजकूर वाचून खात्री केली आहे.',
+    saveAsDraftButton: 'मसुदा जतन करा',
+    saveOfflineDraftButton: 'ऑफलाइन मसुदा जतन करा',
+    submitForReviewButton: 'तपासणीसाठी पाठवा',
+    publishDirectlyButton: 'विक्रीसाठी प्रकाशित करा',
+    pauseListingButton: 'थांबवा (Pause)',
+    resumeListingButton: 'पुन्हा सुरू करा',
+    markSoldOutButton: 'विक्री पूर्ण नोंदवा',
+    withdrawListingButton: 'मागे घ्या',
+    archiveListingButton: 'संग्रहित करा',
+    deleteDraftButton: 'मसुदा हटवा',
+    returnToDraftButton: 'मसुद्यात परत घ्या',
+    approveListingButton: 'मंजूर व प्रकाशित करा',
+    rejectListingButton: 'नाकारा (Reject)',
+    moderationQueueBanner:
+      'खरेदीदारांना विश्वासार्ह माहिती मिळावी म्हणून प्रकाशित होण्यापूर्वी यादीची तपासणी केली जाते.',
+    rejectionReasonLabel: 'नाकारण्याचे कारण (शेतकऱ्यास दिसेल)',
+    offlineDraftsHeading: 'ऑफलाइन जतन केलेले विक्री मसुदे',
+    syncOfflineDraftButton: 'आता सिंक करा',
+    discardOfflineDraftButton: 'काढून टाका',
+    remainingInLotLabel: 'लॉटमध्ये शिल्लक',
+    reusedLotPhotosLabel: 'लॉट व काढणीचे विद्यमान फोटो (पुन्हा वापरलेले)',
+    uploadProduceMediaLabel: 'शेतीमालाचे फोटो किंवा MP4 व्हिडिओ जोडा (कमाल 20 MB)',
+    traceabilitySummaryLabel: 'प्रमाणित शेत व काढणी तपशील',
+    signInAsFarmerTab: 'शेतकरी',
+    signInAsBuyerTab: 'खरेदीदार',
+    buyerRegistrationHeading: 'खरेदीदार नोंदणी व लॉगिन',
+    buyerRegistrationSubtitle:
+      'थेट शेतकऱ्यांचा प्रकाशित शेतमाल शोधा आणि सुरक्षित चौकशी पाठवा.',
+    buyerNavHome: 'होम',
+    buyerNavSearch: 'शोधा',
+    buyerNavSaved: 'जतन केलेले',
+    buyerNavEnquiries: 'चौकशा',
+    buyerNavProfile: 'प्रोफाइल',
+    switchToBuyerModeButton: 'खरेदीदार मोडवर जा',
+    switchToFarmerModeButton: 'शेतकरी मोडवर जा',
+    buyerHomeHeading: 'कृषीसेतू शेतमाल बाजारपेठ',
+    buyerHomeSubtitle: 'शेतकऱ्यांकडून थेट ताजा आणि खात्रीशीर शेतमाल खरेदी करा.',
+    buyerSearchPlaceholder: 'पीक, वाण, जिल्हा किंवा गाव शोधा...',
+    buyerCategoriesHeading: 'वर्गवारीनुसार शेतमाल पहा',
+    buyerRecentlyPublishedHeading: 'नुकताच प्रकाशित शेतमाल',
+    buyerNearLocationHeading: 'तुमच्या भागाजवळ उपलब्ध',
+    buyerVerifiedListingsHeading: 'पडताळणी केलेली उत्पादने',
+    buyerNoListingsTitle: 'सध्या कोणताही प्रकाशित शेतमाल उपलब्ध नाही',
+    buyerNoListingsHint:
+      'येथे फक्त शेतकऱ्यांनी प्रकाशित केलेला खरा शेतमाल दिसतो. फिल्टर बदला किंवा नंतर पुन्हा पहा.',
+    catVegetables: 'भाजीपाला',
+    catFruits: 'फळे',
+    catGrainsCereals: 'धान्य',
+    catPulses: 'कडधान्ये',
+    catSpices: 'मसाले',
+    catOilseeds: 'तेलबिया',
+    catOrganicProduce: 'सेंद्रिय शेतमाल',
+    catOtherProduce: 'इतर शेतमाल',
+    buyerTypeIndividual: 'वैयक्तिक खरेदीदार',
+    buyerTypeRetailer: 'किरकोळ विक्रेता (रिटेलर)',
+    buyerTypeWholesaler: 'घाऊक विक्रेता (होलसेलर)',
+    buyerTypeFoodProcessor: 'अन्न प्रक्रिया उद्योग',
+    buyerTypeExporter: 'निर्यातदार (एक्सपोर्टर)',
+    buyerTypeRestaurantHotel: 'हॉटेल / रेस्टॉरंट',
+    buyerTypeInstitutional: 'संस्थात्मक खरेदीदार',
+    buyerTypeOther: 'इतर',
+    buyerFullNameLabel: 'पूर्ण नाव',
+    buyerEmailOptionalLabel: 'ईमेल पत्ता (ऐच्छिक)',
+    buyerTypeLabel: 'खरेदीदार प्रकार',
+    buyerBusinessNameOptionalLabel: 'व्यवसाय / संस्थेचे नाव (ऐच्छिक)',
+    buyerGstinOptionalLabel: 'GSTIN / नोंदणी क्रमांक (ऐच्छिक)',
+    buyerStateLabel: 'राज्य',
+    buyerDistrictLabel: 'जिल्हा',
+    buyerTalukaCityLabel: 'तालुका / शहर',
+    buyerPreferredCategoriesLabel: 'आवडते शेतमाल प्रकार',
+    buyerPreferredRegionsLabel: 'पसंतीचे खरेदी जिल्हे / भाग',
+    createBuyerProfileButton: 'खरेदीदार प्रोफाइल तयार करा',
+    addAnotherBuyerProfileButton: '+ नवीन खरेदीदार प्रोफाइल जोडा',
+    editBuyerProfileButton: 'प्रोफाइल बदला',
+    deactivateBuyerProfileButton: 'प्रोफाइल निष्क्रिय करा',
+    setDefaultProfileButton: 'हे प्रोफाइल वापरा',
+    verifiedListingBadge: 'पडताळणी केलेले',
+    farmerDeclaredBadge: 'शेतकरी घोषित',
+    saveListingButton: 'जतन करा',
+    savedListingButton: 'जतन केले',
+    removeSavedButton: 'काढा',
+    submitEnquiryButton: 'शेतकऱ्याला चौकशी पाठवा',
+    requestedQuantityLabel: 'आवश्यक प्रमाण',
+    buyerExpectedPriceLabel: 'तुमचा अपेक्षित दर (₹)',
+    requestQuotationOnlyLabel: 'शेतकऱ्याकडून दरपत्रक (कोटेशन) मागवा',
+    buyerMessageLabel: 'संदेश / गरजेचा तपशील',
+    preferredContactMethodLabel: 'पसंतीचे संपर्क माध्यम',
+    shareBuyerContactConsentLabel:
+      'संपर्कासाठी माझा मोबाईल नंबर / ईमेल या शेतकऱ्यासोबत शेअर करा',
+    shareFarmerContactConsentLabel:
+      'थेट कॉलसाठी माझा मोबाईल नंबर या खरेदीदारासोबत शेअर करा',
+    contactHiddenUntilConsentNote:
+      'स्पष्ट संमतीशिवाय वैयक्तिक मोबाईल नंबर गुप्त ठेवले जातात.',
+    enquiryStatusSubmitted: 'पाठवली',
+    enquiryStatusViewed: 'शेतकऱ्याने पाहिली',
+    enquiryStatusResponded: 'उत्तर आले',
+    enquiryStatusDeclined: 'नाकारली',
+    enquiryStatusCancelled: 'रद्द केली',
+    myEnquiriesHeading: 'माझ्या शेतमाल चौकशा',
+    myEnquiriesEmpty:
+      'तुम्ही अद्याप कोणतीही चौकशी पाठवलेली नाही. कोणत्याही प्रकाशित शेतमालावर जाऊन चौकशी पाठवा.',
+    cancelEnquiryButton: 'चौकशी रद्द करा',
+    savedListingsHeading: 'जतन केलेला शेतमाल',
+    savedListingsEmpty:
+      'सध्या कोणताही शेतमाल जतन केलेला नाही. आवडत्या यादीसाठी जतन करा दाबा.',
+    listingUnavailableSoldOut: 'विक्री पूर्ण — आता उपलब्ध नाही',
+    listingUnavailableWithdrawn: 'शेतकऱ्याने मागे घेतले',
+    listingUnavailablePaused: 'तात्पुरते थांबवलेले',
+    listingUnavailableRemoved: 'उपलब्ध नाही',
+    incomingEnquiriesTab: 'आलेल्या चौकशा',
+    myListingsTab: 'माझ्या याद्या',
+    incomingEnquiriesHeading: 'तुमच्या शेतमालासाठी खरेदीदार चौकशा',
+    incomingEnquiriesEmpty:
+      'अद्याप कोणतीही खरेदीदार चौकशी आलेली नाही. प्रकाशित शेतमालावर खरेदीदार येथे संपर्क करू शकतात.',
+    respondToEnquiryButton: 'उत्तर / दर पाठवा',
+    declineEnquiryButton: 'चौकशी नाकारा',
+    quotedPriceOptionalLabel: 'तुमचा दर ₹ मध्ये (ऐच्छिक)',
+    farmerReplyMessageLabel: 'खरेदीदाराला उत्तर लिहा',
+    declineReasonLabel: 'नाकारण्याचे कारण',
+    notificationsHeading: 'सूचना',
+    notificationsEmpty: 'सध्या कोणत्याही सूचना नाहीत.',
+    markAllReadButton: 'सर्व वाचले करा',
+    sortNewestLabel: 'नवीन प्रथम',
+    sortPriceAscLabel: 'दर: कमी ते जास्त',
+    sortPriceDescLabel: 'दर: जास्त ते कमी',
+    sortQtyDescLabel: 'जास्त प्रमाण',
+    sortNearestLabel: 'माझ्या जवळचे',
+    verifiedOnlyFilterLabel: 'फक्त पडताळणी केलेले',
+
+    // GC-09: RFQ, Quotations, Negotiation & Order Management
+    buyerNavOrders: 'कोटेशन व ऑर्डर',
+    farmerCommerceTab: 'कोटेशन व ऑर्डर',
+    requestQuotationButton: 'कोटेशन मागा (RFQ)',
+    rfqModalTitle: 'कोटेशन विनंती (RFQ) पाठवा',
+    rfqModalSubtitle:
+      'शेतकऱ्याला लागणारे प्रमाण आणि अपेक्षित दर पाठवा. कोटेशन स्वीकारेपर्यंत कोणताही माल आरक्षित केला जात नाही.',
+    rfqRequiredQtyLabel: 'आवश्यक प्रमाण',
+    rfqTargetPriceLabel: 'अपेक्षित दर ₹ मध्ये (ऐच्छिक)',
+    rfqDeliveryTermsLabel: 'डिलिव्हरी / पिकअप अटी',
+    rfqPreferredDateLabel: 'पसंतीची पिकअप / डिलिव्हरी तारीख',
+    rfqValidUntilLabel: 'विनंती वैधता तारीख',
+    rfqNotesLabel: 'व्यावसायिक टीप / दर्जा अपेक्षा',
+    rfqSubmitButton: 'शेतकऱ्याला RFQ पाठवा',
+    rfqNoReservationNote: 'RFQ पाठवल्याने शेतमालाचा साठा आरक्षित होत नाही.',
+    deliveryTermFarmPickup: 'शेतातून पिकअप',
+    deliveryTermFarmerDelivery: 'शेतकऱ्याकडून डिलिव्हरी',
+    deliveryTermBuyerPickup: 'खरेदीदाराकडून पिकअप',
+    deliveryTermMutual: 'परस्पर संमतीने',
+    commerceMyRfqsTab: 'माझे RFQ',
+    commerceIncomingRfqsTab: 'आलेले RFQ',
+    commerceQuotationsTab: 'कोटेशन व वाटाघाटी',
+    commerceOrdersTab: 'ऑर्डर्स',
+    sendQuotationButton: 'कोटेशन पाठवा',
+    reviseQuotationButton: 'कोटेशन सुधारा',
+    withdrawQuotationButton: 'कोटेशन मागे घ्या',
+    acceptQuotationButton: 'स्वीकारा व ऑर्डर करा',
+    rejectQuotationButton: 'कोटेशन नाकारा',
+    counterofferButton: 'काउंटर-ऑफर पाठवा',
+    quotationVersionHistoryTitle: 'वाटाघाटी व आवृत्ती इतिहास',
+    quotationUnitPriceLabel: 'दिलेला दर (₹)',
+    quotationDeliveryChargesLabel: 'डिलिव्हरी / हाताळणी खर्च (₹)',
+    quotationExplicitChargesLabel: 'इतर स्पष्ट खर्च (₹, ऐच्छिक)',
+    quotationExplicitChargesNoteLabel: 'इतर खर्चाचे वर्णन (ऐच्छिक)',
+    quotationTotalValueLabel: 'एकूण कोटेशन रक्कम',
+    quotationValidityLabel: 'कोटेशन वैधता तारीख',
+    quotationRemarksLabel: 'व्यावसायिक टीप',
+    voiceConfirmCheckboxLabel:
+      'मी बोलून नोंदवलेल्या वरील अटी व टीप तपासल्या आहेत आणि त्यास संमती देतो.',
+    confirmOrderButton: 'ऑर्डर निश्चित करा',
+    rejectOrderButton: 'ऑर्डर नाकारा',
+    advanceOrderStatusButton: 'ऑर्डर टप्पा पुढे न्या',
+    requestOrderCancelButton: 'रद्द करण्याची विनंती करा',
+    cancelOrderButton: 'ऑर्डर रद्द करा व साठा मोकळा करा',
+    approveCancelRequestButton: 'रद्द विनंती मंजूर करा',
+    rejectCancelRequestButton: 'रद्द विनंती नाकारा',
+    raiseDisputeButton: 'तक्रार / वाद नोंदवा',
+    archiveOrderButton: 'सक्रिय यादीतून लपवा (आर्काइव्ह)',
+    orderTraceabilityHeading: 'पडताळणी केलेली शेत-ते-ऑर्डर ट्रेसेबिलिटी',
+    orderAuditTimelineHeading: 'अपरिवर्तनीय ऑर्डर स्थिती इतिहास',
+    inventoryBreakdownHeading: 'शेतमाल लॉट साठा ताळमेळ',
+    inventoryHarvestedTotal: 'यादीतील / एकूण साठा',
+    inventoryReserved: 'आरक्षित (प्रलंबित)',
+    inventoryConfirmed: 'निश्चित ऑर्डर',
+    inventoryFulfilled: 'पूर्ण वितरण',
+    inventoryAvailableNow: 'सध्या उपलब्ध',
+    orderStatusPendingConfirm: 'शेतकरी संमतीची प्रतीक्षा',
+    orderStatusConfirmed: 'निश्चित ऑर्डर',
+    orderStatusProcessing: 'तयारी / पॅकिंग',
+    orderStatusReadyForPickup: 'पिकअपसाठी तयार',
+    orderStatusDispatched: 'पाठवले आहे',
+    orderStatusDelivered: 'पोहोचले आहे',
+    orderStatusCompleted: 'पूर्ण झाले',
+    orderStatusCancelled: 'रद्द झाले',
+    orderStatusRejected: 'नाकारले',
+    orderStatusExpired: 'मुदत संपली',
+    rfqStatusDraft: 'मसुदा',
+    rfqStatusOpen: 'खुले',
+    rfqStatusQuoted: 'कोटेशन आले',
+    rfqStatusUnderNegotiation: 'वाटाघाटी सुरू',
+    rfqStatusAccepted: 'स्वीकृत',
+    rfqStatusRejected: 'नाकारले',
+    rfqStatusCancelled: 'रद्द',
+    rfqStatusExpired: 'मुदत संपली',
+    qtnStatusDraft: 'मसुदा',
+    qtnStatusSent: 'पाठवले',
+    qtnStatusCountered: 'काउंटर-ऑफर',
+    qtnStatusAccepted: 'स्वीकृत',
+    qtnStatusRejected: 'नाकारले',
+    qtnStatusExpired: 'मुदत संपली',
+    qtnStatusWithdrawn: 'मागे घेतले',
+    orderSearchPlaceholder: 'ऑर्डर क्रमांक (ORD-...) किंवा पीक शोधा',
+    noRfqsEmpty: 'अद्याप कोणताही RFQ नाही.',
+    noQuotationsEmpty: 'अद्याप कोणतेही कोटेशन किंवा वाटाघाटी नाहीत.',
+    noOrdersEmpty: 'या फिल्टरमध्ये कोणतीही ऑर्डर नाही.',
+    offlineCommerceNotice:
+      'ऑर्डर निश्चिती व साठा आरक्षणासाठी इंटरनेट कनेक्शन आवश्यक आहे.',
+    financeTabLabel: 'उत्पन्न आणि सेटलमेंट',
+    buyerPaymentsAndRefundsTab: 'पेमेंट आणि परतावा',
+    farmerEarningsTitle: 'शेतकरी उत्पन्न आणि सेटलमेंट',
+    farmerEarningsSubtitle:
+      'विक्री रक्कम, मार्केटप्लेस कमिशन कपात, सत्यापित बँक/UPI खाती आणि सेटलमेंट तपशील पहा.',
+    totalSalesLabel: 'एकूण विक्री',
+    pendingPaymentsLabel: 'प्रलंबित पेमेंट',
+    confirmedReceivablesLabel: 'निश्चित पेमेंट',
+    commissionDeductionsLabel: 'कमिशन कपात',
+    netPayableLabel: 'निव्वळ देय रक्कम',
+    settledTotalLabel: 'एकूण सेटल रक्कम',
+    orderPayablesTitle: 'ऑर्डरनिहाय देय रक्कम व पात्रता',
+    payoutAccountsTitle: 'बँक आणि UPI पेआउट खाती',
+    addPayoutAccountButton: '+ बँक / UPI खाते जोडा',
+    maskedPayoutPrivacyNote:
+      'खाते क्रमांक आणि UPI ID एनक्रिप्टेड स्वरूपात सुरक्षित असून फक्त मास्क करून दाखवले जातात.',
+    settlementHistoryTitle: 'सेटलमेंट विवरणपत्रे',
+    buyerPaymentsTitle: 'खरेदीदार पेमेंट आणि परतावा',
+    buyerPaymentsSubtitle:
+      'निश्चित ऑर्डरसाठी UPI, बँक ट्रान्सफर किंवा गेटवे पेमेंट सुरू करा आणि परताव्याची स्थिती पहा.',
+    committedOrdersLabel: 'एकूण ऑर्डर मूल्य',
+    paidTotalLabel: 'निश्चित भरलेले',
+    outstandingObligationsLabel: 'थकीत रक्कम',
+    refundedTotalLabel: 'एकूण परतावा',
+    initiatePaymentButton: 'पेमेंट सुरू करा',
+    paymentHistoryTitle: 'पेमेंट इतिहास',
+    refundStatusTitle: 'परतावा विनंत्या आणि रिव्हर्सल',
+    requestRefundButton: 'परतावा विनंती करा',
+    sandboxPaymentNotice:
+      'सँडबॉक्स व मॅन्युअल पेमेंट संदर्भ सत्यापित होईपर्यंत अपुष्ट स्थितीत राहतात.',
+    adminFinanceTitle: 'वित्तीय प्रशासन कन्सोल',
+    commissionPoliciesTitle: 'कमिशन धोरणे',
+    createPolicyButton: '+ नवीन कमिशन धोरण',
+    reconciliationTitle: 'पेमेंट ताळमेळ',
+    settlementBatchesTitle: 'सेटलमेंट बॅचेस',
+    failedSettlementsLabel: 'अयशस्वी सेटलमेंट',
+    pendingRefundsLabel: 'प्रलंबित परतावे',
+    noPayablesEmpty: 'अद्याप कोणतीही देय रक्कम तयार झालेली नाही.',
+    noSettlementsEmpty: 'अद्याप कोणतीही सेटलमेंट बॅच नाही.',
+    noPaymentsEmpty: 'अद्याप कोणतेही पेमेंट सुरू केलेले नाही.',
+    noRefundsEmpty: 'अद्याप कोणतीही परतावा विनंती नाही.',
+    logisticsTabLabel: 'वाहतूक आणि डिलिव्हरी',
+    buyerDeliveriesTabLabel: 'डिलिव्हरी आणि शिपमेंट',
+    signInAsTransporterTab: 'वाहतूकदार',
+    transporterRegistrationHeading: 'वाहतूकदार पोर्टल लॉगिन',
+    transporterRegistrationSubtitle:
+      'वाहने, पिकअप, वाहतूक स्थिती आणि डिलिव्हरी पुरावा व्यवस्थापित करण्यासाठी वाहतूकदार म्हणून नोंदणी किंवा लॉगिन करा.',
+    transporterPortalTitle: 'कृषीसेतू वाहतूकदार पोर्टल',
+    transporterNameLabel: 'वाहतूकदार / कंपनीचे नाव',
+    transporterEntityTypeLabel: 'खाते प्रकार',
+    operatingRegionsLabel: 'कार्यक्षेत्र (स्वल्पविरामाने वेगळे करा)',
+    vehicleFleetTitle: 'नोंदणीकृत वाहने आणि चालक',
+    addVehicleButton: '+ वाहन जोडा',
+    farmerLogisticsTitle: 'शेतमाल पाठवणी आणि वाहतूक',
+    farmerLogisticsSubtitle:
+      'निश्चित ऑर्डरसाठी शिपमेंट नियोजित करा, सत्यापित वाहतूकदार नेमा, पिकअप सुपूर्दगी निश्चित करा आणि डिलिव्हरी ट्रॅक करा.',
+    buyerLogisticsTitle: 'डिलिव्हरी आणि पूर्तता पुरावा',
+    buyerLogisticsSubtitle:
+      'येणाऱ्या शिपमेंटचा मागोवा घ्या, चालक तपशील आणि डिलिव्हरी फोटो पहा आणि स्वीकारलेल्या शेतमालाची खात्री करा.',
+    adminLogisticsTitle: 'वाहतूक प्रशासन कन्सोल',
+    createShipmentButton: '+ शिपमेंट तयार करा',
+    assignTransporterButton: 'वाहतूकदार नेमा',
+    schedulePickupButton: 'पिकअप वेळ निश्चित करा',
+    markReadyForPickupButton: 'पिकअपसाठी तयार नोंदवा',
+    acceptPickupButton: 'पिकअप स्वीकारा',
+    confirmPickupHandoverButton: 'पिकअप सुपूर्दगी निश्चित करा',
+    updateTransitStatusButton: 'वाहतूक स्थिती अपडेट करा',
+    submitDeliveryProofButton: 'डिलिव्हरी पुरावा सादर करा',
+    confirmDeliveryAcceptanceButton: 'डिलिव्हरी प्राप्ती निश्चित करा',
+    uploadProofMediaButton: 'पुरावा फोटो / PDF अपलोड करा',
+    raiseExceptionButton: 'डिलिव्हरी तक्रार नोंदवा',
+    syncOfflineLogisticsButton: 'ऑफलाइन अपडेट सिंक करा',
+    locationConsentLabel:
+      'मी या वाहतूक अपडेटसाठी ऐच्छिक GPS स्थान सामायिक करण्यास संमती देतो/देते',
+    transportChargesTitle: 'वाहतूक शुल्क (मार्केटप्लेस कमिशनपासून स्वतंत्र)',
+    orderReconciliationTitle: 'ऑर्डर प्रमाण ताळमेळ',
+    noShipmentsEmpty: 'अद्याप कोणतेही शिपमेंट नोंदवलेले नाही.',
+    ordersAwaitingPlanningTitle: 'पाठवणी नियोजनासाठी प्रलंबित निश्चित ऑर्डर',
+    archiveViewButton: 'पूर्ण दृश्य आर्काइव्ह करा',
   },
 };
 

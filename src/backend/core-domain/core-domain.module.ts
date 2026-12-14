@@ -1,38 +1,57 @@
 import { Module } from '@nestjs/common';
+import { BuyerMarketplaceController } from './controllers/buyer-marketplace.controller';
+import { CommercialOrdersController } from './controllers/commercial-orders.controller';
 import { CoreDomainController } from './controllers/core-domain.controller';
 import { CropActivityController } from './controllers/crop-activity.controller';
+import { FinancialManagementController } from './controllers/financial-management.controller';
 import { HarvestProduceController } from './controllers/harvest-produce.controller';
+import { LogisticsFulfilmentController } from './controllers/logistics-fulfilment.controller';
+import { MarketplaceController } from './controllers/marketplace.controller';
+import { BuyerMarketplaceService } from './services/buyer-marketplace.service';
+import { CommercialOrdersService } from './services/commercial-orders.service';
 import { CoreDomainService } from './services/core-domain.service';
 import { CropActivityService } from './services/crop-activity.service';
+import { FinancialManagementService } from './services/financial-management.service';
 import { HarvestProduceService } from './services/harvest-produce.service';
+import { LogisticsFulfilmentService } from './services/logistics-fulfilment.service';
+import { MarketplaceService } from './services/marketplace.service';
 import { GeospatialValidationService } from './spatial/geospatial-validation.service';
 
 /**
- * WU-P0-31, WU-P0-33 & WU-P0-34 Core Domain & Persistence Module
- * Provides:
- * - `GeospatialValidationService` (Level C deterministic WGS84 spheroidal geodesic & topology engine)
- * - `CoreDomainService` (PostgreSQL RLS persistence for Tenant, User, Membership, Farm, Parcel, Plot, Relationships)
- * - `CropActivityService` (PostgreSQL RLS persistence for Crop Cycles, 13 Farm Activity types & photo storage via FILE_OBJECT_STORAGE)
- * - `HarvestProduceService` (PostgreSQL RLS persistence for Harvest Records, Produce Lots, Quantity Reconciliation, Quality & Storage)
- * - `CoreDomainController`, `CropActivityController` & `HarvestProduceController` (`/api/v1/**`)
+ * WU-P0-31, WU-P0-33, WU-P0-34, GC-07, GC-08, GC-09, GC-10 & GC-11 Core Domain & Persistence Module
  */
 @Module({
   controllers: [
     CoreDomainController,
     CropActivityController,
     HarvestProduceController,
+    MarketplaceController,
+    BuyerMarketplaceController,
+    CommercialOrdersController,
+    FinancialManagementController,
+    LogisticsFulfilmentController,
   ],
   providers: [
     GeospatialValidationService,
     CoreDomainService,
     CropActivityService,
     HarvestProduceService,
+    MarketplaceService,
+    BuyerMarketplaceService,
+    CommercialOrdersService,
+    FinancialManagementService,
+    LogisticsFulfilmentService,
   ],
   exports: [
     GeospatialValidationService,
     CoreDomainService,
     CropActivityService,
     HarvestProduceService,
+    MarketplaceService,
+    BuyerMarketplaceService,
+    CommercialOrdersService,
+    FinancialManagementService,
+    LogisticsFulfilmentService,
   ],
 })
 export class CoreDomainModule {}

@@ -204,8 +204,15 @@ export class FoundationConfigService {
       );
     }
 
+    const hasExplicitBackupEncryptionKey = Boolean(
+      rawEnv.BACKUP_ENCRYPTION_KEY?.trim() &&
+        !rawEnv.BACKUP_ENCRYPTION_KEY.trim().startsWith('krishisetu-local-dev-mock')
+    );
     const localDevKmsKekId = (
-      rawEnv.LOCAL_DEV_KMS_KEK_ID ?? 'krishisetu-local-dev-mock-kek-v1'
+      rawEnv.LOCAL_DEV_KMS_KEK_ID ??
+      (hasExplicitBackupEncryptionKey
+        ? 'krishisetu-prod-secretmanager-backup-kek-v1'
+        : 'krishisetu-local-dev-mock-kek-v1')
     ).trim();
 
     // SAFE-01: Production Boot-Time Mock Adapter Rejection

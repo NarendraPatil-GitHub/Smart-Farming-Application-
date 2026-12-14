@@ -1,0 +1,26 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-e0c7e1b98905",
+  "latencyMs": 0,
+  "tenantId": "01a274c0-ab3f-72ec-8917-aa8c222f0812",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a274c0-ab3f-72ec-8917-aa8c222f0812/logistics/shipments/01a274c0-b048-747c-b525-517980fa323a/pickup_loading/01a274c0-b106-7ae6-8ded-5aadb12fa202_loading_crates.jpg",
+  "sizeBytes": 22,
+  "mimeType": "image/jpeg",
+  "sha256Checksum": "d20f6ffd523b78a86cd2f916fa34af5d1918d75f7b142237c752ad6b254213ab",
+  "eTag": "\"d20f6ffd523b78a86cd2f916fa34af5d\"",
+  "createdAtIso": "2026-12-14 13:31:55.016+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "orderId": "01a274c0-b008-7855-b69b-56cd46c094dd",
+    "proofStage": "PICKUP_LOADING",
+    "shipmentId": "01a274c0-b048-747c-b525-517980fa323a",
+    "uploadedByRole": "FARMER",
+    "uploadedByUserId": "01a274c0-ab3f-72ed-96bd-b62b15fb325c"
+  }
+}
