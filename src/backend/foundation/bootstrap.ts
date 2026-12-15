@@ -88,7 +88,14 @@ export async function createFoundationApp(
     Number.isFinite(mergedVideoMax) && mergedVideoMax > 0
       ? Math.max(25 * 1024 * 1024, mergedVideoMax + 2 * 1024 * 1024)
       : 25 * 1024 * 1024;
-  app.use(json({ limit: '25mb' }));
+  app.use(
+    json({
+      limit: '25mb',
+      verify: (req, _res, buf) => {
+        (req as { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+      },
+    })
+  );
   app.use(urlencoded({ limit: '25mb', extended: true }));
   app.use(
     raw({

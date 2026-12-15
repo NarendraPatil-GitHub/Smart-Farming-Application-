@@ -1,19 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
+  Archive,
   Banknote,
   Building2,
   CheckCircle2,
   Clock,
   CreditCard,
+  Download,
   FileSpreadsheet,
   Landmark,
   Loader2,
   Lock,
   Percent,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
+  Send,
   ShieldCheck,
   Wallet,
   XCircle,
@@ -29,20 +34,40 @@ import type {
   FarmerFinanceDashboardDto,
   FarmerPayableDto,
   FarmerPayoutAccountDto,
+  FarmerSettlementStatementDto,
   PaymentMethodType,
+  PaymentReceiptDto,
   PaymentStageType,
   PaymentTransactionDetailDto,
   PayoutMethodType,
+  PayoutRailType,
+  ProviderSettlementReportDto,
+  ReconciliationExceptionDto,
   RefundRequestDetailDto,
   RefundType,
   SettlementBatchDetailDto,
 } from '../../backend/core-domain/dto/financial-management.dto';
+import type { FinancialActivationGateStatus } from '../../backend/core-domain/finance/payment-provider.adapter';
 import {
   ActiveFarmerSession,
   FarmerApiClientError,
   KrishiSetuApiClient,
 } from '../api/krishisetu-api.client';
 import type { FarmerTranslations } from '../i18n/farmer-translations';
+import { ActionConfirmationModal } from './ActionConfirmationModal';
+
+function downloadDocumentFile(filename: string, content: string, mimeType = 'text/plain;charset=utf-8'): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export function formatPaiseInr(paise: number): string {
   const safe = Number.isFinite(paise) ? paise : 0;
@@ -69,11 +94,15 @@ function getStatusColorClass(status: string): string {
   if (
     status === 'PAYMENT_FAILED' ||
     status === 'PAYMENT_CANCELLED' ||
+    status === 'PAYMENT_EXPIRED' ||
     status === 'DISCREPANCY' ||
     status === 'REJECTED' ||
     status === 'SETTLEMENT_FAILED' ||
+    status === 'PAYOUT_REVERSED' ||
+    status === 'REFUND_FAILED' ||
     status === 'FAILED' ||
-    status === 'DISPUTED'
+    status === 'DISPUTED' ||
+    status === 'ESCALATED'
   ) {
     return 'text-rose-800 bg-rose-50 border-rose-200';
   }
@@ -81,7 +110,12 @@ function getStatusColorClass(status: string): string {
     status === 'SETTLEMENT_ON_HOLD' ||
     status === 'PARTIALLY_PAID' ||
     status === 'PARTIALLY_REFUNDED' ||
-    status === 'PARTIALLY_SETTLED'
+    status === 'PARTIALLY_SETTLED' ||
+    status === 'VERIFICATION_IN_PROGRESS' ||
+    status === 'PAYOUT_INITIATED' ||
+    status === 'REFUND_INITIATED' ||
+    status === 'UNDER_REVIEW' ||
+    status === 'OPEN'
   ) {
     return 'text-amber-900 bg-amber-50 border-amber-200';
   }
@@ -124,6 +158,9 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
   const [upiId, setUpiId] = useState('');
   const [expandedSettlementId, setExpandedSettlementId] = useState<string | null>(
     null
+  );
+  const [farmerRefunds, setFarmerRefunds] = useState<readonly RefundRequestDetailDto[]>(
+    []
   );
 
   // Buyer state
@@ -178,17 +215,59 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
   const [policyTaxLabel, setPolicyTaxLabel] = useState('');
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
+  // GC-12 Enhanced State (Buyer Checkout/Receipt, Farmer Verification/Statement, Admin Gates & Reconciliation)
+  const [activePaymentIntent, setActivePaymentIntent] =
+    useState<PaymentTransactionDetailDto | null>(null);
+  const [activeReceipt, setActiveReceipt] = useState<PaymentReceiptDto | null>(null);
+  const [activeStatement, setActiveStatement] =
+    useState<FarmerSettlementStatementDto | null>(null);
+  const [verificationConsentByAccount, setVerificationConsentByAccount] = useState<
+    Record<string, boolean>
+  >({});
+  const [activationGates, setActivationGates] =
+    useState<FinancialActivationGateStatus | null>(null);
+  const [reconReports, setReconReports] = useState<
+    readonly ProviderSettlementReportDto[]
+  >([]);
+  const [reconExceptions, setReconExceptions] = useState<
+    readonly ReconciliationExceptionDto[]
+  >([]);
+  const [exceptionNotesById, setExceptionNotesById] = useState<Record<string, string>>(
+    {}
+  );
+  const [payoutRailBySettlement, setPayoutRailBySettlement] = useState<
+    Record<string, PayoutRailType>
+  >({});
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    readonly title: string;
+    readonly entityLabel: string;
+    readonly description: string;
+    readonly confirmButtonLabel: string;
+    readonly tone: 'danger' | 'warning';
+    readonly showReasonInput?: boolean;
+    readonly reasonPlaceholder?: string;
+    readonly actionKey: string;
+    readonly okMessage: string;
+    readonly reloadAdmin?: boolean;
+    readonly execute: (reason?: string) => Promise<void>;
+  } | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+
   const loadRoleData = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
       if (role === 'FARMER') {
-        const [dash, accounts] = await Promise.all([
+        const [dash, accounts, refundsRes] = await Promise.all([
           apiClient.getFarmerFinanceDashboard(session),
           apiClient.listFarmerPayoutAccounts(session, false),
+          apiClient
+            .listRefunds(session, { role: 'FARMER' })
+            .catch(() => ({ items: [] as readonly RefundRequestDetailDto[], totalCount: 0 })),
         ]);
         setFarmerDash(dash);
         setPayoutAccounts(accounts.items);
+        setFarmerRefunds(refundsRes.items);
       } else {
         const [dash, ordersRes] = await Promise.all([
           apiClient.getBuyerFinanceDashboard(session),
@@ -225,16 +304,29 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [adm, policies, payments, payables, accounts, settlements, refunds] =
-        await Promise.all([
-          apiClient.getAdminFinanceDashboard(session),
-          apiClient.listCommissionPolicies(session, true),
-          apiClient.listPayments(session, { role: 'ADMIN' }),
-          apiClient.listFarmerPayables(session, { asAdmin: true }),
-          apiClient.listFarmerPayoutAccounts(session, true),
-          apiClient.listFarmerSettlements(session, { asAdmin: true }),
-          apiClient.listRefunds(session, { role: 'ADMIN' }),
-        ]);
+      const [
+        adm,
+        policies,
+        payments,
+        payables,
+        accounts,
+        settlements,
+        refunds,
+        gates,
+        reportsRes,
+        exceptionsRes,
+      ] = await Promise.all([
+        apiClient.getAdminFinanceDashboard(session),
+        apiClient.listCommissionPolicies(session, true),
+        apiClient.listPayments(session, { role: 'ADMIN' }),
+        apiClient.listFarmerPayables(session, { asAdmin: true }),
+        apiClient.listFarmerPayoutAccounts(session, true),
+        apiClient.listFarmerSettlements(session, { asAdmin: true }),
+        apiClient.listRefunds(session, { role: 'ADMIN' }),
+        apiClient.getActivationGateStatus(session).catch(() => null),
+        apiClient.listSettlementReports(session).catch(() => ({ items: [], totalCount: 0 })),
+        apiClient.listReconciliationExceptions(session).catch(() => ({ items: [], totalCount: 0 })),
+      ]);
       setAdminDash(adm);
       setAdminPolicies(policies.items);
       setAdminPayments(payments.items);
@@ -242,6 +334,9 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
       setAdminPayoutAccounts(accounts.items);
       setAdminSettlements(settlements.items);
       setAdminRefunds(refunds.items);
+      setActivationGates(gates);
+      setReconReports(reportsRes.items);
+      setReconExceptions(exceptionsRes.items);
     } catch (err) {
       setErrorMsg(
         err instanceof FarmerApiClientError
@@ -294,6 +389,35 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
     }
   };
 
+  const handleConfirmModalSubmit = async (reason?: string) => {
+    if (!pendingConfirm) return;
+    setBusyActionId(pendingConfirm.actionKey);
+    setConfirmError(null);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await pendingConfirm.execute(reason);
+      setSuccessMsg(pendingConfirm.okMessage);
+      const shouldReloadAdmin =
+        pendingConfirm.reloadAdmin || activeView === 'ADMIN_CONSOLE';
+      setPendingConfirm(null);
+      await loadRoleData();
+      if (shouldReloadAdmin) {
+        await loadAdminConsoleData();
+      }
+    } catch (err) {
+      setConfirmError(
+        err instanceof FarmerApiClientError
+          ? err.farmerFriendlyMessage
+          : err instanceof Error
+            ? err.message
+            : 'Financial action failed.'
+      );
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
   const handleSavePayoutAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     await runAction(
@@ -333,7 +457,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
     await runAction(
       `pay-${payModalOrder.id}`,
       async () => {
-        await apiClient.initiatePayment(session, {
+        const created = await apiClient.initiatePayment(session, {
           orderId: payModalOrder.id,
           paymentMethod: payMethod,
           paymentStage: payStage,
@@ -341,12 +465,13 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
           manualEvidenceReference: payEvidenceRef.trim() || null,
           paymentNotes: payNotes.trim() || null,
         });
+        setActivePaymentIntent(created);
         setPayModalOrder(null);
         setPayAmountRupees('');
         setPayEvidenceRef('');
         setPayNotes('');
       },
-      'Payment initiated in unconfirmed state. Confirm gateway/bank reference once transferred.'
+      'Payment intent created in pending state. Payment will only be marked paid after signed provider webhook verification.'
     );
   };
 
@@ -483,7 +608,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
+            <span>{t.financeRefreshButton}</span>
           </button>
         </div>
       </div>
@@ -600,7 +725,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">
-                      Payout Method
+                      {t.payoutMethodLabel}
                     </label>
                     <select
                       value={payoutMethod}
@@ -615,7 +740,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">
-                      Account Holder Name
+                      {t.accountHolderNameLabel}
                     </label>
                     <input
                       type="text"
@@ -632,7 +757,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700">
-                        Bank Name
+                        {t.bankNameLabel}
                       </label>
                       <input
                         type="text"
@@ -645,7 +770,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700">
-                        IFSC Code
+                        {t.ifscCodeLabel}
                       </label>
                       <input
                         type="text"
@@ -658,7 +783,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700">
-                        Account Number
+                        {t.accountNumberLabel}
                       </label>
                       <input
                         type="password"
@@ -673,7 +798,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                 ) : (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">
-                      UPI ID
+                      {t.upiIdLabel}
                     </label>
                     <input
                       type="text"
@@ -686,13 +811,13 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowPayoutForm(false)}
                     className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700"
                   >
-                    Cancel
+                    {t.financeCancelButton}
                   </button>
                   <button
                     type="submit"
@@ -702,46 +827,138 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                     {busyActionId === 'save-payout-account' && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     )}
-                    <span>Save Payout Account</span>
+                    <span>{t.savePayoutAccountButton}</span>
                   </button>
                 </div>
               </form>
             )}
 
             {payoutAccounts.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                No verified bank or UPI payout account added yet. Add and verify an account to receive settlements.
-              </p>
+              <p className="text-xs text-slate-500">{t.noPayoutAccountsEmpty}</p>
             ) : (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {payoutAccounts.map((acc) => (
-                  <div
-                    key={acc.id}
-                    data-testid={`payout-account-card-${acc.publicDisplayId}`}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex items-start justify-between gap-2"
-                  >
-                    <div className="min-w-0 text-xs space-y-0.5">
-                      <p className="font-bold text-slate-900">
-                        {acc.accountHolderName}{' '}
-                        {acc.isDefault && (
-                          <span className="text-emerald-800">(Default)</span>
-                        )}
-                      </p>
-                      <p className="text-slate-600 tabular-nums">
-                        {acc.payoutMethod === 'BANK_ACCOUNT'
-                          ? `${acc.bankName ?? 'Bank'} · ${acc.ifscCode ?? ''} · ${acc.maskedAccountNumber ?? '****'}`
-                          : `UPI · ${acc.maskedUpiId ?? '***'}`}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold shrink-0 ${getStatusColorClass(
-                        acc.verificationStatus
-                      )}`}
+                {payoutAccounts.map((acc) => {
+                  const hasConsent = Boolean(verificationConsentByAccount[acc.id]);
+                  const canVerify =
+                    acc.verificationStatus === 'PENDING_VERIFICATION' ||
+                    acc.verificationStatus === 'VERIFICATION_PENDING' ||
+                    acc.verificationStatus === 'FAILED';
+                  return (
+                    <div
+                      key={acc.id}
+                      data-testid={`payout-account-card-${acc.publicDisplayId}`}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5"
                     >
-                      {acc.verificationStatus}
-                    </span>
-                  </div>
-                ))}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 text-xs space-y-0.5">
+                          <p className="font-bold text-slate-900">
+                            {acc.accountHolderName}{' '}
+                            {acc.isDefault && (
+                              <span className="text-emerald-800">(Default)</span>
+                            )}
+                          </p>
+                          <p className="text-slate-600 tabular-nums">
+                            {acc.payoutMethod === 'BANK_ACCOUNT'
+                              ? `${acc.bankName ?? 'Bank'} · ${acc.ifscCode ?? ''} · ${acc.maskedAccountNumber ?? '****'}`
+                              : `UPI · ${acc.maskedUpiId ?? '***'}`}
+                          </p>
+                          {acc.verifiedBeneficiaryName && (
+                            <p className="text-[11px] text-emerald-800 font-medium">
+                              Verified Name: {acc.verifiedBeneficiaryName}
+                            </p>
+                          )}
+                          {acc.verificationFailureReason && (
+                            <p className="text-[11px] text-rose-700">
+                              {acc.verificationFailureReason}
+                            </p>
+                          )}
+                        </div>
+                        <span
+                          className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold shrink-0 ${getStatusColorClass(
+                            acc.verificationStatus
+                          )}`}
+                        >
+                          {acc.verificationStatus}
+                        </span>
+                      </div>
+
+                      {canVerify && (
+                        <div className="border-t border-slate-200 pt-2 space-y-2">
+                          <label className="flex items-start gap-2 text-[11px] text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={hasConsent}
+                              onChange={(e) =>
+                                setVerificationConsentByAccount((prev) => ({
+                                  ...prev,
+                                  [acc.id]: e.target.checked,
+                                }))
+                              }
+                              className="mt-0.5"
+                            />
+                            <span>{t.payoutVerificationConsentLabel}</span>
+                          </label>
+                          <button
+                            type="button"
+                            disabled={!isOnline || !hasConsent || busyActionId === `prov-verify-${acc.id}`}
+                            data-testid={`verify-payout-provider-btn-${acc.publicDisplayId}`}
+                            onClick={() =>
+                              void runAction(
+                                `prov-verify-${acc.id}`,
+                                async () => {
+                                  await apiClient.requestPayoutAccountVerification(session, acc.id, {
+                                    consentGranted: true,
+                                  });
+                                },
+                                `Verification initiated for ${acc.publicDisplayId}. Awaiting banking provider confirmation.`
+                              )
+                            }
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            <span>{t.verifyAccountViaBankButton}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {acc.accountStatus === 'ACTIVE' && (
+                        <div className="border-t border-slate-200 pt-2 flex flex-wrap justify-end">
+                          <button
+                            type="button"
+                            disabled={!isOnline || busyActionId === `archive-acc-${acc.id}`}
+                            data-testid={`archive-payout-account-btn-${acc.publicDisplayId}`}
+                            onClick={() => {
+                              setConfirmError(null);
+                              setPendingConfirm({
+                                title: t.archivePayoutAccountButton,
+                                entityLabel: `${acc.accountHolderName} · ${acc.maskedAccountNumber ?? acc.maskedUpiId ?? acc.publicDisplayId}`,
+                                description:
+                                  'This will safely deactivate this payout account for future settlements while preserving all historical payout records. Accounts linked to in-flight settlements cannot be deactivated.',
+                                confirmButtonLabel: t.archivePayoutAccountButton,
+                                tone: 'warning',
+                                showReasonInput: true,
+                                reasonPlaceholder: 'Optional reason (e.g., switched bank account)',
+                                actionKey: `archive-acc-${acc.id}`,
+                                okMessage: `Payout account ${acc.publicDisplayId} deactivated safely.`,
+                                execute: async (reason) => {
+                                  await apiClient.deactivateFarmerPayoutAccount(
+                                    session,
+                                    acc.id,
+                                    reason
+                                  );
+                                },
+                              });
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                          >
+                            <Archive className="h-3.5 w-3.5" />
+                            <span>{t.archivePayoutAccountButton}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -834,10 +1051,25 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                           <p className="text-[11px] text-slate-500 tabular-nums">
                             Net Payout: {formatPaiseInr(stl.totalNetPayoutPaise)} ·
                             Provider: {stl.payoutProvider}
-                            {stl.payoutReference ? ` · Ref: ${stl.payoutReference}` : ''}
+                            {stl.payoutRail ? ` (${stl.payoutRail})` : ''}
+                            {stl.bankUtrReference
+                              ? ` · UTR: ${stl.bankUtrReference}`
+                              : stl.payoutReference
+                                ? ` · Ref: ${stl.payoutReference}`
+                                : ''}
+                            {(stl.bankChargesPaise ?? 0) > 0
+                              ? ` · Bank Charge: ${formatPaiseInr(stl.bankChargesPaise ?? 0)}`
+                              : ''}
                           </p>
+                          {(stl.settlementStatus === 'SETTLEMENT_FAILED' ||
+                            stl.settlementStatus === 'PAYOUT_FAILED' ||
+                            stl.settlementStatus === 'PAYOUT_REVERSED') && (
+                            <p className="mt-1 text-[11px] font-semibold text-rose-700">
+                              Payout requires attention: {stl.failureReason ?? 'Bank transfer failed or reversed; finance team notified for retry.'}
+                            </p>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold ${getStatusColorClass(
                               stl.settlementStatus
@@ -850,9 +1082,39 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                             onClick={() =>
                               setExpandedSettlementId(isOpen ? null : stl.id)
                             }
-                            className="text-xs font-semibold text-emerald-800 hover:underline"
+                            className="min-h-[34px] px-2 text-xs font-semibold text-emerald-800 hover:underline"
                           >
-                            {isOpen ? 'Hide' : 'Statement'}
+                            {isOpen ? t.financeCloseButton : 'Statement'}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`download-statement-btn-${stl.batchReference}`}
+                            onClick={() =>
+                              void (async () => {
+                                try {
+                                  const stmt = await apiClient.getFarmerSettlementStatement(
+                                    session,
+                                    stl.id
+                                  );
+                                  setActiveStatement(stmt);
+                                  downloadDocumentFile(
+                                    `${stmt.statementNumber}.json`,
+                                    JSON.stringify(stmt, null, 2),
+                                    'application/json;charset=utf-8'
+                                  );
+                                } catch (err) {
+                                  setErrorMsg(
+                                    err instanceof FarmerApiClientError
+                                      ? err.farmerFriendlyMessage
+                                      : 'Unable to download settlement statement.'
+                                  );
+                                }
+                              })()
+                            }
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Download className="h-3 w-3" />
+                            <span>{t.downloadStatementButton}</span>
                           </button>
                         </div>
                       </div>
@@ -866,6 +1128,9 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                             Gross: {formatPaiseInr(stl.totalGrossPaise)} · Commission:{' '}
                             {formatPaiseInr(stl.totalCommissionPaise)} · Refund
                             Adjustments: {formatPaiseInr(stl.totalRefundAdjustmentsPaise)}
+                            {(stl.bankChargesPaise ?? 0) > 0
+                              ? ` · Bank Charge: ${formatPaiseInr(stl.bankChargesPaise ?? 0)}`
+                              : ''}
                           </p>
                           <div className="space-y-1 pt-1">
                             {stl.items.map((item) => (
@@ -888,6 +1153,75 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                 })}
               </div>
             )}
+            {activeStatement && (
+              <div
+                data-testid="farmer-settlement-statement-preview"
+                className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-emerald-950">
+                    Statement {activeStatement.statementNumber} ({activeStatement.settlementStatus})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveStatement(null)}
+                    className="text-[11px] font-semibold text-slate-600"
+                  >
+                    {t.financeCloseButton}
+                  </button>
+                </div>
+                <p className="text-slate-700 tabular-nums break-words">
+                  Batch {activeStatement.batchReference} · Net Payout{' '}
+                  {formatPaiseInr(activeStatement.totalNetPayoutPaise)} · Bank Charge{' '}
+                  {formatPaiseInr(activeStatement.bankChargesPaise)} · Destination{' '}
+                  {activeStatement.maskedPayoutDestination}
+                  {activeStatement.bankUtrReference ? ` · UTR ${activeStatement.bankUtrReference}` : ''}
+                </p>
+              </div>
+            )}
+          </section>
+
+          {/* Farmer Refund & Adjustment Status (Read-only visibility) */}
+          <section
+            data-testid="farmer-refunds-section"
+            className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
+          >
+            <div className="flex items-center gap-2">
+              <RotateCcw className="h-4 w-4 text-emerald-800" />
+              <h3 className="text-sm font-bold text-slate-900">
+                {t.farmerRefundsTitle} ({farmerRefunds.length})
+              </h3>
+            </div>
+            {farmerRefunds.length === 0 ? (
+              <p className="text-xs text-slate-500">{t.noRefundsEmpty}</p>
+            ) : (
+              <div className="space-y-2">
+                {farmerRefunds.map((rfd) => (
+                  <div
+                    key={rfd.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 tabular-nums break-words">
+                        {rfd.refundReference} · {rfd.orderReference} ·{' '}
+                        {formatPaiseInr(rfd.approvedAmountPaise ?? rfd.requestedAmountPaise)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 break-words">
+                        {rfd.refundType} · {rfd.reasonText}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold shrink-0 ${getStatusColorClass(
+                        rfd.refundStatus
+                      )}`}
+                    >
+                      {rfd.refundStatus}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-[11px] text-slate-500">{t.immutableLedgerNotice}</p>
           </section>
         </div>
       )}
@@ -943,13 +1277,11 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
             <div className="flex items-center gap-2">
               <CreditCard className="h-4 w-4 text-emerald-800" />
               <h3 className="text-sm font-bold text-slate-900">
-                Orders & Payment Obligations ({payableOrdersForBuyer.length})
+                {t.ordersAndObligationsTitle} ({payableOrdersForBuyer.length})
               </h3>
             </div>
             {payableOrdersForBuyer.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                No active orders available for payment yet. Confirm an order from an accepted quotation first.
-              </p>
+              <p className="text-xs text-slate-500">{t.noPayableOrdersEmpty}</p>
             ) : (
               <div className="space-y-2.5">
                 {payableOrdersForBuyer.map((ord) => (
@@ -1002,13 +1334,13 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                   onClick={() => setPayModalOrder(null)}
                   className="text-xs font-semibold text-slate-600 hover:text-slate-900"
                 >
-                  Close
+                  {t.financeCloseButton}
                 </button>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Payment Method
+                    {t.paymentMethodLabel}
                   </label>
                   <select
                     value={payMethod}
@@ -1017,15 +1349,19 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                     }
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs"
                   >
-                    <option value="UPI">UPI</option>
+                    <option value="UPI_INTENT">{t.upiIntentOptionLabel}</option>
+                    <option value="UPI_QR">{t.upiQrOptionLabel}</option>
+                    <option value="UPI">UPI (Standard)</option>
+                    <option value="NET_BANKING">{t.netBankingOptionLabel}</option>
+                    <option value="CARD">{t.cardPaymentOptionLabel}</option>
+                    <option value="PAYMENT_GATEWAY">Payment Gateway Checkout</option>
                     <option value="BANK_TRANSFER">Bank Transfer (NEFT/RTGS/IMPS)</option>
-                    <option value="PAYMENT_GATEWAY">Payment Gateway</option>
                     <option value="MANUAL_RECORD">Manual Payment Record</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Payment Stage
+                    {t.paymentStageLabel}
                   </label>
                   <select
                     value={payStage}
@@ -1042,7 +1378,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Amount (INR)
+                    {t.amountInrLabel}
                   </label>
                   <input
                     type="number"
@@ -1090,10 +1426,61 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                   {busyActionId === `pay-${payModalOrder.id}` && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   )}
-                  <span>Submit Payment Initiation</span>
+                  <span>{t.submitPaymentButton}</span>
                 </button>
               </div>
             </form>
+          )}
+
+          {/* Active Gateway / UPI Checkout Intent Banner (GC-12) */}
+          {activePaymentIntent && (
+            <section
+              data-testid="active-payment-intent-panel"
+              className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-2.5 text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <QrCode className="h-4 w-4 text-sky-900" />
+                  <h4 className="font-bold text-sky-950">
+                    Checkout Intent · {activePaymentIntent.paymentReference} (
+                    {activePaymentIntent.transactionStatus})
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivePaymentIntent(null)}
+                  className="text-[11px] font-semibold text-slate-600 hover:text-slate-900"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <p className="text-sky-950 font-medium">{t.paymentPendingWebhookNotice}</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 bg-white rounded-xl border border-sky-200 p-3 tabular-nums">
+                <div>
+                  <p className="text-[11px] text-slate-500">Provider Order Ref</p>
+                  <p className="font-semibold text-slate-900">
+                    {activePaymentIntent.providerOrderId ?? activePaymentIntent.gatewayReference ?? 'Pending'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-500">Amount & Expiry</p>
+                  <p className="font-semibold text-slate-900">
+                    {formatPaiseInr(activePaymentIntent.grossAmountPaise)}
+                    {activePaymentIntent.expiresAt
+                      ? ` · Expires ${new Date(activePaymentIntent.expiresAt).toLocaleTimeString()}`
+                      : ''}
+                  </p>
+                </div>
+                {typeof activePaymentIntent.checkoutPayload?.upiIntentUri === 'string' && (
+                  <div className="sm:col-span-2">
+                    <p className="text-[11px] text-slate-500">UPI Deep-Link / QR Payload</p>
+                    <p className="font-mono text-[11px] text-emerald-900 break-all">
+                      {String(activePaymentIntent.checkoutPayload.upiIntentUri)}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </section>
           )}
 
           {/* Buyer Payment History */}
@@ -1120,6 +1507,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                         <p className="text-[11px] text-slate-500">
                           {pmt.paymentMethod} ({pmt.paymentStage}) · Mode:{' '}
                           {pmt.paymentMode}
+                          {pmt.providerOrderId ? ` · Order: ${pmt.providerOrderId}` : ''}
                           {pmt.gatewayReference
                             ? ` · Gateway Ref: ${pmt.gatewayReference}`
                             : ''}
@@ -1141,65 +1529,170 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                           <button
                             type="button"
                             disabled={busyActionId === `confirm-${pmt.id}`}
-                            onClick={() =>
-                              void runAction(
-                                `confirm-${pmt.id}`,
-                                async () => {
+                            data-testid={`confirm-sandbox-payment-btn-${pmt.paymentReference}`}
+                            onClick={() => {
+                              setConfirmError(null);
+                              setPendingConfirm({
+                                title: t.confirmSandboxPaymentButton,
+                                entityLabel: `${pmt.paymentReference} · ${formatPaiseInr(pmt.grossAmountPaise)}`,
+                                description:
+                                  'Simulate a sandbox payment callback confirmation for this pending payment intent. No real INR transfer occurs in sandbox mode.',
+                                confirmButtonLabel: t.confirmSandboxPaymentButton,
+                                tone: 'warning',
+                                actionKey: `confirm-${pmt.id}`,
+                                okMessage: `Payment ${pmt.paymentReference} confirmed via sandbox callback.`,
+                                execute: async () => {
                                   await apiClient.confirmPayment(session, pmt.id, {
                                     gatewayReference: `SBX-UTR-${pmt.paymentReference}`,
                                     callbackIdempotencyKey: `cb-${pmt.id}`,
                                     settledAmountPaise: pmt.grossAmountPaise,
                                   });
                                 },
-                                `Payment ${pmt.paymentReference} confirmed via sandbox callback.`
-                              )
-                            }
-                            className="min-h-[36px] rounded-lg bg-emerald-800 px-3 text-xs font-semibold text-white hover:bg-emerald-900"
+                              });
+                            }}
+                            className="min-h-[38px] rounded-lg bg-emerald-800 px-3 text-xs font-semibold text-white hover:bg-emerald-900"
                           >
-                            Confirm Sandbox Reference
+                            {t.confirmSandboxPaymentButton}
                           </button>
                           <button
                             type="button"
                             disabled={busyActionId === `cancel-${pmt.id}`}
-                            onClick={() =>
-                              void runAction(
-                                `cancel-${pmt.id}`,
-                                async () => {
-                                  await apiClient.failPayment(session, pmt.id, {
-                                    failureReason: 'Cancelled by buyer before completion',
-                                    cancelInsteadOfFail: true,
+                            data-testid={`cancel-payment-btn-${pmt.paymentReference}`}
+                            onClick={() => {
+                              setConfirmError(null);
+                              setPendingConfirm({
+                                title: t.cancelPaymentButton,
+                                entityLabel: `${pmt.paymentReference} · ${pmt.orderReference} · ${formatPaiseInr(pmt.grossAmountPaise)}`,
+                                description:
+                                  'Cancel this pending payment intent. Your order will remain active and you can initiate a fresh payment attempt at any time.',
+                                confirmButtonLabel: t.cancelPaymentButton,
+                                tone: 'danger',
+                                showReasonInput: true,
+                                reasonPlaceholder: 'Optional reason (e.g., changing payment method)',
+                                actionKey: `cancel-${pmt.id}`,
+                                okMessage: `Payment ${pmt.paymentReference} cancelled.`,
+                                execute: async (reason) => {
+                                  await apiClient.cancelPendingPaymentIntent(session, pmt.id, {
+                                    reason: reason || 'Cancelled by buyer before completion',
                                   });
                                 },
-                                `Payment ${pmt.paymentReference} cancelled.`
-                              )
-                            }
-                            className="min-h-[36px] rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+                              });
+                            }}
+                            className="min-h-[38px] rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-800 hover:bg-rose-100"
                           >
-                            Cancel Payment
+                            {t.cancelPaymentButton}
                           </button>
                         </>
                       )}
 
-                      {(pmt.transactionStatus === 'PAYMENT_SUCCESS' ||
-                        pmt.transactionStatus === 'PARTIALLY_REFUNDED') && (
+                      {(pmt.transactionStatus === 'PAYMENT_FAILED' ||
+                        pmt.transactionStatus === 'PAYMENT_EXPIRED' ||
+                        pmt.transactionStatus === 'PAYMENT_CANCELLED') && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setRefundModalPayment(pmt);
-                            setRefundType('PARTIAL');
-                            setRefundAmountRupees(
-                              String(Math.round(pmt.grossAmountPaise / 200))
-                            );
-                          }}
-                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          disabled={busyActionId === `retry-pmt-${pmt.id}`}
+                          data-testid={`retry-payment-btn-${pmt.paymentReference}`}
+                          onClick={() =>
+                            void runAction(
+                              `retry-pmt-${pmt.id}`,
+                              async () => {
+                                const retried = await apiClient.retryFailedPayment(
+                                  session,
+                                  pmt.id,
+                                  {}
+                                );
+                                setActivePaymentIntent(retried);
+                              },
+                              `New payment intent created for ${pmt.orderReference}.`
+                            )
+                          }
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-sky-800 px-3 text-xs font-semibold text-white hover:bg-sky-900"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          <span>{t.requestRefundButton}</span>
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>{t.retryPaymentButton}</span>
                         </button>
+                      )}
+
+                      {(pmt.transactionStatus === 'PAYMENT_SUCCESS' ||
+                        pmt.transactionStatus === 'RECONCILIATION_PENDING' ||
+                        pmt.transactionStatus === 'RECONCILED' ||
+                        pmt.transactionStatus === 'PARTIALLY_REFUNDED') && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRefundModalPayment(pmt);
+                              setRefundType('PARTIAL');
+                              setRefundAmountRupees(
+                                String(Math.round(pmt.grossAmountPaise / 200))
+                              );
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            <span>{t.requestRefundButton}</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`download-receipt-btn-${pmt.paymentReference}`}
+                            onClick={() =>
+                              void (async () => {
+                                try {
+                                  const rcpt = await apiClient.getPaymentReceipt(
+                                    session,
+                                    pmt.id
+                                  );
+                                  setActiveReceipt(rcpt);
+                                  downloadDocumentFile(
+                                    `${rcpt.receiptNumber}.json`,
+                                    JSON.stringify(rcpt, null, 2),
+                                    'application/json;charset=utf-8'
+                                  );
+                                } catch (err) {
+                                  setErrorMsg(
+                                    err instanceof FarmerApiClientError
+                                      ? err.farmerFriendlyMessage
+                                      : 'Unable to fetch payment receipt.'
+                                  );
+                                }
+                              })()
+                            }
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>{t.downloadReceiptButton}</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {activeReceipt && (
+              <div
+                data-testid="buyer-payment-receipt-preview"
+                className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-emerald-950">
+                    Receipt {activeReceipt.receiptNumber} ({activeReceipt.transactionStatus})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveReceipt(null)}
+                    className="text-[11px] font-semibold text-slate-600"
+                  >
+                    Close
+                  </button>
+                </div>
+                <p className="text-slate-700 tabular-nums">
+                  Order {activeReceipt.orderReference} · Paid{' '}
+                  {formatPaiseInr(activeReceipt.grossAmountPaise)} via{' '}
+                  {activeReceipt.paymentMethod} ({activeReceipt.paymentProvider})
+                  {activeReceipt.gatewayReference ? ` · Ref ${activeReceipt.gatewayReference}` : ''}
+                </p>
               </div>
             )}
           </section>
@@ -1220,13 +1713,13 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                   onClick={() => setRefundModalPayment(null)}
                   className="text-xs font-semibold text-slate-600"
                 >
-                  Close
+                  {t.financeCloseButton}
                 </button>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Refund Type
+                    {t.refundTypeLabel}
                   </label>
                   <select
                     value={refundType}
@@ -1243,7 +1736,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Amount (INR)
+                    {t.amountInrLabel}
                   </label>
                   <input
                     type="number"
@@ -1258,7 +1751,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Reason
+                  {t.refundReasonLabel}
                 </label>
                 <input
                   type="text"
@@ -1275,7 +1768,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                   type="submit"
                   className="min-h-[40px] rounded-xl bg-amber-800 px-4 text-xs font-semibold text-white hover:bg-amber-900"
                 >
-                  Submit Refund Request
+                  {t.submitRefundButton}
                 </button>
               </div>
             </form>
@@ -1328,7 +1821,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
               <p className="text-[11px] font-medium text-slate-500">
-                Confirmed Payments
+                {t.confirmedPaymentsLabel}
               </p>
               <p className="mt-1 text-lg font-bold text-emerald-800 tabular-nums">
                 {formatPaiseInr(adminDash?.totalConfirmedPaymentsPaise ?? 0)}
@@ -1336,7 +1829,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
               <p className="text-[11px] font-medium text-slate-500">
-                Commission Revenue
+                {t.commissionRevenueLabel}
               </p>
               <p className="mt-1 text-lg font-bold text-slate-900 tabular-nums">
                 {formatPaiseInr(adminDash?.totalCommissionRevenuePaise ?? 0)}
@@ -1344,7 +1837,7 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
               <p className="text-[11px] font-medium text-slate-500">
-                Outstanding Payables
+                {t.outstandingPayablesLabel}
               </p>
               <p className="mt-1 text-lg font-bold text-sky-900 tabular-nums">
                 {formatPaiseInr(adminDash?.totalFarmerOutstandingPayablesPaise ?? 0)}
@@ -1360,6 +1853,62 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
               </p>
             </div>
           </div>
+
+          <div className="flex items-start gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] text-slate-600">
+            <Lock className="h-3.5 w-3.5 text-slate-700 shrink-0 mt-0.5" />
+            <span>{t.immutableLedgerNotice}</span>
+          </div>
+
+          {/* GC-12 Activation Gates & Provider Cost Metrics */}
+          <section
+            data-testid="admin-activation-gates-panel"
+            className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Lock className="h-4 w-4 text-slate-800" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  {t.activationGatesTitle}
+                </h3>
+              </div>
+              <span className="text-[11px] font-medium text-slate-500">
+                Encryption Key: {activationGates?.activeEncryptionKeyId ?? 'v2-primary'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 text-xs">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                <p className="text-[11px] text-slate-500">{t.paymentLiveGateLabel}</p>
+                <p className="mt-0.5 font-bold text-slate-900">
+                  {activationGates?.paymentLiveModeEnabled ? 'LIVE ON' : 'SANDBOX (OFF)'}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                <p className="text-[11px] text-slate-500">{t.payoutLiveGateLabel}</p>
+                <p className="mt-0.5 font-bold text-slate-900">
+                  {activationGates?.payoutLiveModeEnabled ? 'LIVE ON' : 'SANDBOX (OFF)'}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                <p className="text-[11px] text-slate-500">{t.providerFeesLabel}</p>
+                <p className="mt-0.5 font-bold text-slate-900 tabular-nums">
+                  {formatPaiseInr(adminDash?.totalProviderFeesPaise ?? 0)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                <p className="text-[11px] text-slate-500">{t.bankChargesLabel}</p>
+                <p className="mt-0.5 font-bold text-slate-900 tabular-nums">
+                  {formatPaiseInr(adminDash?.totalBankPayoutChargesPaise ?? 0)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                <p className="text-[11px] text-slate-500">{t.suspiciousAlertsLabel}</p>
+                <p className="mt-0.5 font-bold text-rose-800 tabular-nums">
+                  {(adminDash?.openReconciliationExceptionsCount ?? reconExceptions.filter((e) => e.reviewStatus !== 'RESOLVED').length)} open ·{' '}
+                  {adminDash?.suspiciousOrDuplicateAlertsCount ?? 0} alerts
+                </p>
+              </div>
+            </div>
+          </section>
 
           {/* Commission Policies */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
@@ -1490,33 +2039,77 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
               </form>
             )}
 
-            <div className="space-y-2">
-              {adminPolicies.map((pol) => (
-                <div
-                  key={pol.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-slate-900">
-                      {pol.policyCode} · {pol.policyName}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {pol.scopeType} · {pol.calculationType} · {pol.ratePercent}% +{' '}
-                      {formatPaiseInr(pol.fixedFeePaise)}
-                    </p>
-                  </div>
-                  <span
-                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold ${
-                      pol.isActive
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                        : 'border-slate-200 bg-slate-100 text-slate-600'
-                    }`}
+            {adminPolicies.length === 0 ? (
+              <p className="text-xs text-slate-500">{t.noCommissionPoliciesEmpty}</p>
+            ) : (
+              <div className="space-y-2">
+                {adminPolicies.map((pol) => (
+                  <div
+                    key={pol.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
                   >
-                    {pol.isActive ? 'ACTIVE' : 'INACTIVE'}
-                  </span>
-                </div>
-              ))}
-            </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 break-words">
+                        {pol.policyCode} · {pol.policyName}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {pol.scopeType} · {pol.calculationType} · {pol.ratePercent}% +{' '}
+                        {formatPaiseInr(pol.fixedFeePaise)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold ${
+                          pol.isActive
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            : 'border-slate-200 bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {pol.isActive ? 'ACTIVE' : 'INACTIVE'}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`toggle-policy-active-btn-${pol.policyCode}`}
+                        onClick={() => {
+                          setConfirmError(null);
+                          setPendingConfirm({
+                            title: pol.isActive
+                              ? t.archivePolicyButton
+                              : t.reactivatePolicyButton,
+                            entityLabel: `${pol.policyCode} · ${pol.policyName}`,
+                            description: pol.isActive
+                              ? 'Deactivate this commission policy for future orders. Existing order commission snapshots remain unchanged.'
+                              : 'Reactivate this commission policy so it applies to future marketplace orders.',
+                            confirmButtonLabel: pol.isActive
+                              ? t.archivePolicyButton
+                              : t.reactivatePolicyButton,
+                            tone: 'warning',
+                            actionKey: `toggle-pol-${pol.id}`,
+                            okMessage: pol.isActive
+                              ? `Commission policy ${pol.policyCode} archived safely.`
+                              : `Commission policy ${pol.policyCode} reactivated.`,
+                            reloadAdmin: true,
+                            execute: async () => {
+                              await apiClient.updateCommissionPolicy(session, pol.id, {
+                                isActive: !pol.isActive,
+                              });
+                            },
+                          });
+                        }}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Archive className="h-3 w-3" />
+                        <span>
+                          {pol.isActive
+                            ? t.archivePolicyButton
+                            : t.reactivatePolicyButton}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Payout Account Verification Queue */}
@@ -1524,121 +2117,312 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-emerald-800" />
               <h3 className="text-sm font-bold text-slate-900">
-                Payout Account Verification ({adminPayoutAccounts.length})
+                {t.payoutVerificationQueueTitle} ({adminPayoutAccounts.length})
               </h3>
             </div>
-            <div className="space-y-2">
-              {adminPayoutAccounts.map((acc) => (
-                <div
-                  key={acc.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-slate-900">
-                      {acc.accountHolderName} · {acc.publicDisplayId}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {acc.maskedAccountNumber ?? acc.maskedUpiId} ·{' '}
-                      {acc.verificationStatus}
-                    </p>
-                  </div>
-                  {acc.verificationStatus !== 'VERIFIED' && (
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void runAction(
-                            `verify-${acc.id}`,
-                            async () => {
-                              await apiClient.verifyFarmerPayoutAccount(
-                                session,
-                                acc.id,
-                                { decision: 'VERIFIED', notes: 'Verified in governance console' }
-                              );
-                            },
-                            `Payout account ${acc.publicDisplayId} verified.`,
-                            true
-                          )
-                        }
-                        className="rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-semibold text-white"
-                      >
-                        Verify
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void runAction(
-                            `reject-acc-${acc.id}`,
-                            async () => {
-                              await apiClient.verifyFarmerPayoutAccount(
-                                session,
-                                acc.id,
-                                { decision: 'REJECTED', notes: 'Details mismatch' }
-                              );
-                            },
-                            `Payout account ${acc.publicDisplayId} rejected.`,
-                            true
-                          )
-                        }
-                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-800"
-                      >
-                        Reject
-                      </button>
+            {adminPayoutAccounts.length === 0 ? (
+              <p className="text-xs text-slate-500">{t.noAdminPayoutAccountsEmpty}</p>
+            ) : (
+              <div className="space-y-2">
+                {adminPayoutAccounts.map((acc) => (
+                  <div
+                    key={acc.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 break-words">
+                        {acc.accountHolderName} · {acc.publicDisplayId}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {acc.maskedAccountNumber ?? acc.maskedUpiId} ·{' '}
+                        {acc.verificationStatus} ({acc.accountStatus})
+                      </p>
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
+                    {acc.verificationStatus !== 'VERIFIED' &&
+                      acc.accountStatus === 'ACTIVE' && (
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmError(null);
+                              setPendingConfirm({
+                                title: `${t.verifyButton} Payout Account`,
+                                entityLabel: `${acc.accountHolderName} · ${acc.publicDisplayId}`,
+                                description:
+                                  'Mark this farmer payout account as verified so it becomes eligible for future settlement batches.',
+                                confirmButtonLabel: t.verifyButton,
+                                tone: 'warning',
+                                showReasonInput: true,
+                                reasonPlaceholder: 'Optional verification notes',
+                                actionKey: `verify-${acc.id}`,
+                                okMessage: `Payout account ${acc.publicDisplayId} verified.`,
+                                reloadAdmin: true,
+                                execute: async (reason) => {
+                                  await apiClient.verifyFarmerPayoutAccount(
+                                    session,
+                                    acc.id,
+                                    {
+                                      decision: 'VERIFIED',
+                                      notes: reason || 'Verified in governance console',
+                                    }
+                                  );
+                                },
+                              });
+                            }}
+                            className="min-h-[36px] rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-semibold text-white"
+                          >
+                            {t.verifyButton}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmError(null);
+                              setPendingConfirm({
+                                title: `${t.rejectButton} Payout Account`,
+                                entityLabel: `${acc.accountHolderName} · ${acc.publicDisplayId}`,
+                                description:
+                                  'Reject this payout account verification. The farmer will be notified to review and submit corrected details.',
+                                confirmButtonLabel: t.rejectButton,
+                                tone: 'danger',
+                                showReasonInput: true,
+                                reasonPlaceholder: 'Reason for rejection (e.g., IFSC mismatch)',
+                                actionKey: `reject-acc-${acc.id}`,
+                                okMessage: `Payout account ${acc.publicDisplayId} rejected.`,
+                                reloadAdmin: true,
+                                execute: async (reason) => {
+                                  await apiClient.verifyFarmerPayoutAccount(
+                                    session,
+                                    acc.id,
+                                    {
+                                      decision: 'REJECTED',
+                                      notes: reason || 'Details mismatch',
+                                    }
+                                  );
+                                },
+                              });
+                            }}
+                            className="min-h-[36px] rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-800"
+                          >
+                            {t.rejectButton}
+                          </button>
+                        </div>
+                      )}
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
-          {/* Payment Reconciliation Queue */}
+          {/* Payment Reconciliation & Discrepancy Review Queue (GC-12) */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-emerald-800" />
-              <h3 className="text-sm font-bold text-slate-900">
-                {t.reconciliationTitle} ({adminPayments.length})
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-emerald-800" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  {t.reconciliationTitle} ({adminPayments.length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={busyActionId === 'run-recon-batch'}
+                data-testid="run-reconciliation-batch-btn"
+                onClick={() =>
+                  void runAction(
+                    'run-recon-batch',
+                    async () => {
+                      await apiClient.runReconciliationBatch(session, {
+                        providerName: 'RAZORPAY',
+                        runMode: 'MANUAL',
+                      });
+                    },
+                    'Automated payment reconciliation batch completed. Discrepancies queued for manual review.',
+                    true
+                  )
+                }
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>{t.runReconciliationButton}</span>
+              </button>
             </div>
-            <div className="space-y-2">
-              {adminPayments.slice(0, 10).map((pmt) => (
-                <div
-                  key={pmt.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-slate-900 tabular-nums">
-                      {pmt.paymentReference} · {formatPaiseInr(pmt.grossAmountPaise)}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Status: {pmt.transactionStatus} · Recon: {pmt.reconciliationStatus}
-                    </p>
-                  </div>
-                  {pmt.transactionStatus === 'PAYMENT_SUCCESS' &&
-                    pmt.reconciliationStatus !== 'RECONCILED' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void runAction(
-                            `recon-${pmt.id}`,
-                            async () => {
-                              await apiClient.reconcilePayment(session, pmt.id, {
-                                settledProviderAmountPaise: pmt.grossAmountPaise,
-                                gatewaySettlementReference: `RECON-${pmt.paymentReference}`,
-                                markReconciled: true,
-                              });
-                            },
-                            `Payment ${pmt.paymentReference} reconciled.`,
-                            true
-                          )
-                        }
-                        className="rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white"
-                      >
-                        Mark Reconciled
-                      </button>
-                    )}
+
+            {reconReports.length > 0 && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-700 space-y-1">
+                <p className="font-bold text-slate-900">
+                  Latest Reconciliation Report: {reconReports[0].reportReference} (
+                  {reconReports[0].providerName})
+                </p>
+                <p className="tabular-nums">
+                  Matched: {reconReports[0].matchedCount} · Discrepancies:{' '}
+                  {reconReports[0].discrepancyCount} · Provider Fees:{' '}
+                  {formatPaiseInr(reconReports[0].totalProviderFeesPaise)} · Net Settled:{' '}
+                  {formatPaiseInr(reconReports[0].totalNetSettlementPaise)}
+                </p>
+              </div>
+            )}
+
+            {reconExceptions.length > 0 && (
+              <div
+                data-testid="reconciliation-exceptions-queue"
+                className="rounded-xl border border-amber-200 bg-amber-50/40 p-3 space-y-2"
+              >
+                <div className="flex items-center gap-1.5">
+                  <AlertTriangle className="h-4 w-4 text-amber-800" />
+                  <p className="text-xs font-bold text-amber-950">
+                    {t.reconciliationExceptionsTitle} ({reconExceptions.length})
+                  </p>
                 </div>
-              ))}
-            </div>
+                {reconExceptions.slice(0, 8).map((exc) => (
+                  <div
+                    key={exc.id}
+                    className="rounded-lg border border-amber-200 bg-white p-2.5 text-xs space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-slate-900">
+                          {exc.exceptionReference} · {exc.exceptionType} ({exc.severity})
+                        </p>
+                        <p className="text-[11px] text-slate-600">
+                          {exc.detailsText} · Variance:{' '}
+                          {formatPaiseInr(exc.variancePaise)}
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold ${getStatusColorClass(
+                          exc.reviewStatus
+                        )}`}
+                      >
+                        {exc.reviewStatus}
+                      </span>
+                    </div>
+                    {exc.reviewStatus !== 'RESOLVED' && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={exceptionNotesById[exc.id] ?? ''}
+                          onChange={(e) =>
+                            setExceptionNotesById((prev) => ({
+                              ...prev,
+                              [exc.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Enter review / escalation notes (required)"
+                          className="min-h-[34px] flex-1 min-w-[180px] rounded-lg border border-slate-300 px-2.5 text-[11px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmError(null);
+                            setPendingConfirm({
+                              title: `${t.escalateButton} Reconciliation Exception`,
+                              entityLabel: `${exc.exceptionReference} · ${exc.exceptionType}`,
+                              description:
+                                'Escalate this reconciliation discrepancy to the finance lead for manual provider audit. No automatic financial adjustment will be made.',
+                              confirmButtonLabel: t.escalateButton,
+                              tone: 'danger',
+                              actionKey: `exc-escalate-${exc.id}`,
+                              okMessage: `Exception ${exc.exceptionReference} escalated.`,
+                              reloadAdmin: true,
+                              execute: async () => {
+                                await apiClient.reviewReconciliationException(session, exc.id, {
+                                  action: 'ESCALATE',
+                                  reviewNotes:
+                                    (exceptionNotesById[exc.id] ?? '').trim() ||
+                                    'Escalated to finance lead for manual provider audit',
+                                });
+                              },
+                            });
+                          }}
+                          className="min-h-[34px] rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800"
+                        >
+                          {t.escalateButton}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmError(null);
+                            setPendingConfirm({
+                              title: `${t.resolveButton} Reconciliation Exception`,
+                              entityLabel: `${exc.exceptionReference} · ${exc.exceptionType}`,
+                              description:
+                                'Mark this discrepancy as resolved after manual provider statement verification. Your review note will be permanently audited.',
+                              confirmButtonLabel: t.resolveButton,
+                              tone: 'warning',
+                              actionKey: `exc-resolve-${exc.id}`,
+                              okMessage: `Exception ${exc.exceptionReference} resolved after manual review.`,
+                              reloadAdmin: true,
+                              execute: async () => {
+                                await apiClient.reviewReconciliationException(session, exc.id, {
+                                  action: 'RESOLVE',
+                                  reviewNotes:
+                                    (exceptionNotesById[exc.id] ?? '').trim() ||
+                                    'Verified manually against provider statement',
+                                });
+                              },
+                            });
+                          }}
+                          className="min-h-[34px] rounded-lg bg-emerald-800 px-2.5 py-1 text-[11px] font-semibold text-white"
+                        >
+                          {t.resolveButton}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {adminPayments.length === 0 ? (
+              <p className="text-xs text-slate-500">{t.noReconciliationPaymentsEmpty}</p>
+            ) : (
+              <div className="space-y-2">
+                {adminPayments.slice(0, 10).map((pmt) => (
+                  <div
+                    key={pmt.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 tabular-nums">
+                        {pmt.paymentReference} · {formatPaiseInr(pmt.grossAmountPaise)}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Status: {pmt.transactionStatus} · Recon: {pmt.reconciliationStatus}
+                      </p>
+                    </div>
+                    {pmt.transactionStatus === 'PAYMENT_SUCCESS' &&
+                      pmt.reconciliationStatus !== 'RECONCILED' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmError(null);
+                            setPendingConfirm({
+                              title: t.markReconciledButton,
+                              entityLabel: `${pmt.paymentReference} · ${formatPaiseInr(pmt.grossAmountPaise)}`,
+                              description:
+                                'Confirm that received settlement amount matches the expected payment amount and mark this payment reconciled.',
+                              confirmButtonLabel: t.markReconciledButton,
+                              tone: 'warning',
+                              actionKey: `recon-${pmt.id}`,
+                              okMessage: `Payment ${pmt.paymentReference} reconciled.`,
+                              reloadAdmin: true,
+                              execute: async () => {
+                                await apiClient.reconcilePayment(session, pmt.id, {
+                                  settledProviderAmountPaise: pmt.grossAmountPaise,
+                                  gatewaySettlementReference: `RECON-${pmt.paymentReference}`,
+                                  markReconciled: true,
+                                });
+                              },
+                            });
+                          }}
+                          className="min-h-[36px] rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          {t.markReconciledButton}
+                        </button>
+                      )}
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Eligible Payables & Settlement Batch Controls */}
@@ -1682,19 +2466,28 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                           true
                         )
                       }
-                      className="rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-semibold text-white"
+                      className="min-h-[36px] rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-semibold text-white"
                     >
-                      Create Settlement Batch
+                      {t.createSettlementBatchButton}
                     </button>
                   </div>
                 ))}
+
+              {adminSettlements.length === 0 &&
+                adminPayables.filter(
+                  (p) =>
+                    p.payableStatus === 'ELIGIBLE' ||
+                    p.payableStatus === 'PARTIALLY_SETTLED'
+                ).length === 0 && (
+                  <p className="text-xs text-slate-500">{t.noSettlementsEmpty}</p>
+                )}
 
               {adminSettlements.map((stl) => (
                 <div
                   key={stl.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-bold text-slate-900 tabular-nums">
                       {stl.batchReference} · {formatPaiseInr(stl.totalNetPayoutPaise)}
                     </p>
@@ -1707,64 +2500,139 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
                     {stl.settlementStatus === 'SETTLEMENT_PENDING' && (
                       <button
                         type="button"
-                        onClick={() =>
-                          void runAction(
-                            `approve-stl-${stl.id}`,
-                            async () => {
+                        onClick={() => {
+                          setConfirmError(null);
+                          setPendingConfirm({
+                            title: `${t.approveButton} Settlement Batch`,
+                            entityLabel: `${stl.batchReference} · ${formatPaiseInr(stl.totalNetPayoutPaise)}`,
+                            description:
+                              'Approve this farmer settlement batch for payout execution after verifying eligible payables.',
+                            confirmButtonLabel: t.approveButton,
+                            tone: 'warning',
+                            actionKey: `approve-stl-${stl.id}`,
+                            okMessage: `Settlement ${stl.batchReference} approved.`,
+                            reloadAdmin: true,
+                            execute: async () => {
                               await apiClient.approveSettlementBatch(session, stl.id, {
                                 notes: 'Approved in governance console',
                               });
                             },
-                            `Settlement ${stl.batchReference} approved.`,
-                            true
-                          )
-                        }
-                        className="rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white"
+                          });
+                        }}
+                        className="min-h-[36px] rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white"
                       >
-                        Approve
+                        {t.approveButton}
                       </button>
+                    )}
+                    {(stl.settlementStatus === 'APPROVED' ||
+                      stl.settlementStatus === 'SETTLEMENT_FAILED' ||
+                      stl.settlementStatus === 'PAYOUT_FAILED' ||
+                      stl.settlementStatus === 'PAYOUT_REVERSED') && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          aria-label="Payout rail"
+                          value={payoutRailBySettlement[stl.id] ?? 'IMPS'}
+                          onChange={(e) =>
+                            setPayoutRailBySettlement((prev) => ({
+                              ...prev,
+                              [stl.id]: e.target.value as PayoutRailType,
+                            }))
+                          }
+                          className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                        >
+                          <option value="IMPS">IMPS</option>
+                          <option value="NEFT">NEFT</option>
+                          <option value="RTGS">RTGS</option>
+                          <option value="UPI">UPI</option>
+                        </select>
+                        <button
+                          type="button"
+                          data-testid={`execute-payout-btn-${stl.batchReference}`}
+                          onClick={() => {
+                            setConfirmError(null);
+                            const selectedRail = payoutRailBySettlement[stl.id] ?? 'IMPS';
+                            setPendingConfirm({
+                              title: t.executeBankPayoutButton,
+                              entityLabel: `${stl.batchReference} · ${formatPaiseInr(stl.totalNetPayoutPaise)} (${selectedRail})`,
+                              description:
+                                'Submit this approved settlement batch to the configured payout adapter. In sandbox mode, no real bank transfer is initiated.',
+                              confirmButtonLabel: t.executeBankPayoutButton,
+                              tone: 'warning',
+                              actionKey: `exec-payout-${stl.id}`,
+                              okMessage: `Bank payout initiated for ${stl.batchReference}. Awaiting signed payout webhook for UTR.`,
+                              reloadAdmin: true,
+                              execute: async () => {
+                                await apiClient.executeSettlementPayout(session, stl.id, {
+                                  payoutRail: selectedRail,
+                                  notes: 'Executed via configured payout adapter',
+                                });
+                              },
+                            });
+                          }}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-sky-800 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-900"
+                        >
+                          <Send className="h-3 w-3" />
+                          <span>{t.executeBankPayoutButton}</span>
+                        </button>
+                      </div>
                     )}
                     {(stl.settlementStatus === 'APPROVED' ||
                       stl.settlementStatus === 'SETTLEMENT_PROCESSING') && (
                       <button
                         type="button"
-                        onClick={() =>
-                          void runAction(
-                            `complete-stl-${stl.id}`,
-                            async () => {
+                        onClick={() => {
+                          setConfirmError(null);
+                          setPendingConfirm({
+                            title: t.markCompletedButton,
+                            entityLabel: `${stl.batchReference} · ${formatPaiseInr(stl.totalNetPayoutPaise)}`,
+                            description:
+                              'Mark this settlement batch completed and lock the immutable farmer settlement statement.',
+                            confirmButtonLabel: t.markCompletedButton,
+                            tone: 'warning',
+                            actionKey: `complete-stl-${stl.id}`,
+                            okMessage: `Settlement ${stl.batchReference} marked completed.`,
+                            reloadAdmin: true,
+                            execute: async () => {
                               await apiClient.processSettlementBatch(session, stl.id, {
                                 action: 'COMPLETE',
                                 payoutReference: `UTR-${stl.batchReference}`,
                               });
                             },
-                            `Settlement ${stl.batchReference} marked completed.`,
-                            true
-                          )
-                        }
-                        className="rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-semibold text-white"
+                          });
+                        }}
+                        className="min-h-[36px] rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-semibold text-white"
                       >
-                        Mark Completed
+                        {t.markCompletedButton}
                       </button>
                     )}
                     {stl.settlementStatus === 'SETTLEMENT_FAILED' && (
                       <button
                         type="button"
-                        onClick={() =>
-                          void runAction(
-                            `retry-stl-${stl.id}`,
-                            async () => {
+                        onClick={() => {
+                          setConfirmError(null);
+                          setPendingConfirm({
+                            title: `${t.retryButton} Settlement Batch`,
+                            entityLabel: `${stl.batchReference} · ${formatPaiseInr(stl.totalNetPayoutPaise)}`,
+                            description:
+                              'Queue this failed settlement batch for a controlled retry after verifying payout account readiness.',
+                            confirmButtonLabel: t.retryButton,
+                            tone: 'warning',
+                            showReasonInput: true,
+                            reasonPlaceholder: 'Optional retry notes',
+                            actionKey: `retry-stl-${stl.id}`,
+                            okMessage: `Settlement ${stl.batchReference} queued for retry.`,
+                            reloadAdmin: true,
+                            execute: async (reason) => {
                               await apiClient.processSettlementBatch(session, stl.id, {
                                 action: 'RETRY',
-                                reason: 'Retrying after bank issue resolution',
+                                reason: reason || 'Retrying after bank issue resolution',
                               });
                             },
-                            `Settlement ${stl.batchReference} queued for retry.`,
-                            true
-                          )
-                        }
-                        className="rounded-lg bg-amber-700 px-3 py-1.5 text-[11px] font-semibold text-white"
+                          });
+                        }}
+                        className="min-h-[36px] rounded-lg bg-amber-700 px-3 py-1.5 text-[11px] font-semibold text-white"
                       >
-                        Retry
+                        {t.retryButton}
                       </button>
                     )}
                   </div>
@@ -1776,91 +2644,171 @@ export function FinancialManagementHub(props: FinancialManagementHubProps) {
           {/* Refund Governance Queue */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
             <h3 className="text-sm font-bold text-slate-900">
-              Refund Governance ({adminRefunds.length})
+              {t.refundGovernanceTitle} ({adminRefunds.length})
             </h3>
-            <div className="space-y-2">
-              {adminRefunds.map((rfd) => (
-                <div
-                  key={rfd.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-slate-900 tabular-nums">
-                      {rfd.refundReference} · {rfd.orderReference} ·{' '}
-                      {formatPaiseInr(rfd.approvedAmountPaise ?? rfd.requestedAmountPaise)}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {rfd.refundType} · {rfd.refundStatus} · {rfd.reasonText}
-                    </p>
-                  </div>
-                  <div className="flex gap-1.5">
-                    {rfd.refundStatus === 'REFUND_PENDING' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void runAction(
-                              `approve-rfd-${rfd.id}`,
-                              async () => {
-                                await apiClient.approveRefundRequest(session, rfd.id, {
-                                  decisionNotes: 'Approved by finance admin',
-                                });
-                              },
-                              `Refund ${rfd.refundReference} approved.`,
-                              true
-                            )
-                          }
-                          className="rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-semibold text-white"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void runAction(
-                              `reject-rfd-${rfd.id}`,
-                              async () => {
-                                await apiClient.rejectRefundRequest(session, rfd.id, {
-                                  decisionNotes: 'Rejected after review',
-                                });
-                              },
-                              `Refund ${rfd.refundReference} rejected.`,
-                              true
-                            )
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-800"
-                        >
-                          <XCircle className="h-3 w-3" />
-                          <span>Reject</span>
-                        </button>
-                      </>
-                    )}
-                    {rfd.refundStatus === 'APPROVED' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void runAction(
-                            `complete-rfd-${rfd.id}`,
-                            async () => {
-                              await apiClient.completeRefundRequest(session, rfd.id, {
-                                providerRefundReference: `RFD-UTR-${rfd.refundReference}`,
+            {adminRefunds.length === 0 ? (
+              <p className="text-xs text-slate-500">{t.noRefundsEmpty}</p>
+            ) : (
+              <div className="space-y-2">
+                {adminRefunds.map((rfd) => (
+                  <div
+                    key={rfd.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 tabular-nums">
+                        {rfd.refundReference} · {rfd.orderReference} ·{' '}
+                        {formatPaiseInr(rfd.approvedAmountPaise ?? rfd.requestedAmountPaise)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 break-words">
+                        {rfd.refundType} · {rfd.refundStatus} · {rfd.reasonText}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {rfd.refundStatus === 'REFUND_PENDING' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmError(null);
+                              setPendingConfirm({
+                                title: `${t.approveButton} Refund Request`,
+                                entityLabel: `${rfd.refundReference} · ${formatPaiseInr(rfd.requestedAmountPaise)}`,
+                                description:
+                                  'Approve this refund request so it can be executed against the confirmed buyer payment and adjust farmer payables accordingly.',
+                                confirmButtonLabel: t.approveButton,
+                                tone: 'warning',
+                                showReasonInput: true,
+                                reasonPlaceholder: 'Optional approval notes',
+                                actionKey: `approve-rfd-${rfd.id}`,
+                                okMessage: `Refund ${rfd.refundReference} approved.`,
+                                reloadAdmin: true,
+                                execute: async (reason) => {
+                                  await apiClient.approveRefundRequest(session, rfd.id, {
+                                    decisionNotes: reason || 'Approved by finance admin',
+                                  });
+                                },
                               });
-                            },
-                            `Refund ${rfd.refundReference} completed.`,
-                            true
-                          )
-                        }
-                        className="rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white"
-                      >
-                        Complete Reversal
-                      </button>
-                    )}
+                            }}
+                            className="min-h-[36px] rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-semibold text-white"
+                          >
+                            {t.approveButton}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmError(null);
+                              setPendingConfirm({
+                                title: `${t.rejectButton} Refund Request`,
+                                entityLabel: `${rfd.refundReference} · ${formatPaiseInr(rfd.requestedAmountPaise)}`,
+                                description:
+                                  'Reject this refund request. The buyer and farmer will be notified and the decision will be permanently recorded.',
+                                confirmButtonLabel: t.rejectButton,
+                                tone: 'danger',
+                                showReasonInput: true,
+                                reasonPlaceholder: 'Reason for rejection',
+                                actionKey: `reject-rfd-${rfd.id}`,
+                                okMessage: `Refund ${rfd.refundReference} rejected.`,
+                                reloadAdmin: true,
+                                execute: async (reason) => {
+                                  await apiClient.rejectRefundRequest(session, rfd.id, {
+                                    decisionNotes: reason || 'Rejected after review',
+                                  });
+                                },
+                              });
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-800"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            <span>{t.rejectButton}</span>
+                          </button>
+                        </>
+                      )}
+                      {(rfd.refundStatus === 'APPROVED' ||
+                        rfd.refundStatus === 'REFUND_FAILED') && (
+                        <button
+                          type="button"
+                          data-testid={`initiate-provider-refund-btn-${rfd.refundReference}`}
+                          onClick={() => {
+                            setConfirmError(null);
+                            setPendingConfirm({
+                              title: t.submitProviderRefundButton,
+                              entityLabel: `${rfd.refundReference} · ${formatPaiseInr(rfd.approvedAmountPaise ?? rfd.requestedAmountPaise)}`,
+                              description:
+                                'Submit this approved refund to the configured payment gateway adapter. In sandbox mode, no real funds are reversed.',
+                              confirmButtonLabel: t.submitProviderRefundButton,
+                              tone: 'warning',
+                              actionKey: `prov-rfd-${rfd.id}`,
+                              okMessage: `Gateway refund submitted for ${rfd.refundReference}. Awaiting signed refund webhook.`,
+                              reloadAdmin: true,
+                              execute: async () => {
+                                await apiClient.initiateProviderRefund(session, rfd.id, {
+                                  notes: 'Submitted via configured refund adapter',
+                                });
+                              },
+                            });
+                          }}
+                          className="min-h-[36px] rounded-lg bg-sky-800 px-3 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          {t.submitProviderRefundButton}
+                        </button>
+                      )}
+                      {rfd.refundStatus === 'APPROVED' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmError(null);
+                            setPendingConfirm({
+                              title: t.completeReversalButton,
+                              entityLabel: `${rfd.refundReference} · ${formatPaiseInr(rfd.approvedAmountPaise ?? rfd.requestedAmountPaise)}`,
+                              description:
+                                'Complete this refund reversal in the immutable refund ledger and recalculate linked farmer payables.',
+                              confirmButtonLabel: t.completeReversalButton,
+                              tone: 'warning',
+                              actionKey: `complete-rfd-${rfd.id}`,
+                              okMessage: `Refund ${rfd.refundReference} completed.`,
+                              reloadAdmin: true,
+                              execute: async () => {
+                                await apiClient.completeRefundRequest(session, rfd.id, {
+                                  providerRefundReference: `RFD-UTR-${rfd.refundReference}`,
+                                });
+                              },
+                            });
+                          }}
+                          className="min-h-[36px] rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          {t.completeReversalButton}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
         </div>
+      )}
+
+      {/* GC-12.2: Unified Confirmation Modal for Sensitive Financial Actions */}
+      {pendingConfirm && (
+        <ActionConfirmationModal
+          title={pendingConfirm.title}
+          entityLabel={pendingConfirm.entityLabel}
+          description={pendingConfirm.description}
+          confirmButtonLabel={pendingConfirm.confirmButtonLabel}
+          cancelButtonLabel={t.financeCancelButton}
+          tone={pendingConfirm.tone}
+          showReasonInput={pendingConfirm.showReasonInput}
+          reasonPlaceholder={pendingConfirm.reasonPlaceholder}
+          isSubmitting={busyActionId === pendingConfirm.actionKey}
+          errorMessage={confirmError}
+          testId="finance-action-confirmation-modal"
+          onConfirm={(reason) => handleConfirmModalSubmit(reason)}
+          onCancel={() => {
+            setPendingConfirm(null);
+            setConfirmError(null);
+          }}
+        />
       )}
     </div>
   );

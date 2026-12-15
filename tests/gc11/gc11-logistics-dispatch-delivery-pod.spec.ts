@@ -415,8 +415,8 @@ describe('GC-11 — KrishiSetu Logistics, Dispatch, Delivery & Proof of Fulfilme
 
     const healthRes = await request(baseUrl).get('/api/v1/health/persistence');
     expect(healthRes.status).toBe(200);
-    expect(healthRes.body.migrationStatus.latestMigrationVersion).toBe('0015');
-    expect(healthRes.body.migrationStatus.appliedCount).toBeGreaterThanOrEqual(14);
+    expect(Number(healthRes.body.migrationStatus.latestMigrationVersion)).toBeGreaterThanOrEqual(15);
+    expect(healthRes.body.migrationStatus.appliedCount).toBeGreaterThanOrEqual(15);
   });
 
   it('2. Transporter registers in PENDING_VERIFICATION, is denied farmer/buyer permissions, and cannot be assigned until verified', async () => {

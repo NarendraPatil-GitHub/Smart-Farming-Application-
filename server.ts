@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -131,7 +131,48 @@ function resolveListenPort(): number {
   return 3000;
 }
 
+/**
+ * Loads non-secret local `.env` defaults without overwriting any variable
+ * already defined in `process.env` (host/Cloud Run secrets and existing keys
+ * always take precedence).
+ */
+function loadLocalEnvFileNonDestructive(): void {
+  const envPath = resolve(process.cwd(), '.env');
+  if (!existsSync(envPath)) {
+    return;
+  }
+  const raw = readFileSync(envPath, 'utf8');
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) {
+      continue;
+    }
+    const eqIndex = line.indexOf('=');
+    if (eqIndex <= 0) {
+      continue;
+    }
+    const key = line.slice(0, eqIndex).trim();
+    if (!/^[A-Z][A-Z0-9_]*$/.test(key)) {
+      continue;
+    }
+    if (process.env[key] !== undefined && process.env[key] !== '') {
+      continue;
+    }
+    let val = line.slice(eqIndex + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (val.length > 0) {
+      process.env[key] = val;
+    }
+  }
+}
+
 async function startServer(): Promise<void> {
+  loadLocalEnvFileNonDestructive();
   const isTsxRuntime = detectTsxRuntime();
   const isProdRuntime =
     !isTsxRuntime ||

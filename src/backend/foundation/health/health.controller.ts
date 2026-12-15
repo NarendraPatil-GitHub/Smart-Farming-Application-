@@ -38,6 +38,10 @@ import {
   ProductionSafetyGuardService,
   SafetyGuardReport,
 } from '../security/production-safety-guard.service';
+import {
+  FinancialActivationGateStatus,
+  getFinancialActivationGateStatus,
+} from '../../core-domain/finance/payment-provider.adapter';
 
 export interface LivenessResponse {
   readonly status: 'UP';
@@ -141,6 +145,30 @@ export interface SafePersistenceDiagnosticsResponse {
     readonly lastSuccessfulReadAtIso: string | null;
     readonly lastSuccessfulWriteAtIso: string | null;
   };
+  readonly financialSafetyStatus: {
+    readonly sandboxModeEnforced: boolean;
+    readonly paymentLiveModeEnabled: boolean;
+    readonly payoutLiveModeEnabled: boolean;
+    readonly paymentProviderMode: 'SANDBOX' | 'LIVE';
+    readonly payoutProviderMode: 'SANDBOX' | 'LIVE';
+    readonly effectiveDefaultPaymentAdapter: string;
+    readonly effectiveDefaultPayoutAdapter: string;
+    readonly paymentProviderHttpEnabled: boolean;
+    readonly paymentIntentExpiryMinutes: number;
+    readonly webhookReplayWindowSeconds: number;
+    readonly webhookRateLimitPerMin: number;
+    readonly reconciliationEnabled: boolean;
+    readonly reconciliationInterval: string;
+    readonly reconciliationIntervalSeconds: number;
+    readonly reconciliationOrchestrationMode: 'EXTERNAL_SCHEDULER_OR_ADMIN_TRIGGER';
+    readonly inProcessReconciliationTimerActive: false;
+    readonly cashPaymentEnabled: boolean;
+    readonly advancePaymentMinPct: number;
+    readonly activeEncryptionKeyId: string;
+    readonly payoutEncryptionKeyConfigured: boolean;
+    readonly payoutEncryptionKeyDistinctFromBackup: boolean;
+    readonly previousEncryptionKeyCount: number;
+  };
   readonly timestamp: string;
 }
 
@@ -159,6 +187,7 @@ export interface DetailedDiagnosticsResponse {
   readonly backupTelemetry?: BackupTelemetryStatus;
   readonly externalStorageCostAndConfig?: ExternalBackupCostAndConfigReport;
   readonly scheduleHealth?: ScheduleHealthProbeResult;
+  readonly financialConfiguration?: FinancialActivationGateStatus;
   readonly timestamp: string;
 }
 
@@ -471,6 +500,33 @@ export class HealthController {
         lastSuccessfulReadAtIso: timestamps.lastSuccessfulReadAtIso,
         lastSuccessfulWriteAtIso: timestamps.lastSuccessfulWriteAtIso,
       },
+      financialSafetyStatus: (() => {
+        const fin = getFinancialActivationGateStatus(process.env);
+        return {
+          sandboxModeEnforced: fin.sandboxModeEnforced,
+          paymentLiveModeEnabled: fin.paymentLiveModeEnabled,
+          payoutLiveModeEnabled: fin.payoutLiveModeEnabled,
+          paymentProviderMode: fin.paymentProviderMode,
+          payoutProviderMode: fin.payoutProviderMode,
+          effectiveDefaultPaymentAdapter: fin.effectiveDefaultPaymentAdapter,
+          effectiveDefaultPayoutAdapter: fin.effectiveDefaultPayoutAdapter,
+          paymentProviderHttpEnabled: fin.paymentProviderHttpEnabled,
+          paymentIntentExpiryMinutes: fin.paymentIntentExpiryMinutes,
+          webhookReplayWindowSeconds: fin.webhookReplayWindowSeconds,
+          webhookRateLimitPerMin: fin.webhookRateLimitPerMin,
+          reconciliationEnabled: fin.reconciliationEnabled,
+          reconciliationInterval: fin.reconciliationInterval,
+          reconciliationIntervalSeconds: fin.reconciliationIntervalSeconds,
+          reconciliationOrchestrationMode: fin.reconciliationOrchestrationMode,
+          inProcessReconciliationTimerActive: fin.inProcessReconciliationTimerActive,
+          cashPaymentEnabled: fin.cashPaymentEnabled,
+          advancePaymentMinPct: fin.advancePaymentMinPct,
+          activeEncryptionKeyId: fin.activeEncryptionKeyId,
+          payoutEncryptionKeyConfigured: fin.payoutEncryptionKeyConfigured,
+          payoutEncryptionKeyDistinctFromBackup: fin.payoutEncryptionKeyDistinctFromBackup,
+          previousEncryptionKeyCount: fin.previousEncryptionKeyCount,
+        };
+      })(),
       timestamp: new Date().toISOString(),
     };
   }
@@ -549,6 +605,7 @@ export class HealthController {
       externalStorageCostAndConfig:
         await this.externalStorageService.getExternalStorageCostAndConfigReport(),
       scheduleHealth: await this.backupService.probeScheduleHealth(),
+      financialConfiguration: getFinancialActivationGateStatus(process.env),
       timestamp: new Date().toISOString(),
     };
   }

@@ -10,8 +10,11 @@ export type OrderFinancialStatus =
   | 'PARTIALLY_PAID'
   | 'PAYMENT_SUCCESS'
   | 'PAYMENT_FAILED'
+  | 'PAYMENT_EXPIRED'
   | 'PAYMENT_CANCELLED'
   | 'PAYMENT_RECONCILIATION'
+  | 'RECONCILIATION_PENDING'
+  | 'RECONCILED'
   | 'COMMISSION_CALCULATED'
   | 'FARMER_PAYABLE_CREATED'
   | 'SETTLEMENT_PENDING'
@@ -19,6 +22,11 @@ export type OrderFinancialStatus =
   | 'SETTLEMENT_COMPLETED'
   | 'SETTLEMENT_FAILED'
   | 'SETTLEMENT_ON_HOLD'
+  | 'PAYOUT_INITIATED'
+  | 'PAYOUT_PENDING'
+  | 'PAYOUT_SUCCESS'
+  | 'PAYOUT_FAILED'
+  | 'PAYOUT_REVERSED'
   | 'REFUND_PENDING'
   | 'PARTIALLY_REFUNDED'
   | 'REFUNDED'
@@ -29,12 +37,19 @@ export type PaymentProviderType =
   | 'MANUAL_OFFLINE'
   | 'UPI_ADAPTER'
   | 'GATEWAY_ADAPTER'
-  | 'BANK_NEFT_IMPS';
+  | 'BANK_NEFT_IMPS'
+  | 'RAZORPAY'
+  | 'CASHFREE'
+  | 'PAYU';
 
 export type PaymentExecutionMode = 'SANDBOX' | 'MANUAL' | 'LIVE_ADAPTER';
 
 export type PaymentMethodType =
   | 'UPI'
+  | 'UPI_INTENT'
+  | 'UPI_QR'
+  | 'NET_BANKING'
+  | 'CARD'
   | 'BANK_TRANSFER'
   | 'PAYMENT_GATEWAY'
   | 'MANUAL_RECORD'
@@ -43,12 +58,18 @@ export type PaymentMethodType =
 export type PaymentStageType = 'FULL' | 'ADVANCE' | 'BALANCE' | 'PARTIAL';
 
 export type PaymentTransactionStatus =
+  | 'CREATED'
   | 'PAYMENT_PENDING'
   | 'PAYMENT_INITIATED'
   | 'PAYMENT_PROCESSING'
   | 'PAYMENT_SUCCESS'
+  | 'RECONCILIATION_PENDING'
+  | 'RECONCILED'
   | 'PAYMENT_FAILED'
+  | 'PAYMENT_EXPIRED'
   | 'PAYMENT_CANCELLED'
+  | 'PAYMENT_DISPUTED'
+  | 'REFUND_PENDING'
   | 'PARTIALLY_REFUNDED'
   | 'REFUNDED'
   | 'DISPUTED';
@@ -57,7 +78,13 @@ export type PaymentReconciliationStatus =
   | 'UNRECONCILED'
   | 'MATCHED'
   | 'DISCREPANCY'
-  | 'RECONCILED';
+  | 'RECONCILED'
+  | 'AMOUNT_MISMATCH'
+  | 'MISSING_PROVIDER_TRANSACTION'
+  | 'DUPLICATE_PROVIDER_TRANSACTION'
+  | 'SETTLEMENT_PENDING'
+  | 'SETTLEMENT_DISCREPANCY'
+  | 'MANUAL_REVIEW_REQUIRED';
 
 export type CommissionScopeType =
   | 'GLOBAL_DEFAULT'
@@ -75,11 +102,17 @@ export type CommissionCalculationType =
 
 export type PayoutMethodType = 'BANK_ACCOUNT' | 'UPI';
 
+export type PayoutRailType = 'IMPS' | 'NEFT' | 'RTGS' | 'UPI' | 'MANUAL';
+
 export type PayoutAccountVerificationStatus =
   | 'UNVERIFIED'
   | 'VERIFICATION_PENDING'
+  | 'PENDING_VERIFICATION'
+  | 'VERIFICATION_IN_PROGRESS'
   | 'VERIFIED'
-  | 'REJECTED';
+  | 'REJECTED'
+  | 'FAILED'
+  | 'SUSPENDED';
 
 export type FarmerPayableStatus =
   | 'NOT_ELIGIBLE'
@@ -100,13 +133,23 @@ export type SettlementBatchStatus =
   | 'SETTLEMENT_COMPLETED'
   | 'SETTLEMENT_FAILED'
   | 'SETTLEMENT_ON_HOLD'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'PAYOUT_INITIATED'
+  | 'PAYOUT_PENDING'
+  | 'PAYOUT_SUCCESS'
+  | 'RECONCILED'
+  | 'PAYOUT_FAILED'
+  | 'PAYOUT_REVERSED'
+  | 'PAYOUT_REQUIRES_REVIEW';
 
 export type SettlementPayoutProvider =
   | 'SANDBOX_MOCK'
   | 'MANUAL_BANK_TRANSFER'
+  | 'MANUAL_OFFLINE'
   | 'UPI_PAYOUT_ADAPTER'
-  | 'IMPS_NEFT_ADAPTER';
+  | 'IMPS_NEFT_ADAPTER'
+  | 'RAZORPAYX'
+  | 'CASHFREE_PAYOUTS';
 
 export type RefundType =
   | 'FULL'
@@ -116,7 +159,14 @@ export type RefundType =
   | 'DUPLICATE_PAYMENT_REVERSAL';
 
 export type RefundRequestStatus =
+  | 'REFUND_REQUESTED'
+  | 'REFUND_APPROVED'
+  | 'REFUND_INITIATED'
   | 'REFUND_PENDING'
+  | 'REFUND_SUCCESS'
+  | 'REFUND_FAILED'
+  | 'REFUND_REJECTED'
+  | 'REFUND_REQUIRES_REVIEW'
   | 'APPROVED'
   | 'PROCESSING'
   | 'REFUNDED'
@@ -181,9 +231,15 @@ export interface PaymentReconciliationDto {
   readonly expectedAmountPaise: number;
   readonly settledProviderAmountPaise: number;
   readonly variancePaise: number;
+  readonly providerFeePaise?: number;
+  readonly providerTaxPaise?: number;
+  readonly netSettlementPaise?: number | null;
   readonly gatewaySettlementReference: string | null;
-  readonly reconciliationStatus: 'MATCHED' | 'DISCREPANCY' | 'RECONCILED';
+  readonly providerSettlementAt?: string | null;
+  readonly reconciliationStatus: PaymentReconciliationStatus;
   readonly reconciliationNotes: string | null;
+  readonly escalationStatus?: 'NONE' | 'OPEN' | 'ESCALATED' | 'RESOLVED';
+  readonly reviewNotes?: string | null;
   readonly reconciledByDisplayName: string;
   readonly reconciledAt: string;
 }
@@ -209,6 +265,14 @@ export interface PaymentTransactionDetailDto {
   readonly gatewayReference: string | null;
   readonly callbackIdempotencyKey: string | null;
   readonly providerIntentId: string | null;
+  readonly providerOrderId?: string | null;
+  readonly providerFeePaise?: number;
+  readonly providerTaxPaise?: number;
+  readonly netSettlementPaise?: number | null;
+  readonly providerSettlementRef?: string | null;
+  readonly providerSettlementAt?: string | null;
+  readonly checkoutPayload?: Record<string, unknown>;
+  readonly expiresAt?: string | null;
   readonly manualEvidenceReference: string | null;
   readonly failureReason: string | null;
   readonly paymentNotes: string | null;
@@ -345,6 +409,13 @@ export interface FarmerPayoutAccountDto {
   readonly verificationStatus: PayoutAccountVerificationStatus;
   readonly verificationNotes: string | null;
   readonly verifiedAt: string | null;
+  readonly consentGranted?: boolean;
+  readonly consentGrantedAt?: string | null;
+  readonly encryptionKeyId?: string;
+  readonly providerFundAccountId?: string | null;
+  readonly providerValidationId?: string | null;
+  readonly verifiedBeneficiaryName?: string | null;
+  readonly verificationFailureReason?: string | null;
   readonly isDefault: boolean;
   readonly accountStatus: 'ACTIVE' | 'INACTIVE';
   readonly createdAt: string;
@@ -446,6 +517,11 @@ export interface SettlementBatchDetailDto {
   readonly itemCount: number;
   readonly settlementStatus: SettlementBatchStatus;
   readonly payoutProvider: SettlementPayoutProvider;
+  readonly payoutRail?: PayoutRailType | null;
+  readonly providerPayoutId?: string | null;
+  readonly bankUtrReference?: string | null;
+  readonly bankChargesPaise?: number;
+  readonly reconciledAt?: string | null;
   readonly payoutReference: string | null;
   readonly approvedAt: string | null;
   readonly processedAt: string | null;
@@ -456,6 +532,7 @@ export interface SettlementBatchDetailDto {
   readonly retryCount: number;
   readonly items: readonly SettlementItemDto[];
   readonly events: readonly SettlementEventDto[];
+  readonly payoutAttempts?: readonly PayoutExecutionAttemptDto[];
   readonly idempotentReplay?: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -524,6 +601,9 @@ export interface RefundRequestDetailDto {
   readonly decisionNotes: string | null;
   readonly decidedAt: string | null;
   readonly completedAt: string | null;
+  readonly providerRefundId?: string | null;
+  readonly retryCount?: number;
+  readonly reconciledAt?: string | null;
   readonly transactions: readonly RefundTransactionDto[];
   readonly idempotentReplay?: boolean;
   readonly createdAt: string;
@@ -543,6 +623,9 @@ export interface FarmerFinanceDashboardDto {
   readonly netPayablePaise: number;
   readonly eligibleForSettlementPaise: number;
   readonly settledTotalPaise: number;
+  readonly failedPayoutsCount?: number;
+  readonly activePayoutsInFlightCount?: number;
+  readonly totalBankChargesPaise?: number;
   readonly onHoldPayablesCount: number;
   readonly verifiedPayoutAccountsCount: number;
   readonly unverifiedPayoutAccountsCount: number;
@@ -557,6 +640,7 @@ export interface BuyerFinanceDashboardDto {
   readonly outstandingObligationsPaise: number;
   readonly pendingPaymentTransactionsCount: number;
   readonly failedPaymentTransactionsCount: number;
+  readonly successfulPaymentTransactionsCount?: number;
   readonly totalRefundedPaise: number;
   readonly pendingRefundsCount: number;
   readonly recentPayments: readonly PaymentTransactionDetailDto[];
@@ -573,14 +657,283 @@ export interface AdminFinanceDashboardDto {
   readonly totalConfirmedPaymentsPaise: number;
   readonly pendingReconciliationCount: number;
   readonly reconciliationDiscrepancyCount: number;
+  readonly reconciledPaymentsCount?: number;
   readonly totalCommissionRevenuePaise: number;
+  readonly totalProviderFeesPaise?: number;
+  readonly totalProviderTaxPaise?: number;
+  readonly totalBankPayoutChargesPaise?: number;
   readonly totalFarmerOutstandingPayablesPaise: number;
   readonly eligiblePayablesCount: number;
   readonly onHoldPayablesCount: number;
   readonly totalSettledToFarmersPaise: number;
   readonly pendingSettlementBatchesCount: number;
+  readonly activePayoutsInFlightCount?: number;
   readonly failedSettlementBatchesCount: number;
+  readonly failedOrReversedPayoutsCount?: number;
   readonly pendingRefundsCount: number;
+  readonly failedRefundsCount?: number;
   readonly totalRefundedPaise: number;
   readonly pendingPayoutAccountsCount: number;
+  readonly openReconciliationExceptionsCount?: number;
+  readonly escalatedExceptionsCount?: number;
+  readonly suspiciousOrDuplicateAlertsCount?: number;
+  readonly rejectedWebhookEventsCount?: number;
+  readonly processedWebhookEventsCount?: number;
+  readonly activationGates?: {
+    readonly paymentLiveModeEnabled: boolean;
+    readonly payoutLiveModeEnabled: boolean;
+    readonly paymentProviderMode: 'SANDBOX' | 'LIVE';
+    readonly paymentProviderName: string;
+    readonly payoutProviderMode: 'SANDBOX' | 'LIVE';
+    readonly payoutProviderName: string;
+    readonly reconciliationEnabled: boolean;
+    readonly reconciliationInterval: string;
+    readonly activeEncryptionKeyId: string;
+    readonly previousEncryptionKeyCount: number;
+    readonly paymentCredentialsConfigured: boolean;
+    readonly paymentWebhookSecretConfigured: boolean;
+    readonly payoutCredentialsConfigured: boolean;
+    readonly payoutWebhookSecretConfigured: boolean;
+  };
 }
+
+// ============================================================================
+// 6. GC-12 LIVE GATEWAY, WEBHOOK, RECONCILIATION, VERIFICATION & PAYOUT DTOs
+// ============================================================================
+
+export interface WebhookProcessingResponseDto {
+  readonly accepted: boolean;
+  readonly duplicateIgnored: boolean;
+  readonly webhookEventId: string;
+  readonly providerName: string;
+  readonly eventType: string;
+  readonly processingStatus:
+    | 'PROCESSED'
+    | 'DUPLICATE_IGNORED'
+    | 'REJECTED_SIGNATURE'
+    | 'REJECTED_REPLAY'
+    | 'REJECTED_VALIDATION'
+    | 'FAILED';
+  readonly linkedPaymentId?: string | null;
+  readonly linkedRefundId?: string | null;
+  readonly linkedSettlementBatchId?: string | null;
+  readonly linkedPayoutAccountId?: string | null;
+  readonly webhookVerificationMode?: 'SANDBOX_WEBHOOK' | 'LIVE_GATEWAY_WEBHOOK';
+  readonly isLiveVerified?: boolean;
+  readonly detail: string;
+}
+
+export interface RunReconciliationBatchRequestDto {
+  readonly providerName?: PaymentProviderType;
+  readonly runMode?: 'SCHEDULED' | 'MANUAL' | 'REPORT_IMPORT';
+  readonly providerSettlementRef?: string | null;
+  readonly reportRows?: readonly {
+    readonly providerPaymentId: string;
+    readonly providerOrderId?: string | null;
+    readonly paymentReference?: string | null;
+    readonly capturedAmountPaise: number;
+    readonly currencyCode?: string;
+    readonly providerFeePaise?: number;
+    readonly providerTaxPaise?: number;
+    readonly netSettlementPaise?: number;
+    readonly settlementReference?: string | null;
+    readonly settledAtIso?: string | null;
+    readonly status?: 'SETTLED' | 'CAPTURED' | 'PENDING_SETTLEMENT' | 'FAILED' | 'REFUNDED';
+    readonly refundAmountPaise?: number;
+  }[];
+}
+
+export interface ProviderSettlementReportDto {
+  readonly id: string;
+  readonly reportReference: string;
+  readonly publicDisplayId: string;
+  readonly providerName: string;
+  readonly runMode: 'SCHEDULED' | 'MANUAL' | 'REPORT_IMPORT';
+  readonly providerSettlementRef: string | null;
+  readonly totalCheckedCount: number;
+  readonly matchedCount: number;
+  readonly reconciledCount: number;
+  readonly discrepancyCount: number;
+  readonly missingProviderCount: number;
+  readonly duplicateProviderCount: number;
+  readonly expectedGrossPaise: number;
+  readonly providerCapturedPaise: number;
+  readonly totalProviderFeesPaise: number;
+  readonly totalProviderTaxPaise: number;
+  readonly totalNetSettlementPaise: number;
+  readonly runStatus: 'RUNNING' | 'COMPLETED' | 'COMPLETED_WITH_EXCEPTIONS' | 'FAILED';
+  readonly triggeredByDisplayName: string;
+  readonly createdAt: string;
+  readonly completedAt: string | null;
+}
+
+export interface ReconciliationExceptionDto {
+  readonly id: string;
+  readonly exceptionReference: string;
+  readonly publicDisplayId: string;
+  readonly reconciliationRunId: string | null;
+  readonly paymentTransactionId: string | null;
+  readonly settlementBatchId: string | null;
+  readonly orderId: string | null;
+  readonly farmerTenantId: string | null;
+  readonly buyerTenantId: string | null;
+  readonly providerName: string;
+  readonly providerReference: string | null;
+  readonly exceptionType:
+    | 'AMOUNT_MISMATCH'
+    | 'CURRENCY_MISMATCH'
+    | 'MISSING_PROVIDER_TRANSACTION'
+    | 'DUPLICATE_PROVIDER_TRANSACTION'
+    | 'SETTLEMENT_PENDING'
+    | 'SETTLEMENT_DISCREPANCY'
+    | 'SUSPICIOUS_CALLBACK'
+    | 'PAYOUT_DISCREPANCY'
+    | 'MANUAL_REVIEW_REQUIRED';
+  readonly severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  readonly expectedAmountPaise: number;
+  readonly providerAmountPaise: number;
+  readonly variancePaise: number;
+  readonly providerFeePaise: number;
+  readonly providerTaxPaise: number;
+  readonly reviewStatus: 'OPEN' | 'UNDER_REVIEW' | 'ESCALATED' | 'RESOLVED';
+  readonly detailsText: string;
+  readonly reviewedByDisplayName: string | null;
+  readonly reviewNotes: string | null;
+  readonly reviewedAt: string | null;
+  readonly escalatedAt: string | null;
+  readonly resolvedAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface ReviewReconciliationExceptionRequestDto {
+  readonly action: 'UNDER_REVIEW' | 'ESCALATE' | 'RESOLVE';
+  readonly reviewNotes: string;
+}
+
+export interface RequestPayoutAccountVerificationDto {
+  readonly consentGranted: boolean;
+  readonly payoutProvider?: SettlementPayoutProvider;
+  /** Non-production sandbox simulation outcome (ignored in LIVE mode). */
+  readonly sandboxOutcome?: 'VERIFIED' | 'PENDING' | 'FAILED_NAME_MISMATCH' | 'FAILED_INVALID_ACCOUNT';
+}
+
+export interface PayoutAccountVerificationEventDto {
+  readonly id: string;
+  readonly payoutAccountId: string;
+  readonly providerName: string;
+  readonly verificationMethod: 'PENNY_DROP' | 'UPI_VPA_VALIDATION' | 'IFSC_FORMAT_CHECK' | 'ADMIN_MANUAL_REVIEW';
+  readonly providerValidationId: string | null;
+  readonly consentGranted: boolean;
+  readonly consentGrantedAt: string | null;
+  readonly fromStatus: string | null;
+  readonly toStatus: string;
+  readonly beneficiaryNameReturned: string | null;
+  readonly nameMatchScore: number | null;
+  readonly failureReason: string | null;
+  readonly actorRole: 'FARMER' | 'ADMIN' | 'PROVIDER' | 'SYSTEM';
+  readonly actorDisplayName: string;
+  readonly createdAt: string;
+}
+
+export interface ExecuteSettlementPayoutRequestDto {
+  readonly payoutRail: PayoutRailType;
+  readonly payoutProvider?: SettlementPayoutProvider;
+  readonly idempotencyKey?: string;
+  readonly notes?: string | null;
+}
+
+export interface PayoutExecutionAttemptDto {
+  readonly id: string;
+  readonly settlementBatchId: string;
+  readonly payoutAccountId: string;
+  readonly attemptNumber: number;
+  readonly idempotencyKey: string;
+  readonly payoutProvider: string;
+  readonly payoutRail: PayoutRailType;
+  readonly amountPaise: number;
+  readonly bankChargesPaise: number;
+  readonly currencyCode: 'INR';
+  readonly providerPayoutId: string | null;
+  readonly bankUtrReference: string | null;
+  readonly attemptStatus:
+    | 'PAYOUT_INITIATED'
+    | 'PAYOUT_PENDING'
+    | 'PAYOUT_SUCCESS'
+    | 'PAYOUT_FAILED'
+    | 'PAYOUT_REVERSED'
+    | 'PAYOUT_REQUIRES_REVIEW';
+  readonly failureReason: string | null;
+  readonly initiatedByDisplayName: string;
+  readonly initiatedAt: string;
+  readonly confirmedAt: string | null;
+}
+
+export interface CancelPaymentIntentRequestDto {
+  readonly reason: string;
+}
+
+export interface RetryPaymentRequestDto {
+  readonly clientPaymentId?: string;
+  readonly paymentMethod?: PaymentMethodType;
+  readonly paymentProvider?: PaymentProviderType;
+}
+
+export interface InitiateProviderRefundRequestDto {
+  readonly idempotencyKey?: string;
+  readonly notes?: string | null;
+}
+
+export interface PaymentReceiptDto {
+  readonly receiptNumber: string;
+  readonly generatedAt: string;
+  readonly paymentId: string;
+  readonly paymentReference: string;
+  readonly orderId: string;
+  readonly orderReference: string;
+  readonly paymentProvider: string;
+  readonly paymentMode: string;
+  readonly paymentMethod: string;
+  readonly paymentStage: string;
+  readonly transactionStatus: string;
+  readonly reconciliationStatus: string;
+  readonly currencyCode: 'INR';
+  readonly grossAmountPaise: number;
+  readonly grossAmountInr: number;
+  readonly providerFeePaise: number;
+  readonly providerTaxPaise: number;
+  readonly gatewayReference: string | null;
+  readonly providerOrderId: string | null;
+  readonly initiatedAt: string;
+  readonly confirmedAt: string | null;
+  readonly reconciledAt: string | null;
+  readonly disclaimer: string;
+}
+
+export interface FarmerSettlementStatementDto {
+  readonly statementNumber: string;
+  readonly generatedAt: string;
+  readonly settlementBatchId: string;
+  readonly batchReference: string;
+  readonly settlementStatus: string;
+  readonly payoutProvider: string;
+  readonly payoutRail: string | null;
+  readonly providerPayoutId: string | null;
+  readonly bankUtrReference: string | null;
+  readonly maskedPayoutDestination: string;
+  readonly currencyCode: 'INR';
+  readonly totalGrossPaise: number;
+  readonly totalCommissionPaise: number;
+  readonly totalRefundAdjustmentsPaise: number;
+  readonly totalNetPayoutPaise: number;
+  readonly bankChargesPaise: number;
+  readonly approvedAt: string | null;
+  readonly completedAt: string | null;
+  readonly reconciledAt: string | null;
+  readonly lineItems: readonly {
+    readonly orderId: string;
+    readonly orderReference: string;
+    readonly allocatedPayoutPaise: number;
+    readonly itemStatus: string;
+  }[];
+}
+

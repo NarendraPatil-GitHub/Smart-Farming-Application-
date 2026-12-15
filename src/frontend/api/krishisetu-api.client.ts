@@ -134,29 +134,43 @@ import {
   ApproveRefundRequestDto,
   ApproveSettlementBatchRequestDto,
   BuyerFinanceDashboardDto,
+  CancelPaymentIntentRequestDto,
   CommissionEntryDto,
   CommissionPolicyDto,
   CompleteRefundRequestDto,
   ConfirmPaymentRequestDto,
   CreateRefundRequestDto,
   CreateSettlementBatchRequestDto,
+  ExecuteSettlementPayoutRequestDto,
   FailPaymentRequestDto,
   FarmerFinanceDashboardDto,
   FarmerPayableDto,
   FarmerPayoutAccountDto,
+  FarmerSettlementStatementDto,
   InitiatePaymentRequestDto,
+  InitiateProviderRefundRequestDto,
   PaymentListResponseDto,
+  PaymentReceiptDto,
   PaymentTransactionDetailDto,
+  PayoutAccountVerificationEventDto,
+  PayoutExecutionAttemptDto,
   ProcessSettlementBatchRequestDto,
+  ProviderSettlementReportDto,
   ReconcilePaymentRequestDto,
+  ReconciliationExceptionDto,
   RefundRequestDetailDto,
   RejectRefundRequestDto,
+  RequestPayoutAccountVerificationDto,
+  RetryPaymentRequestDto,
+  ReviewReconciliationExceptionRequestDto,
+  RunReconciliationBatchRequestDto,
   SettlementBatchDetailDto,
   TogglePayableHoldRequestDto,
   UpsertCommissionPolicyRequestDto,
   UpsertFarmerPayoutAccountRequestDto,
   VerifyFarmerPayoutAccountRequestDto,
 } from '../../backend/core-domain/dto/financial-management.dto';
+import type { FinancialActivationGateStatus } from '../../backend/core-domain/finance/payment-provider.adapter';
 import {
   AdminLogisticsDashboardDto,
   AssignTransporterRequestDto,
@@ -3252,7 +3266,7 @@ export class KrishiSetuApiClient {
   public async updateCommissionPolicy(
     session: ActiveFarmerSession,
     policyId: string,
-    dto: UpsertCommissionPolicyRequestDto
+    dto: Partial<UpsertCommissionPolicyRequestDto>
   ): Promise<CommissionPolicyDto> {
     const res = await fetch(
       `${this.baseUrl}/api/v1/commissions/policies/${policyId}`,
@@ -4072,6 +4086,283 @@ export class KrishiSetuApiClient {
       headers: this.buildHeaders(session),
     });
     return parseApiResponse<AdminLogisticsDashboardDto>(res);
+  }
+
+  // ==========================================================================
+  // GC-12: LIVE PAYMENT GATEWAY, RECEIPTS, RECONCILIATION, REFUNDS & PAYOUTS
+  // ==========================================================================
+  public async cancelPendingPaymentIntent(
+    session: ActiveFarmerSession,
+    paymentId: string,
+    dto: CancelPaymentIntentRequestDto = { reason: '' }
+  ): Promise<PaymentTransactionDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/payments/${encodeURIComponent(paymentId)}/cancel`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<PaymentTransactionDetailDto>(res);
+  }
+
+  public async retryFailedPayment(
+    session: ActiveFarmerSession,
+    paymentId: string,
+    dto: RetryPaymentRequestDto = {}
+  ): Promise<PaymentTransactionDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/payments/${encodeURIComponent(paymentId)}/retry`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<PaymentTransactionDetailDto>(res);
+  }
+
+  public async getPaymentReceipt(
+    session: ActiveFarmerSession,
+    paymentId: string
+  ): Promise<PaymentReceiptDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/payments/${encodeURIComponent(paymentId)}/receipt`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<PaymentReceiptDto>(res);
+  }
+
+  public async initiateProviderRefund(
+    session: ActiveFarmerSession,
+    refundId: string,
+    dto: InitiateProviderRefundRequestDto = {}
+  ): Promise<RefundRequestDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/refunds/${encodeURIComponent(refundId)}/initiate-provider`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<RefundRequestDetailDto>(res);
+  }
+
+  public async deactivateFarmerPayoutAccount(
+    session: ActiveFarmerSession,
+    accountId: string,
+    reason?: string
+  ): Promise<FarmerPayoutAccountDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/farmer/payout-accounts/${encodeURIComponent(accountId)}/deactivate`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify({ reason }),
+      }
+    );
+    return parseApiResponse<FarmerPayoutAccountDto>(res);
+  }
+
+  public async requestPayoutAccountVerification(
+    session: ActiveFarmerSession,
+    accountId: string,
+    dto: RequestPayoutAccountVerificationDto
+  ): Promise<{
+    readonly account: FarmerPayoutAccountDto;
+    readonly verificationEvent: PayoutAccountVerificationEventDto;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/farmer/payout-accounts/${encodeURIComponent(accountId)}/verify-provider`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<{
+      readonly account: FarmerPayoutAccountDto;
+      readonly verificationEvent: PayoutAccountVerificationEventDto;
+    }>(res);
+  }
+
+  public async listPayoutAccountVerificationEvents(
+    session: ActiveFarmerSession,
+    accountId: string
+  ): Promise<{ readonly items: readonly PayoutAccountVerificationEventDto[] }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/farmer/payout-accounts/${encodeURIComponent(accountId)}/verification-events`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<{ readonly items: readonly PayoutAccountVerificationEventDto[] }>(res);
+  }
+
+  public async rotatePayoutAccountEncryptionKey(
+    session: ActiveFarmerSession,
+    accountId: string
+  ): Promise<{ readonly account: FarmerPayoutAccountDto; readonly newKeyId: string }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/payout-accounts/${encodeURIComponent(accountId)}/rotate-key`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify({}),
+      }
+    );
+    return parseApiResponse<{ readonly account: FarmerPayoutAccountDto; readonly newKeyId: string }>(
+      res
+    );
+  }
+
+  public async executeSettlementPayout(
+    session: ActiveFarmerSession,
+    settlementId: string,
+    dto: ExecuteSettlementPayoutRequestDto = { payoutRail: 'IMPS' }
+  ): Promise<{
+    readonly settlement: SettlementBatchDetailDto;
+    readonly attempt: PayoutExecutionAttemptDto;
+    readonly idempotentReplay: boolean;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/settlements/${encodeURIComponent(settlementId)}/execute-payout`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<{
+      readonly settlement: SettlementBatchDetailDto;
+      readonly attempt: PayoutExecutionAttemptDto;
+      readonly idempotentReplay: boolean;
+    }>(res);
+  }
+
+  public async getFarmerSettlementStatement(
+    session: ActiveFarmerSession,
+    settlementId: string
+  ): Promise<FarmerSettlementStatementDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/farmer/settlements/${encodeURIComponent(settlementId)}/statement`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FarmerSettlementStatementDto>(res);
+  }
+
+  public async getActivationGateStatus(
+    session: ActiveFarmerSession
+  ): Promise<FinancialActivationGateStatus> {
+    const res = await fetch(`${this.baseUrl}/api/v1/admin/finance/activation-gates`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<FinancialActivationGateStatus>(res);
+  }
+
+  public async runReconciliationBatch(
+    session: ActiveFarmerSession,
+    dto: RunReconciliationBatchRequestDto = {}
+  ): Promise<{
+    readonly report: ProviderSettlementReportDto;
+    readonly exceptions: readonly ReconciliationExceptionDto[];
+  }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/admin/finance/reconciliation/run`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<{
+      readonly report: ProviderSettlementReportDto;
+      readonly exceptions: readonly ReconciliationExceptionDto[];
+    }>(res);
+  }
+
+  public async listSettlementReports(
+    session: ActiveFarmerSession
+  ): Promise<{ readonly items: readonly ProviderSettlementReportDto[]; readonly totalCount: number }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/admin/finance/reconciliation/reports`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<{
+      readonly items: readonly ProviderSettlementReportDto[];
+      readonly totalCount: number;
+    }>(res);
+  }
+
+  public async listReconciliationExceptions(
+    session: ActiveFarmerSession,
+    status?: string
+  ): Promise<{ readonly items: readonly ReconciliationExceptionDto[]; readonly totalCount: number }> {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/finance/reconciliation/exceptions${qs}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<{
+      readonly items: readonly ReconciliationExceptionDto[];
+      readonly totalCount: number;
+    }>(res);
+  }
+
+  public async reviewReconciliationException(
+    session: ActiveFarmerSession,
+    exceptionId: string,
+    dto: ReviewReconciliationExceptionRequestDto
+  ): Promise<ReconciliationExceptionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/finance/reconciliation/exceptions/${encodeURIComponent(exceptionId)}/review`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<ReconciliationExceptionDto>(res);
+  }
+
+  public async listAdminWebhookEvents(
+    session: ActiveFarmerSession,
+    status?: string
+  ): Promise<{ readonly items: readonly Record<string, unknown>[]; readonly totalCount: number }> {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/admin/finance/webhooks${qs}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<{
+      readonly items: readonly Record<string, unknown>[];
+      readonly totalCount: number;
+    }>(res);
+  }
+
+  public async listAdminPayoutAttempts(
+    session: ActiveFarmerSession,
+    status?: string
+  ): Promise<{ readonly items: readonly PayoutExecutionAttemptDto[]; readonly totalCount: number }> {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/admin/finance/payout-attempts${qs}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<{
+      readonly items: readonly PayoutExecutionAttemptDto[];
+      readonly totalCount: number;
+    }>(res);
   }
 }
 

@@ -59,7 +59,8 @@ import type {
 } from '../dto/financial-management.dto';
 import {
   computePayoutAccountFingerprint,
-  encryptSensitivePayoutPayload,
+  encryptSensitivePayoutPayloadWithMeta,
+  getFinancialActivationGateStatus,
   maskBankAccountNumber,
   maskUpiId,
   PaymentProviderRegistry,
@@ -135,6 +136,14 @@ interface PaymentRow {
   gateway_reference: string | null;
   callback_idempotency_key: string | null;
   provider_intent_id: string | null;
+  provider_order_id?: string | null;
+  provider_fee_paise?: string | number;
+  provider_tax_paise?: string | number;
+  net_settlement_paise?: string | number | null;
+  provider_settlement_ref?: string | null;
+  provider_settlement_at?: string | Date | null;
+  checkout_payload_json?: Record<string, unknown>;
+  expires_at?: string | Date | null;
   manual_evidence_reference: string | null;
   failure_reason: string | null;
   payment_notes: string | null;
@@ -169,9 +178,15 @@ interface PaymentReconciliationRow {
   expected_amount_paise: string | number;
   settled_provider_amount_paise: string | number;
   variance_paise: string | number;
+  provider_fee_paise?: string | number;
+  provider_tax_paise?: string | number;
+  net_settlement_paise?: string | number | null;
   gateway_settlement_reference: string | null;
-  reconciliation_status: 'MATCHED' | 'DISCREPANCY' | 'RECONCILED';
+  provider_settlement_at?: string | Date | null;
+  reconciliation_status: PaymentReconciliationStatus;
   reconciliation_notes: string | null;
+  escalation_status?: 'NONE' | 'OPEN' | 'ESCALATED' | 'RESOLVED';
+  review_notes?: string | null;
   reconciled_by_display_name: string;
   reconciled_at: string | Date;
 }
@@ -247,6 +262,12 @@ interface PayoutAccountRow {
   verification_status: PayoutAccountVerificationStatus;
   verification_notes: string | null;
   verified_at: string | Date | null;
+  consent_granted?: boolean;
+  consent_granted_at?: string | Date | null;
+  encryption_key_id?: string;
+  provider_validation_id?: string | null;
+  verified_beneficiary_name?: string | null;
+  verification_failure_reason?: string | null;
   is_default: boolean;
   account_status: 'ACTIVE' | 'INACTIVE';
   created_at: string | Date;
@@ -298,6 +319,11 @@ interface SettlementBatchRow {
   item_count: number;
   settlement_status: SettlementBatchStatus;
   payout_provider: SettlementPayoutProvider;
+  payout_rail?: 'IMPS' | 'NEFT' | 'RTGS' | 'UPI' | 'MANUAL' | null;
+  provider_payout_id?: string | null;
+  bank_utr_reference?: string | null;
+  bank_charges_paise?: string | number;
+  reconciled_at?: string | Date | null;
   payout_reference: string | null;
   approved_at: string | Date | null;
   processed_at: string | Date | null;
@@ -362,6 +388,9 @@ interface RefundRequestRow {
   decision_notes: string | null;
   decided_at: string | Date | null;
   completed_at: string | Date | null;
+  provider_refund_id?: string | null;
+  retry_count?: number;
+  reconciled_at?: string | Date | null;
   created_at: string | Date;
   updated_at: string | Date;
 }
@@ -746,6 +775,12 @@ export class FinancialManagementService {
       verificationStatus: row.verification_status,
       verificationNotes: row.verification_notes,
       verifiedAt: this.toIsoOrNull(row.verified_at),
+      consentGranted: Boolean(row.consent_granted),
+      consentGrantedAt: this.toIsoOrNull(row.consent_granted_at),
+      encryptionKeyId: row.encryption_key_id ?? 'v1-primary',
+      providerValidationId: row.provider_validation_id ?? null,
+      verifiedBeneficiaryName: row.verified_beneficiary_name ?? null,
+      verificationFailureReason: row.verification_failure_reason ?? null,
       isDefault: Boolean(row.is_default),
       accountStatus: row.account_status,
       createdAt: this.toIso(row.created_at),
@@ -810,9 +845,18 @@ export class FinancialManagementService {
           expectedAmountPaise: this.toInt(reconRow.expected_amount_paise),
           settledProviderAmountPaise: this.toInt(reconRow.settled_provider_amount_paise),
           variancePaise: this.toInt(reconRow.variance_paise),
+          providerFeePaise: this.toInt(reconRow.provider_fee_paise),
+          providerTaxPaise: this.toInt(reconRow.provider_tax_paise),
+          netSettlementPaise:
+            reconRow.net_settlement_paise === null || reconRow.net_settlement_paise === undefined
+              ? null
+              : this.toInt(reconRow.net_settlement_paise),
           gatewaySettlementReference: reconRow.gateway_settlement_reference,
+          providerSettlementAt: this.toIsoOrNull(reconRow.provider_settlement_at),
           reconciliationStatus: reconRow.reconciliation_status,
           reconciliationNotes: reconRow.reconciliation_notes,
+          escalationStatus: reconRow.escalation_status ?? 'NONE',
+          reviewNotes: reconRow.review_notes ?? null,
           reconciledByDisplayName: reconRow.reconciled_by_display_name,
           reconciledAt: this.toIso(reconRow.reconciled_at),
         }
@@ -854,6 +898,17 @@ export class FinancialManagementService {
       gatewayReference: row.gateway_reference,
       callbackIdempotencyKey: row.callback_idempotency_key,
       providerIntentId: row.provider_intent_id,
+      providerOrderId: row.provider_order_id ?? null,
+      providerFeePaise: this.toInt(row.provider_fee_paise),
+      providerTaxPaise: this.toInt(row.provider_tax_paise),
+      netSettlementPaise:
+        row.net_settlement_paise === null || row.net_settlement_paise === undefined
+          ? null
+          : this.toInt(row.net_settlement_paise),
+      providerSettlementRef: row.provider_settlement_ref ?? null,
+      providerSettlementAt: this.toIsoOrNull(row.provider_settlement_at),
+      checkoutPayload: (row.checkout_payload_json ?? {}) as Record<string, unknown>,
+      expiresAt: this.toIsoOrNull(row.expires_at),
       manualEvidenceReference: row.manual_evidence_reference,
       failureReason: row.failure_reason,
       paymentNotes: row.payment_notes,
@@ -930,6 +985,11 @@ export class FinancialManagementService {
       itemCount: this.toInt(row.item_count),
       settlementStatus: row.settlement_status,
       payoutProvider: row.payout_provider,
+      payoutRail: row.payout_rail ?? null,
+      providerPayoutId: row.provider_payout_id ?? null,
+      bankUtrReference: row.bank_utr_reference ?? null,
+      bankChargesPaise: this.toInt(row.bank_charges_paise),
+      reconciledAt: this.toIsoOrNull(row.reconciled_at),
       payoutReference: row.payout_reference,
       approvedAt: this.toIsoOrNull(row.approved_at),
       processedAt: this.toIsoOrNull(row.processed_at),
@@ -995,6 +1055,9 @@ export class FinancialManagementService {
       decisionNotes: row.decision_notes,
       decidedAt: this.toIsoOrNull(row.decided_at),
       completedAt: this.toIsoOrNull(row.completed_at),
+      providerRefundId: row.provider_refund_id ?? null,
+      retryCount: this.toInt(row.retry_count),
+      reconciledAt: this.toIsoOrNull(row.reconciled_at),
       transactions,
       ...(idempotentReplay ? { idempotentReplay: true } : {}),
       createdAt: this.toIso(row.created_at),
@@ -1392,6 +1455,10 @@ export class FinancialManagementService {
     const orderId = this.assertUuid(dto.orderId, 'orderId');
     const allowedMethods: readonly PaymentMethodType[] = [
       'UPI',
+      'UPI_INTENT',
+      'UPI_QR',
+      'NET_BANKING',
+      'CARD',
       'BANK_TRANSFER',
       'PAYMENT_GATEWAY',
       'MANUAL_RECORD',
@@ -1529,7 +1596,7 @@ export class FinancialManagementService {
       // Enforce configurable minimum advance payment policy for partial/advance payments
       const minAdvancePct = Math.min(
         100,
-        Math.max(1, Number(process.env.MARKETPLACE_ADVANCE_PAYMENT_MIN_PCT ?? 20))
+        Math.max(1, Number.parseInt(process.env.MARKETPLACE_ADVANCE_PAYMENT_MIN_PCT ?? '20', 10) || 20)
       );
       const isPartial = requestedPaise < remainingPayableBalancePaise;
       if (isPartial && succeededPaise === 0) {
@@ -1583,13 +1650,15 @@ export class FinancialManagementService {
            order_id, order_reference, buyer_tenant_id, buyer_profile_id, buyer_user_id,
            farmer_tenant_id, payment_provider, payment_mode, payment_method, payment_stage,
            gross_amount_paise, currency_code, transaction_status, reconciliation_status,
-           provider_intent_id, manual_evidence_reference, payment_notes, metadata_json
+           provider_intent_id, provider_order_id, checkout_payload_json, expires_at,
+           manual_evidence_reference, payment_notes, metadata_json
          ) VALUES (
            $1, $2, $3, $4,
            $5, $6, $7, $8, $9,
            $10, $11, $12, $13, $14,
            $15, 'INR', $16, 'UNRECONCILED',
-           $17, $18, $19, $20::jsonb
+           $17, $18, $19::jsonb, $20,
+           $21, $22, $23::jsonb
          )
          RETURNING *`,
         [
@@ -1610,6 +1679,9 @@ export class FinancialManagementService {
           requestedPaise,
           intent.initialStatus,
           intent.providerIntentId,
+          intent.providerOrderId,
+          JSON.stringify(intent.checkoutPayload),
+          intent.checkoutPayload.expiresAt,
           dto.manualEvidenceReference?.trim() || null,
           dto.paymentNotes?.trim() || null,
           JSON.stringify({
@@ -1750,7 +1822,7 @@ export class FinancialManagementService {
 
     const notifications: PendingNotificationPayload[] = [];
 
-    const detail = await this.db.withTenantTransaction(executionTenantId, async (tx) => {
+    const txOutcome = await this.db.withTenantTransaction(executionTenantId, async (tx) => {
       // 1. Lock payment transaction
       const payRes = await tx.query<PaymentRow>(
         `SELECT * FROM public.marketplace_payment_transactions WHERE id = $1 FOR UPDATE`,
@@ -1797,7 +1869,10 @@ export class FinancialManagementService {
           payment.callback_idempotency_key === callbackKey ||
           payment.gateway_reference === gatewayRef
         ) {
-          return this.hydratePaymentDetail(tx, payment, true);
+          return {
+            expired: false as const,
+            detail: await this.hydratePaymentDetail(tx, payment, true),
+          };
         }
         throwFarmerDomainError({
           status: HttpStatus.CONFLICT,
@@ -1818,6 +1893,53 @@ export class FinancialManagementService {
           title: 'Invalid Payment State Transition',
           farmerFriendlyDetail: `Cannot confirm payment from status ${payment.transaction_status}.`,
         });
+      }
+
+      // GC-12.2: Enforce payment intent expiry window before accepting confirmation
+      if (
+        payment.payment_mode !== 'MANUAL' &&
+        payment.expires_at &&
+        new Date(payment.expires_at).getTime() < Date.now()
+      ) {
+        await tx.query(
+          `UPDATE public.marketplace_payment_transactions
+           SET transaction_status = 'PAYMENT_EXPIRED',
+               failure_reason = COALESCE(failure_reason, 'Payment intent expired before confirmation'),
+               failed_at = COALESCE(failed_at, NOW()),
+               updated_at = NOW()
+           WHERE id = $1`,
+          [payment.id]
+        );
+        await tx.query(
+          `INSERT INTO public.marketplace_payment_events (
+             id, payment_transaction_id, order_id, buyer_tenant_id, farmer_tenant_id,
+             from_status, to_status, event_type, idempotency_key,
+             actor_role, actor_user_id, actor_display_name, reason_text, provider_payload_json
+           ) VALUES (
+             $1, $2, $3, $4, $5,
+             $6, 'PAYMENT_EXPIRED', 'PAYMENT_EXPIRED', $7,
+             $8, $9, $10, $11, $12::jsonb
+           )
+           ON CONFLICT (payment_transaction_id, idempotency_key) DO NOTHING`,
+          [
+            generateUuidV7(),
+            payment.id,
+            payment.order_id,
+            payment.buyer_tenant_id,
+            payment.farmer_tenant_id,
+            payment.transaction_status,
+            `expired:${payment.id}`,
+            callerInfo.isFinanceAdmin ? 'ADMIN' : 'BUYER',
+            actor.userId,
+            callerInfo.displayName,
+            `Payment intent ${payment.payment_reference} expired at ${new Date(payment.expires_at).toISOString()} before confirmation.`,
+            JSON.stringify({ expiresAt: payment.expires_at }),
+          ]
+        );
+        return {
+          expired: true as const,
+          paymentReference: payment.payment_reference,
+        };
       }
 
       // Check duplicate gateway reference across other payments
@@ -2024,11 +2146,23 @@ export class FinancialManagementService {
         }
       );
 
-      return this.hydratePaymentDetail(tx, confirmedPayment, false);
+      return {
+        expired: false as const,
+        detail: await this.hydratePaymentDetail(tx, confirmedPayment, false),
+      };
     });
 
+    if (txOutcome.expired) {
+      throwFarmerDomainError({
+        status: HttpStatus.CONFLICT,
+        errorCode: 'ERR_PAYMENT_INTENT_EXPIRED',
+        title: 'Payment Intent Expired',
+        farmerFriendlyDetail: `Payment ${txOutcome.paymentReference} expired before confirmation. Please retry payment to generate a fresh intent.`,
+      });
+    }
+
     await this.emitNotifications(notifications);
-    return detail;
+    return txOutcome.detail;
   }
 
   public async failPayment(
@@ -2652,17 +2786,89 @@ export class FinancialManagementService {
   public async updateCommissionPolicy(
     actor: RequestActorContext,
     policyId: string,
-    dto: UpsertCommissionPolicyRequestDto
+    dto: Partial<UpsertCommissionPolicyRequestDto>
   ): Promise<CommissionPolicyDto> {
     await this.requireFinanceAdmin(actor);
     const id = this.assertUuid(policyId, 'policyId');
-    this.validateCommissionPolicyInput(dto);
-
-    const taxEnabled = Boolean(dto.taxPolicyEnabled);
-    const taxRateBps = taxEnabled ? (dto.taxRateBps ?? 0) : 0;
-    const taxLabel = taxEnabled ? (dto.taxPolicyLabel?.trim() || null) : null;
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      const existingRes = await tx.query<CommissionPolicyRow>(
+        `SELECT * FROM public.marketplace_commission_policies WHERE id = $1 LIMIT 1`,
+        [id]
+      );
+      const existing = existingRes.rows[0];
+      if (!existing) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_COMMISSION_POLICY_NOT_FOUND',
+          title: 'Commission Policy Not Found',
+          farmerFriendlyDetail: 'The requested commission policy does not exist.',
+        });
+      }
+
+      const merged: UpsertCommissionPolicyRequestDto = {
+        policyName: dto.policyName ?? existing.policy_name,
+        description: dto.description !== undefined ? dto.description : existing.description,
+        scopeType: dto.scopeType ?? existing.scope_type,
+        scopeCategory: dto.scopeCategory !== undefined ? dto.scopeCategory : existing.scope_category,
+        scopeCropName: dto.scopeCropName !== undefined ? dto.scopeCropName : existing.scope_crop_name,
+        scopeFarmerTenantId:
+          dto.scopeFarmerTenantId !== undefined
+            ? dto.scopeFarmerTenantId
+            : existing.scope_farmer_tenant_id,
+        scopeBuyerTenantId:
+          dto.scopeBuyerTenantId !== undefined
+            ? dto.scopeBuyerTenantId
+            : existing.scope_buyer_tenant_id,
+        calculationType: dto.calculationType ?? existing.calculation_type,
+        rateBps: dto.rateBps !== undefined ? dto.rateBps : existing.rate_bps,
+        fixedFeePaise:
+          dto.fixedFeePaise !== undefined ? dto.fixedFeePaise : this.toInt(existing.fixed_fee_paise),
+        minCommissionPaise:
+          dto.minCommissionPaise !== undefined
+            ? dto.minCommissionPaise
+            : existing.min_commission_paise !== null
+              ? this.toInt(existing.min_commission_paise)
+              : null,
+        maxCommissionPaise:
+          dto.maxCommissionPaise !== undefined
+            ? dto.maxCommissionPaise
+            : existing.max_commission_paise !== null
+              ? this.toInt(existing.max_commission_paise)
+              : null,
+        applicableChargesPaise:
+          dto.applicableChargesPaise !== undefined
+            ? dto.applicableChargesPaise
+            : this.toInt(existing.applicable_charges_paise),
+        applicableChargesLabel:
+          dto.applicableChargesLabel !== undefined
+            ? dto.applicableChargesLabel
+            : existing.applicable_charges_label,
+        taxPolicyEnabled:
+          dto.taxPolicyEnabled !== undefined ? dto.taxPolicyEnabled : existing.tax_policy_enabled,
+        taxRateBps: dto.taxRateBps !== undefined ? dto.taxRateBps : existing.tax_rate_bps,
+        taxPolicyLabel:
+          dto.taxPolicyLabel !== undefined ? dto.taxPolicyLabel : existing.tax_policy_label,
+        priorityOrder: dto.priorityOrder !== undefined ? dto.priorityOrder : existing.priority_order,
+        effectiveFromIso:
+          dto.effectiveFromIso !== undefined
+            ? dto.effectiveFromIso
+            : new Date(existing.effective_from).toISOString(),
+        effectiveUntilIso:
+          dto.effectiveUntilIso !== undefined
+            ? dto.effectiveUntilIso
+            : existing.effective_until
+              ? new Date(existing.effective_until).toISOString()
+              : null,
+        isActive: dto.isActive !== undefined ? dto.isActive : existing.is_active,
+      };
+
+      this.validateCommissionPolicyInput(merged);
+
+      const taxEnabled = Boolean(merged.taxPolicyEnabled);
+      const taxRateBps = taxEnabled ? (merged.taxRateBps ?? 0) : 0;
+      const taxLabel = taxEnabled ? (merged.taxPolicyLabel?.trim() || null) : null;
+
       const res = await tx.query<CommissionPolicyRow>(
         `SELECT * FROM public.app_gc10_admin_upsert_commission_policy(
            FALSE, $1::UUID, ''::VARCHAR, ''::VARCHAR, $2::VARCHAR, $3::TEXT,
@@ -2673,27 +2879,31 @@ export class FinancialManagementService {
          )`,
         [
           id,
-          dto.policyName.trim(),
-          dto.description?.trim() || null,
-          dto.scopeType,
-          dto.scopeCategory?.trim() || null,
-          dto.scopeCropName?.trim() || null,
-          dto.scopeFarmerTenantId ? this.assertUuid(dto.scopeFarmerTenantId, 'scopeFarmerTenantId') : null,
-          dto.scopeBuyerTenantId ? this.assertUuid(dto.scopeBuyerTenantId, 'scopeBuyerTenantId') : null,
-          dto.calculationType,
-          dto.calculationType === 'WAIVER_ZERO' ? 0 : (dto.rateBps ?? 0),
-          dto.calculationType === 'WAIVER_ZERO' ? 0 : (dto.fixedFeePaise ?? 0),
-          dto.minCommissionPaise ?? null,
-          dto.maxCommissionPaise ?? null,
-          dto.applicableChargesPaise ?? 0,
-          dto.applicableChargesLabel?.trim() || null,
+          merged.policyName.trim(),
+          merged.description?.trim() || null,
+          merged.scopeType,
+          merged.scopeCategory?.trim() || null,
+          merged.scopeCropName?.trim() || null,
+          merged.scopeFarmerTenantId
+            ? this.assertUuid(merged.scopeFarmerTenantId, 'scopeFarmerTenantId')
+            : null,
+          merged.scopeBuyerTenantId
+            ? this.assertUuid(merged.scopeBuyerTenantId, 'scopeBuyerTenantId')
+            : null,
+          merged.calculationType,
+          merged.calculationType === 'WAIVER_ZERO' ? 0 : (merged.rateBps ?? 0),
+          merged.calculationType === 'WAIVER_ZERO' ? 0 : (merged.fixedFeePaise ?? 0),
+          merged.minCommissionPaise ?? null,
+          merged.maxCommissionPaise ?? null,
+          merged.applicableChargesPaise ?? 0,
+          merged.applicableChargesLabel?.trim() || null,
           taxEnabled,
           taxRateBps,
           taxLabel,
-          dto.priorityOrder ?? 100,
-          dto.effectiveFromIso ?? new Date().toISOString(),
-          dto.effectiveUntilIso ?? null,
-          dto.isActive !== false,
+          merged.priorityOrder ?? 100,
+          merged.effectiveFromIso ?? new Date().toISOString(),
+          merged.effectiveUntilIso ?? null,
+          merged.isActive !== false,
           actor.userId,
         ]
       );
@@ -2860,6 +3070,8 @@ export class FinancialManagementService {
     let bankName: string | null = null;
     let ifscCode: string | null = null;
     let encryptedPayload: string;
+    let encryptionKeyVersion = 'v2';
+    let encryptionKeyId = 'v2-primary';
     let fingerprint: string;
 
     if (dto.payoutMethod === 'BANK_ACCOUNT') {
@@ -2885,13 +3097,16 @@ export class FinancialManagementService {
       ifscCode = rawIfsc;
       maskedAccount = maskBankAccountNumber(rawAcct);
       fingerprint = computePayoutAccountFingerprint('BANK_ACCOUNT', rawAcct, rawIfsc);
-      encryptedPayload = encryptSensitivePayoutPayload({
+      const enc = encryptSensitivePayoutPayloadWithMeta({
         payoutMethod: 'BANK_ACCOUNT',
         accountHolderName: holderName,
         accountNumber: rawAcct,
         ifscCode: rawIfsc,
         bankName,
       });
+      encryptedPayload = enc.ciphertext;
+      encryptionKeyVersion = enc.keyVersion;
+      encryptionKeyId = enc.keyId;
     } else if (dto.payoutMethod === 'UPI') {
       const rawUpi = (dto.upiId ?? '').trim().toLowerCase();
       if (!UPI_REGEX.test(rawUpi)) {
@@ -2904,11 +3119,14 @@ export class FinancialManagementService {
       }
       maskedUpi = maskUpiId(rawUpi);
       fingerprint = computePayoutAccountFingerprint('UPI', rawUpi);
-      encryptedPayload = encryptSensitivePayoutPayload({
+      const enc = encryptSensitivePayoutPayloadWithMeta({
         payoutMethod: 'UPI',
         accountHolderName: holderName,
         upiId: rawUpi,
       });
+      encryptedPayload = enc.ciphertext;
+      encryptionKeyVersion = enc.keyVersion;
+      encryptionKeyId = enc.keyId;
     } else {
       throwFarmerDomainError({
         status: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -2963,14 +3181,14 @@ export class FinancialManagementService {
            id, tenant_id, farmer_user_id, public_display_id, payout_method,
            account_holder_name, bank_name, ifsc_code,
            masked_account_number, masked_upi_id,
-           encrypted_account_payload, encryption_key_version, account_fingerprint_sha256,
+           encrypted_account_payload, encryption_key_version, encryption_key_id, account_fingerprint_sha256,
            verification_status, is_default, account_status
          ) VALUES (
            $1, $2, $3, $4, $5,
            $6, $7, $8,
            $9, $10,
-           $11, 'v1', $12,
-           'VERIFICATION_PENDING', $13, 'ACTIVE'
+           $11, $12, $13, $14,
+           'VERIFICATION_PENDING', $15, 'ACTIVE'
          )
          RETURNING *`,
         [
@@ -2985,6 +3203,8 @@ export class FinancialManagementService {
           maskedAccount,
           maskedUpi,
           encryptedPayload,
+          encryptionKeyVersion,
+          encryptionKeyId,
           fingerprint,
           isDefault,
         ]
@@ -3071,6 +3291,130 @@ export class FinancialManagementService {
       );
       const items = res.rows.map((r) => this.mapPayoutAccountRow(r));
       return { items, totalCount: items.length };
+    });
+  }
+
+  /**
+   * Safely archives/deactivates a farmer payout account without deleting
+   * historical ledger/settlement references. Blocks deactivation if referenced
+   * by an active in-flight settlement batch.
+   */
+  public async deactivateFarmerPayoutAccount(
+    actor: RequestActorContext,
+    accountId: string,
+    reason?: string
+  ): Promise<FarmerPayoutAccountDto> {
+    const id = this.assertUuid(accountId, 'accountId');
+    const cleanReason =
+      (reason ?? '').trim().slice(0, 240) || 'Archived by farmer from active payout accounts';
+
+    const callerInfo = await this.db.withTenantTransaction(actor.tenantId, async (tx) =>
+      this.verifyActor(tx, actor)
+    );
+
+    let executionTenantId = actor.tenantId;
+    if (callerInfo.isFinanceAdmin) {
+      const resolved = await this.resolveEntityTenantsAsAdmin(actor.tenantId, 'PAYOUT_ACCOUNT', id);
+      if (!resolved) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_PAYOUT_ACCOUNT_NOT_FOUND',
+          title: 'Payout Account Not Found',
+          farmerFriendlyDetail: 'Payout account could not be found.',
+        });
+      }
+      executionTenantId = resolved.farmerTenantId;
+    }
+
+    return this.db.withTenantTransaction(executionTenantId, async (tx) => {
+      const existingRes = await tx.query<PayoutAccountRow>(
+        `SELECT * FROM public.marketplace_farmer_payout_accounts
+         WHERE id = $1 AND tenant_id = $2
+         FOR UPDATE`,
+        [id, executionTenantId]
+      );
+      const acct = existingRes.rows[0];
+      if (!acct) {
+        throwFarmerDomainError({
+          status: HttpStatus.NOT_FOUND,
+          errorCode: 'ERR_PAYOUT_ACCOUNT_NOT_FOUND',
+          title: 'Payout Account Not Found',
+          farmerFriendlyDetail: 'Payout account could not be found in your workspace.',
+        });
+      }
+
+      if (acct.account_status === 'INACTIVE') {
+        return this.mapPayoutAccountRow(acct);
+      }
+
+      const activeBatchRes = await tx.query<{ cnt: string | number }>(
+        `SELECT COUNT(*) AS cnt
+         FROM public.marketplace_settlement_batches
+         WHERE farmer_tenant_id = $1
+           AND payout_account_id = $2
+           AND settlement_status IN (
+             'SETTLEMENT_PENDING',
+             'APPROVED',
+             'SETTLEMENT_PROCESSING',
+             'PAYOUT_INITIATED',
+             'PAYOUT_PENDING'
+           )`,
+        [executionTenantId, id]
+      );
+      if (this.toInt(activeBatchRes.rows[0]?.cnt) > 0) {
+        throwFarmerDomainError({
+          status: HttpStatus.CONFLICT,
+          errorCode: 'ERR_PAYOUT_ACCOUNT_IN_ACTIVE_SETTLEMENT',
+          title: 'Active Settlement In Progress',
+          farmerFriendlyDetail:
+            'This payout account is linked to an in-progress settlement batch and cannot be archived until settlement completes.',
+        });
+      }
+
+      const updRes = await tx.query<PayoutAccountRow>(
+        `UPDATE public.marketplace_farmer_payout_accounts
+         SET account_status = 'INACTIVE',
+             is_default = FALSE,
+             updated_at = clock_timestamp(),
+             version = version + 1
+         WHERE id = $1
+         RETURNING *`,
+        [id]
+      );
+      const updated = updRes.rows[0];
+
+      if (acct.is_default) {
+        await tx.query(
+          `UPDATE public.marketplace_farmer_payout_accounts
+           SET is_default = TRUE, updated_at = clock_timestamp()
+           WHERE id = (
+             SELECT id
+             FROM public.marketplace_farmer_payout_accounts
+             WHERE tenant_id = $1 AND account_status = 'ACTIVE' AND id <> $2
+             ORDER BY CASE WHEN verification_status = 'VERIFIED' THEN 0 ELSE 1 END, created_at DESC
+             LIMIT 1
+           )`,
+          [executionTenantId, id]
+        );
+      }
+
+      await this.recordAuditEvent(tx, {
+        tenantId: executionTenantId,
+        actorUserId: actor.userId,
+        entityType: 'FARMER_PAYOUT_ACCOUNT',
+        entityId: id,
+        actionType: 'PAYOUT_ACCOUNT_DEACTIVATED',
+        summaryText: `Archived payout account ${acct.public_display_id}: ${cleanReason}`,
+        payload: {
+          publicDisplayId: acct.public_display_id,
+          payoutMethod: acct.payout_method,
+          previousStatus: acct.account_status,
+          newStatus: 'INACTIVE',
+          reason: cleanReason,
+        },
+      });
+
+      return this.mapPayoutAccountRow(updated);
     });
   }
 
@@ -5132,6 +5476,24 @@ export class FinancialManagementService {
         (p) => p.isOnHold || p.payableStatus === 'SETTLEMENT_ON_HOLD'
       ).length;
 
+      const settlements = settlementsResp.items;
+      const failedPayoutsCount = settlements.filter(
+        (s) =>
+          s.settlementStatus === 'SETTLEMENT_FAILED' ||
+          s.settlementStatus === 'PAYOUT_FAILED' ||
+          s.settlementStatus === 'PAYOUT_REVERSED'
+      ).length;
+      const activePayoutsInFlightCount = settlements.filter(
+        (s) =>
+          s.settlementStatus === 'SETTLEMENT_PROCESSING' ||
+          s.settlementStatus === 'PAYOUT_INITIATED' ||
+          s.settlementStatus === 'PAYOUT_PENDING'
+      ).length;
+      const totalBankChargesPaise = settlements.reduce(
+        (sum, s) => sum + (s.bankChargesPaise ?? 0),
+        0
+      );
+
       return {
         currencyCode: 'INR',
         totalSalesPaise: this.toInt(ordersAgg.rows[0]?.total_sales_paise),
@@ -5142,11 +5504,14 @@ export class FinancialManagementService {
         netPayablePaise,
         eligibleForSettlementPaise,
         settledTotalPaise,
+        failedPayoutsCount,
+        activePayoutsInFlightCount,
+        totalBankChargesPaise,
         onHoldPayablesCount,
         verifiedPayoutAccountsCount: this.toInt(acctAgg.rows[0]?.verified_cnt),
         unverifiedPayoutAccountsCount: this.toInt(acctAgg.rows[0]?.unverified_cnt),
         recentPayables: payables.slice(0, 20),
-        recentSettlements: settlementsResp.items.slice(0, 20),
+        recentSettlements: settlements.slice(0, 20),
       };
     });
   }
@@ -5182,15 +5547,29 @@ export class FinancialManagementService {
 
       const pendingPaymentTransactionsCount = paymentsResp.items.filter(
         (p) =>
+          p.transactionStatus === 'CREATED' ||
           p.transactionStatus === 'PAYMENT_PENDING' ||
           p.transactionStatus === 'PAYMENT_INITIATED' ||
           p.transactionStatus === 'PAYMENT_PROCESSING'
       ).length;
       const failedPaymentTransactionsCount = paymentsResp.items.filter(
-        (p) => p.transactionStatus === 'PAYMENT_FAILED'
+        (p) =>
+          p.transactionStatus === 'PAYMENT_FAILED' ||
+          p.transactionStatus === 'PAYMENT_EXPIRED'
+      ).length;
+      const successfulPaymentTransactionsCount = paymentsResp.items.filter(
+        (p) =>
+          p.transactionStatus === 'PAYMENT_SUCCESS' ||
+          p.transactionStatus === 'RECONCILIATION_PENDING' ||
+          p.transactionStatus === 'RECONCILED' ||
+          p.transactionStatus === 'PARTIALLY_REFUNDED' ||
+          p.transactionStatus === 'REFUNDED'
       ).length;
       const pendingRefundsCount = refundsResp.items.filter(
         (r) =>
+          r.refundStatus === 'REFUND_REQUESTED' ||
+          r.refundStatus === 'REFUND_APPROVED' ||
+          r.refundStatus === 'REFUND_INITIATED' ||
           r.refundStatus === 'REFUND_PENDING' ||
           r.refundStatus === 'APPROVED' ||
           r.refundStatus === 'PROCESSING'
@@ -5203,6 +5582,7 @@ export class FinancialManagementService {
         outstandingObligationsPaise: this.toInt(ordersAgg.rows[0]?.outstanding_paise),
         pendingPaymentTransactionsCount,
         failedPaymentTransactionsCount,
+        successfulPaymentTransactionsCount,
         totalRefundedPaise: this.toInt(ordersAgg.rows[0]?.total_refunded_paise),
         pendingRefundsCount,
         recentPayments: paymentsResp.items.slice(0, 20),
@@ -5216,10 +5596,16 @@ export class FinancialManagementService {
   ): Promise<AdminFinanceDashboardDto> {
     await this.requireFinanceAdmin(actor);
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
-      const res = await tx.query<{ snap: Record<string, number | string> }>(
-        `SELECT public.app_gc10_admin_finance_snapshot() AS snap`
-      );
+      const [res, gc12Res] = await Promise.all([
+        tx.query<{ snap: Record<string, number | string> }>(
+          `SELECT public.app_gc10_admin_finance_snapshot() AS snap`
+        ),
+        tx.query<{ snap: Record<string, number | string> }>(
+          `SELECT public.app_gc12_admin_gc12_snapshot() AS snap`
+        ),
+      ]);
       const s = res.rows[0]?.snap ?? {};
+      const g = gc12Res.rows[0]?.snap ?? {};
       return {
         currencyCode: 'INR',
         totalOrdersValuePaise: this.toInt(s.totalOrdersValuePaise),
@@ -5230,17 +5616,48 @@ export class FinancialManagementService {
         totalConfirmedPaymentsPaise: this.toInt(s.totalConfirmedPaymentsPaise),
         pendingReconciliationCount: this.toInt(s.pendingReconciliationCount),
         reconciliationDiscrepancyCount: this.toInt(s.reconciliationDiscrepancyCount),
+        reconciledPaymentsCount: this.toInt(g.reconciledPaymentsCount),
         totalCommissionRevenuePaise: this.toInt(s.totalCommissionRevenuePaise),
+        totalProviderFeesPaise: this.toInt(g.totalProviderFeesPaise),
+        totalProviderTaxPaise: this.toInt(g.totalProviderTaxPaise),
+        totalBankPayoutChargesPaise: this.toInt(g.totalBankPayoutChargesPaise),
         totalFarmerOutstandingPayablesPaise: this.toInt(s.totalFarmerOutstandingPayablesPaise),
         eligiblePayablesCount: this.toInt(s.eligiblePayablesCount),
         onHoldPayablesCount: this.toInt(s.onHoldPayablesCount),
         totalSettledToFarmersPaise: this.toInt(s.totalSettledToFarmersPaise),
         pendingSettlementBatchesCount: this.toInt(s.pendingSettlementBatchesCount),
+        activePayoutsInFlightCount: this.toInt(g.activePayoutsInFlightCount),
         failedSettlementBatchesCount: this.toInt(s.failedSettlementBatchesCount),
+        failedOrReversedPayoutsCount: this.toInt(g.failedOrReversedPayoutsCount),
         pendingRefundsCount: this.toInt(s.pendingRefundsCount),
+        failedRefundsCount: this.toInt(g.failedRefundsCount),
         totalRefundedPaise: this.toInt(s.totalRefundedPaise),
         pendingPayoutAccountsCount: this.toInt(s.pendingPayoutAccountsCount),
+        openReconciliationExceptionsCount: this.toInt(g.openReconciliationExceptionsCount),
+        escalatedExceptionsCount: this.toInt(g.escalatedExceptionsCount),
+        suspiciousOrDuplicateAlertsCount: this.toInt(g.suspiciousOrDuplicateAlertsCount),
+        rejectedWebhookEventsCount: this.toInt(g.rejectedWebhookEventsCount),
+        processedWebhookEventsCount: this.toInt(g.processedWebhookEventsCount),
+        activationGates: getFinancialActivationGateStatus(process.env),
       };
     });
+  }
+
+  /**
+   * Recomputes GC-10 commission & farmer payable ledger for an order inside an
+   * existing tenant-bound transaction (used by verified GC-12 payment webhooks).
+   */
+  public async syncOrderCommissionAndPayableInTx(
+    tx: TenantTransactionClient,
+    orderId: string,
+    actorUserId: string
+  ): Promise<void> {
+    const ordRes = await tx.query<OrderRow>(
+      `SELECT * FROM public.marketplace_orders WHERE id = $1 FOR UPDATE`,
+      [orderId]
+    );
+    const order = ordRes.rows[0];
+    if (!order) return;
+    await this.resolveAndSnapshotOrderCommissionAndPayable(tx, order, actorUserId);
   }
 }

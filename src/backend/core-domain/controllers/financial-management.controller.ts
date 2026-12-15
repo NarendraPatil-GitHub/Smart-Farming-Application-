@@ -21,31 +21,46 @@ import type {
   ApproveRefundRequestDto,
   ApproveSettlementBatchRequestDto,
   BuyerFinanceDashboardDto,
+  CancelPaymentIntentRequestDto,
   CommissionEntryDto,
   CommissionPolicyDto,
   CompleteRefundRequestDto,
   ConfirmPaymentRequestDto,
   CreateRefundRequestDto,
   CreateSettlementBatchRequestDto,
+  ExecuteSettlementPayoutRequestDto,
   FailPaymentRequestDto,
   FarmerFinanceDashboardDto,
   FarmerPayableDto,
   FarmerPayoutAccountDto,
+  FarmerSettlementStatementDto,
   InitiatePaymentRequestDto,
+  InitiateProviderRefundRequestDto,
   PaymentListResponseDto,
+  PaymentReceiptDto,
   PaymentTransactionDetailDto,
+  PayoutAccountVerificationEventDto,
+  PayoutExecutionAttemptDto,
   ProcessSettlementBatchRequestDto,
+  ProviderSettlementReportDto,
   ReconcilePaymentRequestDto,
+  ReconciliationExceptionDto,
   RefundRequestDetailDto,
   RejectRefundRequestDto,
+  RequestPayoutAccountVerificationDto,
+  RetryPaymentRequestDto,
+  ReviewReconciliationExceptionRequestDto,
+  RunReconciliationBatchRequestDto,
   SettlementBatchDetailDto,
   TogglePayableHoldRequestDto,
   UpsertCommissionPolicyRequestDto,
   UpsertFarmerPayoutAccountRequestDto,
   VerifyFarmerPayoutAccountRequestDto,
 } from '../dto/financial-management.dto';
+import type { FinancialActivationGateStatus } from '../finance/payment-provider.adapter';
 import { CoreDomainService } from '../services/core-domain.service';
 import { FinancialManagementService } from '../services/financial-management.service';
+import { PaymentGatewayOperationsService } from '../services/payment-gateway-operations.service';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -55,6 +70,8 @@ export class FinancialManagementController {
   constructor(
     @Inject(FinancialManagementService)
     private readonly financeService: FinancialManagementService,
+    @Inject(PaymentGatewayOperationsService)
+    private readonly gatewayOps: PaymentGatewayOperationsService,
     @Inject(CoreDomainService)
     private readonly domainService: CoreDomainService
   ) {}
@@ -256,13 +273,13 @@ export class FinancialManagementController {
     @Headers('x-locale') locale: string | undefined,
     @Headers('authorization') authorization: string | undefined,
     @Param('policyId') policyId: string,
-    @Body() body: UpsertCommissionPolicyRequestDto
+    @Body() body: Partial<UpsertCommissionPolicyRequestDto>
   ): Promise<CommissionPolicyDto> {
     const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
     return this.financeService.updateCommissionPolicy(
       actor,
       policyId,
-      body ?? ({} as UpsertCommissionPolicyRequestDto)
+      body ?? {}
     );
   }
 
@@ -309,6 +326,20 @@ export class FinancialManagementController {
   ): Promise<{ readonly items: readonly FarmerPayoutAccountDto[]; readonly totalCount: number }> {
     const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
     return this.financeService.listFarmerPayoutAccounts(actor, (role ?? '').toUpperCase() === 'ADMIN');
+  }
+
+  @Post('farmer/payout-accounts/:accountId/deactivate')
+  @HttpCode(HttpStatus.OK)
+  public async deactivateFarmerPayoutAccount(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('accountId') accountId: string,
+    @Body() body?: { readonly reason?: string }
+  ): Promise<FarmerPayoutAccountDto> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.financeService.deactivateFarmerPayoutAccount(actor, accountId, body?.reason);
   }
 
   @Post('admin/payout-accounts/:accountId/verify')
@@ -578,5 +609,238 @@ export class FinancialManagementController {
   ): Promise<BuyerFinanceDashboardDto> {
     const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
     return this.financeService.getBuyerFinanceDashboard(actor);
+  }
+
+  // ==========================================================================
+  // 6. GC-12 LIVE GATEWAY, RECEIPTS, RECONCILIATION, REFUNDS & BANK PAYOUTS
+  // ==========================================================================
+  @Post('payments/:paymentId/cancel')
+  @HttpCode(HttpStatus.OK)
+  public async cancelPendingPaymentIntent(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('paymentId') paymentId: string,
+    @Body() body?: CancelPaymentIntentRequestDto
+  ): Promise<PaymentTransactionDetailDto> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.cancelPendingPaymentIntent(actor, paymentId, body ?? { reason: '' });
+  }
+
+  @Post('payments/:paymentId/retry')
+  @HttpCode(HttpStatus.CREATED)
+  public async retryFailedPayment(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('paymentId') paymentId: string,
+    @Body() body?: RetryPaymentRequestDto
+  ): Promise<PaymentTransactionDetailDto> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.retryFailedPayment(actor, paymentId, body ?? {});
+  }
+
+  @Get('payments/:paymentId/receipt')
+  @HttpCode(HttpStatus.OK)
+  public async getPaymentReceipt(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('paymentId') paymentId: string
+  ): Promise<PaymentReceiptDto> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.getPaymentReceipt(actor, paymentId);
+  }
+
+  @Post('refunds/:refundId/initiate-provider')
+  @HttpCode(HttpStatus.OK)
+  public async initiateProviderRefund(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('refundId') refundId: string,
+    @Body() body?: InitiateProviderRefundRequestDto
+  ): Promise<RefundRequestDetailDto> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.initiateProviderRefund(actor, refundId, body ?? {});
+  }
+
+  @Post('farmer/payout-accounts/:accountId/verify-provider')
+  @HttpCode(HttpStatus.OK)
+  public async requestPayoutAccountVerification(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('accountId') accountId: string,
+    @Body() body: RequestPayoutAccountVerificationDto
+  ): Promise<{
+    readonly account: FarmerPayoutAccountDto;
+    readonly verificationEvent: PayoutAccountVerificationEventDto;
+  }> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.requestPayoutAccountVerification(
+      actor,
+      accountId,
+      body ?? ({ consentGranted: false } as RequestPayoutAccountVerificationDto)
+    );
+  }
+
+  @Get('farmer/payout-accounts/:accountId/verification-events')
+  @HttpCode(HttpStatus.OK)
+  public async listPayoutAccountVerificationEvents(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('accountId') accountId: string
+  ): Promise<{ readonly items: readonly PayoutAccountVerificationEventDto[] }> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.listPayoutAccountVerificationEvents(actor, accountId);
+  }
+
+  @Post('admin/payout-accounts/:accountId/rotate-key')
+  @HttpCode(HttpStatus.OK)
+  public async rotatePayoutAccountEncryptionKey(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('accountId') accountId: string
+  ): Promise<{ readonly account: FarmerPayoutAccountDto; readonly newKeyId: string }> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.rotatePayoutAccountEncryptionKey(actor, accountId);
+  }
+
+  @Post('admin/settlements/:settlementId/execute-payout')
+  @HttpCode(HttpStatus.OK)
+  public async executeSettlementPayout(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('settlementId') settlementId: string,
+    @Body() body?: ExecuteSettlementPayoutRequestDto
+  ): Promise<{
+    readonly settlement: SettlementBatchDetailDto;
+    readonly attempt: PayoutExecutionAttemptDto;
+    readonly idempotentReplay: boolean;
+  }> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.executeSettlementPayout(actor, settlementId, body ?? { payoutRail: 'IMPS' });
+  }
+
+  @Get('farmer/settlements/:settlementId/statement')
+  @HttpCode(HttpStatus.OK)
+  public async getFarmerSettlementStatement(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('settlementId') settlementId: string
+  ): Promise<FarmerSettlementStatementDto> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.getFarmerSettlementStatement(actor, settlementId);
+  }
+
+  @Get('admin/finance/activation-gates')
+  @HttpCode(HttpStatus.OK)
+  public async getActivationGateStatus(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined
+  ): Promise<FinancialActivationGateStatus> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.getActivationGateStatus(actor);
+  }
+
+  @Post('admin/finance/reconciliation/run')
+  @HttpCode(HttpStatus.OK)
+  public async runReconciliationBatch(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body?: RunReconciliationBatchRequestDto
+  ): Promise<{
+    readonly report: ProviderSettlementReportDto;
+    readonly exceptions: readonly ReconciliationExceptionDto[];
+  }> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.runReconciliationBatch(actor, body ?? {});
+  }
+
+  @Get('admin/finance/reconciliation/reports')
+  @HttpCode(HttpStatus.OK)
+  public async listSettlementReports(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined
+  ): Promise<{ readonly items: readonly ProviderSettlementReportDto[]; readonly totalCount: number }> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.listSettlementReports(actor);
+  }
+
+  @Get('admin/finance/reconciliation/exceptions')
+  @HttpCode(HttpStatus.OK)
+  public async listReconciliationExceptions(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Query('status') status?: string
+  ): Promise<{ readonly items: readonly ReconciliationExceptionDto[]; readonly totalCount: number }> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.listReconciliationExceptions(actor, status);
+  }
+
+  @Post('admin/finance/reconciliation/exceptions/:exceptionId/review')
+  @HttpCode(HttpStatus.OK)
+  public async reviewReconciliationException(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Param('exceptionId') exceptionId: string,
+    @Body() body: ReviewReconciliationExceptionRequestDto
+  ): Promise<ReconciliationExceptionDto> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.reviewReconciliationException(
+      actor,
+      exceptionId,
+      body ?? ({ action: 'UNDER_REVIEW', reviewNotes: '' } as ReviewReconciliationExceptionRequestDto)
+    );
+  }
+
+  @Get('admin/finance/webhooks')
+  @HttpCode(HttpStatus.OK)
+  public async listAdminWebhookEvents(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Query('status') status?: string
+  ): Promise<{ readonly items: readonly Record<string, unknown>[]; readonly totalCount: number }> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.listAdminWebhookEvents(actor, status);
+  }
+
+  @Get('admin/finance/payout-attempts')
+  @HttpCode(HttpStatus.OK)
+  public async listAdminPayoutAttempts(
+    @Headers('x-tenant-id') tenantId: string | undefined,
+    @Headers('x-user-id') userId: string | undefined,
+    @Headers('x-locale') locale: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
+    @Query('status') status?: string
+  ): Promise<{ readonly items: readonly PayoutExecutionAttemptDto[]; readonly totalCount: number }> {
+    const actor = await this.extractActorContext(tenantId, userId, locale, authorization);
+    return this.gatewayOps.listAdminPayoutAttempts(actor, status);
   }
 }

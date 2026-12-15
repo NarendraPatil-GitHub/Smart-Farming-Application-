@@ -896,6 +896,73 @@ export interface FarmerTranslations {
   readonly noShipmentsEmpty: string;
   readonly ordersAwaitingPlanningTitle: string;
   readonly archiveViewButton: string;
+  // GC-12: Live Payment Gateway, UPI Collection, Reconciliation & Farmer Bank Payouts
+  readonly upiIntentOptionLabel: string;
+  readonly upiQrOptionLabel: string;
+  readonly netBankingOptionLabel: string;
+  readonly cardPaymentOptionLabel: string;
+  readonly paymentPendingWebhookNotice: string;
+  readonly retryPaymentButton: string;
+  readonly downloadReceiptButton: string;
+  readonly downloadStatementButton: string;
+  readonly verifyAccountViaBankButton: string;
+  readonly payoutVerificationConsentLabel: string;
+  readonly activationGatesTitle: string;
+  readonly paymentLiveGateLabel: string;
+  readonly payoutLiveGateLabel: string;
+  readonly runReconciliationButton: string;
+  readonly reconciliationExceptionsTitle: string;
+  readonly executeBankPayoutButton: string;
+  readonly submitProviderRefundButton: string;
+  readonly providerFeesLabel: string;
+  readonly bankChargesLabel: string;
+  readonly suspiciousAlertsLabel: string;
+  // GC-12.2: Localized financial controls, safe archiving & empty states
+  readonly financeRefreshButton: string;
+  readonly financeCloseButton: string;
+  readonly financeCancelButton: string;
+  readonly cancelPaymentButton: string;
+  readonly confirmSandboxPaymentButton: string;
+  readonly archivePayoutAccountButton: string;
+  readonly archivePolicyButton: string;
+  readonly reactivatePolicyButton: string;
+  readonly payoutMethodLabel: string;
+  readonly accountHolderNameLabel: string;
+  readonly bankNameLabel: string;
+  readonly ifscCodeLabel: string;
+  readonly accountNumberLabel: string;
+  readonly upiIdLabel: string;
+  readonly savePayoutAccountButton: string;
+  readonly ordersAndObligationsTitle: string;
+  readonly paymentMethodLabel: string;
+  readonly paymentStageLabel: string;
+  readonly amountInrLabel: string;
+  readonly submitPaymentButton: string;
+  readonly refundTypeLabel: string;
+  readonly refundReasonLabel: string;
+  readonly submitRefundButton: string;
+  readonly farmerRefundsTitle: string;
+  readonly payoutVerificationQueueTitle: string;
+  readonly refundGovernanceTitle: string;
+  readonly confirmedPaymentsLabel: string;
+  readonly commissionRevenueLabel: string;
+  readonly outstandingPayablesLabel: string;
+  readonly verifyButton: string;
+  readonly rejectButton: string;
+  readonly approveButton: string;
+  readonly resolveButton: string;
+  readonly escalateButton: string;
+  readonly markReconciledButton: string;
+  readonly createSettlementBatchButton: string;
+  readonly markCompletedButton: string;
+  readonly retryButton: string;
+  readonly completeReversalButton: string;
+  readonly noPayoutAccountsEmpty: string;
+  readonly noPayableOrdersEmpty: string;
+  readonly noCommissionPoliciesEmpty: string;
+  readonly noReconciliationPaymentsEmpty: string;
+  readonly noAdminPayoutAccountsEmpty: string;
+  readonly immutableLedgerNotice: string;
 }
 
 export const FARMER_TRANSLATIONS: Record<
@@ -1689,6 +1756,77 @@ export const FARMER_TRANSLATIONS: Record<
     noShipmentsEmpty: 'No shipments recorded yet.',
     ordersAwaitingPlanningTitle: 'Confirmed Orders Awaiting Dispatch Planning',
     archiveViewButton: 'Archive Completed View',
+    upiIntentOptionLabel: 'UPI App Intent (GPay / PhonePe / BHIM)',
+    upiQrOptionLabel: 'UPI Dynamic QR Code',
+    netBankingOptionLabel: 'Net Banking (Razorpay)',
+    cardPaymentOptionLabel: 'Debit / Credit Card (Razorpay)',
+    paymentPendingWebhookNotice:
+      'Payment stays pending until confirmed by the payment gateway webhook. Never treated as paid from browser redirect alone.',
+    retryPaymentButton: 'Retry Payment',
+    downloadReceiptButton: 'Receipt',
+    downloadStatementButton: 'Download Statement',
+    verifyAccountViaBankButton: 'Verify via Bank / UPI',
+    payoutVerificationConsentLabel:
+      'I consent to verify my bank account / UPI beneficiary name with the banking provider.',
+    activationGatesTitle: 'Gateway & Payout Activation Gates',
+    paymentLiveGateLabel: 'Live Payment Collection',
+    payoutLiveGateLabel: 'Live Farmer Bank Payouts',
+    runReconciliationButton: 'Run Reconciliation Batch',
+    reconciliationExceptionsTitle: 'Discrepancy & Manual Review Queue',
+    executeBankPayoutButton: 'Execute Payout (IMPS/NEFT)',
+    submitProviderRefundButton: 'Submit Gateway Refund',
+    providerFeesLabel: 'Gateway Fees & Tax',
+    bankChargesLabel: 'Payout Bank Charges',
+    suspiciousAlertsLabel: 'Webhook / Exception Alerts',
+    financeRefreshButton: 'Refresh',
+    financeCloseButton: 'Close',
+    financeCancelButton: 'Cancel',
+    cancelPaymentButton: 'Cancel Payment',
+    confirmSandboxPaymentButton: 'Confirm Sandbox Reference',
+    archivePayoutAccountButton: 'Archive Account',
+    archivePolicyButton: 'Archive Policy',
+    reactivatePolicyButton: 'Reactivate Policy',
+    payoutMethodLabel: 'Payout Method',
+    accountHolderNameLabel: 'Account Holder Name',
+    bankNameLabel: 'Bank Name',
+    ifscCodeLabel: 'IFSC Code',
+    accountNumberLabel: 'Account Number',
+    upiIdLabel: 'UPI ID',
+    savePayoutAccountButton: 'Save Payout Account',
+    ordersAndObligationsTitle: 'Orders & Payment Obligations',
+    paymentMethodLabel: 'Payment Method',
+    paymentStageLabel: 'Payment Stage',
+    amountInrLabel: 'Amount (INR)',
+    submitPaymentButton: 'Submit Payment Initiation',
+    refundTypeLabel: 'Refund Type',
+    refundReasonLabel: 'Reason',
+    submitRefundButton: 'Submit Refund Request',
+    farmerRefundsTitle: 'Order Refund & Adjustment Status',
+    payoutVerificationQueueTitle: 'Payout Account Verification',
+    refundGovernanceTitle: 'Refund Governance',
+    confirmedPaymentsLabel: 'Confirmed Payments',
+    commissionRevenueLabel: 'Commission Revenue',
+    outstandingPayablesLabel: 'Outstanding Payables',
+    verifyButton: 'Verify',
+    rejectButton: 'Reject',
+    approveButton: 'Approve',
+    resolveButton: 'Resolve',
+    escalateButton: 'Escalate',
+    markReconciledButton: 'Mark Reconciled',
+    createSettlementBatchButton: 'Create Settlement Batch',
+    markCompletedButton: 'Mark Completed',
+    retryButton: 'Retry',
+    completeReversalButton: 'Complete Reversal',
+    noPayoutAccountsEmpty:
+      'No verified bank or UPI payout account added yet. Add and verify an account to receive settlements.',
+    noPayableOrdersEmpty:
+      'No active orders available for payment yet. Confirm an order from an accepted quotation first.',
+    noCommissionPoliciesEmpty:
+      'No commission policies configured yet. Add a policy to govern future order commissions.',
+    noReconciliationPaymentsEmpty: 'No payment transactions awaiting reconciliation.',
+    noAdminPayoutAccountsEmpty: 'No farmer payout accounts submitted for verification yet.',
+    immutableLedgerNotice:
+      'Completed payments, commissions, settlements, and refunds are immutable ledger records and are never deleted.',
   },
 
   hi: {
@@ -2474,6 +2612,77 @@ export const FARMER_TRANSLATIONS: Record<
     noShipmentsEmpty: 'अभी कोई शिपमेंट दर्ज नहीं है।',
     ordersAwaitingPlanningTitle: 'डिस्पैच योजना के लिए प्रतीक्षारत पक्के ऑर्डर',
     archiveViewButton: 'पूर्ण दृश्य आर्काइव करें',
+    upiIntentOptionLabel: 'UPI ऐप इंटेंट (GPay / PhonePe / BHIM)',
+    upiQrOptionLabel: 'UPI डायनामिक QR कोड',
+    netBankingOptionLabel: 'नेट बैंकिंग (Razorpay)',
+    cardPaymentOptionLabel: 'डेबिट / क्रेडिट कार्ड (Razorpay)',
+    paymentPendingWebhookNotice:
+      'जब तक पेमेंट गेटवे वेबहुक से पुष्टि नहीं होती, भुगतान लंबित रहता है। केवल रीडायरेक्ट से भुगतान सफल नहीं माना जाता।',
+    retryPaymentButton: 'भुगतान पुनः प्रयास करें',
+    downloadReceiptButton: 'रसीद',
+    downloadStatementButton: 'स्टेटमेंट डाउनलोड करें',
+    verifyAccountViaBankButton: 'बैंक / UPI से सत्यापित करें',
+    payoutVerificationConsentLabel:
+      'मैं बैंकिंग प्रदाता के माध्यम से अपने बैंक खाते / UPI लाभार्थी नाम के सत्यापन की सहमति देता/देती हूँ।',
+    activationGatesTitle: 'गेटवे और पेआउट सक्रियण नियंत्रण',
+    paymentLiveGateLabel: 'लाइव भुगतान संग्रह',
+    payoutLiveGateLabel: 'लाइव किसान बैंक पेआउट',
+    runReconciliationButton: 'रिकंसिलिएशन बैच चलाएं',
+    reconciliationExceptionsTitle: 'विसंगति और मैनुअल समीक्षा कतार',
+    executeBankPayoutButton: 'पेआउट निष्पादित करें (IMPS/NEFT)',
+    submitProviderRefundButton: 'गेटवे रिफंड भेजें',
+    providerFeesLabel: 'गेटवे शुल्क और कर',
+    bankChargesLabel: 'पेआउट बैंक शुल्क',
+    suspiciousAlertsLabel: 'वेबहुक / विसंगति अलर्ट',
+    financeRefreshButton: 'ताज़ा करें',
+    financeCloseButton: 'बंद करें',
+    financeCancelButton: 'रद्द करें',
+    cancelPaymentButton: 'भुगतान रद्द करें',
+    confirmSandboxPaymentButton: 'सैंडबॉक्स संदर्भ की पुष्टि करें',
+    archivePayoutAccountButton: 'खाता निष्क्रिय करें',
+    archivePolicyButton: 'नीति आर्काइव करें',
+    reactivatePolicyButton: 'नीति पुनः सक्रिय करें',
+    payoutMethodLabel: 'पेआउट माध्यम',
+    accountHolderNameLabel: 'खाताधारक का नाम',
+    bankNameLabel: 'बैंक का नाम',
+    ifscCodeLabel: 'IFSC कोड',
+    accountNumberLabel: 'खाता संख्या',
+    upiIdLabel: 'UPI आईडी',
+    savePayoutAccountButton: 'पेआउट खाता सहेजें',
+    ordersAndObligationsTitle: 'ऑर्डर और भुगतान दायित्व',
+    paymentMethodLabel: 'भुगतान माध्यम',
+    paymentStageLabel: 'भुगतान चरण',
+    amountInrLabel: 'राशि (₹)',
+    submitPaymentButton: 'भुगतान प्रारंभ करें',
+    refundTypeLabel: 'रिफंड प्रकार',
+    refundReasonLabel: 'कारण',
+    submitRefundButton: 'रिफंड अनुरोध भेजें',
+    farmerRefundsTitle: 'ऑर्डर रिफंड और समायोजन स्थिति',
+    payoutVerificationQueueTitle: 'पेआउट खाता सत्यापन',
+    refundGovernanceTitle: 'रिफंड प्रशासन',
+    confirmedPaymentsLabel: 'पुष्ट भुगतान',
+    commissionRevenueLabel: 'कमीशन आय',
+    outstandingPayablesLabel: 'बकाया किसान देय',
+    verifyButton: 'सत्यापित करें',
+    rejectButton: 'अस्वीकार करें',
+    approveButton: 'स्वीकृत करें',
+    resolveButton: 'निपटारा करें',
+    escalateButton: 'आगे बढ़ाएं',
+    markReconciledButton: 'मिलान पूर्ण चिह्नित करें',
+    createSettlementBatchButton: 'सेटलमेंट बैच बनाएं',
+    markCompletedButton: 'पूर्ण चिह्नित करें',
+    retryButton: 'पुनः प्रयास करें',
+    completeReversalButton: 'रिफंड पूर्ण करें',
+    noPayoutAccountsEmpty:
+      'अभी तक कोई सत्यापित बैंक या UPI पेआउट खाता नहीं जोड़ा गया है। सेटलमेंट प्राप्त करने के लिए खाता जोड़ें।',
+    noPayableOrdersEmpty:
+      'अभी भुगतान के लिए कोई सक्रिय ऑर्डर उपलब्ध नहीं है। पहले स्वीकृत कोटेशन से ऑर्डर पक्का करें।',
+    noCommissionPoliciesEmpty:
+      'अभी कोई कमीशन नीति कॉन्फ़िगर नहीं है। भविष्य के ऑर्डर के लिए नीति जोड़ें।',
+    noReconciliationPaymentsEmpty: 'मिलान के लिए कोई भुगतान लेनदेन लंबित नहीं है।',
+    noAdminPayoutAccountsEmpty: 'सत्यापन के लिए अभी कोई किसान पेआउट खाता दर्ज नहीं है।',
+    immutableLedgerNotice:
+      'पूर्ण भुगतान, कमीशन, सेटलमेंट और रिफंड अपरिवर्तनीय वित्तीय बहीखाता हैं और इन्हें कभी हटाया नहीं जाता।',
   },
 
   mr: {
@@ -3259,6 +3468,77 @@ export const FARMER_TRANSLATIONS: Record<
     noShipmentsEmpty: 'अद्याप कोणतेही शिपमेंट नोंदवलेले नाही.',
     ordersAwaitingPlanningTitle: 'पाठवणी नियोजनासाठी प्रलंबित निश्चित ऑर्डर',
     archiveViewButton: 'पूर्ण दृश्य आर्काइव्ह करा',
+    upiIntentOptionLabel: 'UPI ॲप इंटेंट (GPay / PhonePe / BHIM)',
+    upiQrOptionLabel: 'UPI डायनॅमिक QR कोड',
+    netBankingOptionLabel: 'नेट बँकिंग (Razorpay)',
+    cardPaymentOptionLabel: 'डेबिट / क्रेडिट कार्ड (Razorpay)',
+    paymentPendingWebhookNotice:
+      'पेमेंट गेटवे वेबहुकद्वारे खात्री होईपर्यंत पेमेंट प्रलंबित राहते. केवळ ब्राउझर रीडायरेक्टवर पेमेंट पूर्ण मानले जात नाही.',
+    retryPaymentButton: 'पुन्हा पेमेंट करा',
+    downloadReceiptButton: 'पावती',
+    downloadStatementButton: 'स्टेटमेंट डाउनलोड करा',
+    verifyAccountViaBankButton: 'बँक / UPI द्वारे पडताळणी करा',
+    payoutVerificationConsentLabel:
+      'मी बँकिंग प्रदात्याद्वारे माझ्या बँक खाते / UPI लाभार्थी नावाच्या पडताळणीसाठी संमती देतो/देते.',
+    activationGatesTitle: 'गेटवे आणि पेआउट सक्रियण नियंत्रणे',
+    paymentLiveGateLabel: 'लाइव्ह पेमेंट संकलन',
+    payoutLiveGateLabel: 'लाइव्ह शेतकरी बँक पेआउट',
+    runReconciliationButton: 'ताळमेळ बॅच चालवा',
+    reconciliationExceptionsTitle: 'तफावत आणि मॅन्युअल तपासणी रांग',
+    executeBankPayoutButton: 'पेआउट पाठवा (IMPS/NEFT)',
+    submitProviderRefundButton: 'गेटवे परतावा पाठवा',
+    providerFeesLabel: 'गेटवे शुल्क आणि कर',
+    bankChargesLabel: 'पेआउट बँक शुल्क',
+    suspiciousAlertsLabel: 'वेबहुक / तफावत सूचना',
+    financeRefreshButton: 'रीफ्रेश करा',
+    financeCloseButton: 'बंद करा',
+    financeCancelButton: 'रद्द करा',
+    cancelPaymentButton: 'पेमेंट रद्द करा',
+    confirmSandboxPaymentButton: 'सँडबॉक्स संदर्भ निश्चित करा',
+    archivePayoutAccountButton: 'खाते निष्क्रिय करा',
+    archivePolicyButton: 'धोरण आर्काइव्ह करा',
+    reactivatePolicyButton: 'धोरण पुन्हा सक्रिय करा',
+    payoutMethodLabel: 'पेआउट माध्यम',
+    accountHolderNameLabel: 'खातेदाराचे नाव',
+    bankNameLabel: 'बँकेचे नाव',
+    ifscCodeLabel: 'IFSC कोड',
+    accountNumberLabel: 'खाते क्रमांक',
+    upiIdLabel: 'UPI आयडी',
+    savePayoutAccountButton: 'पेआउट खाते जतन करा',
+    ordersAndObligationsTitle: 'ऑर्डर आणि पेमेंट दायित्वे',
+    paymentMethodLabel: 'पेमेंट माध्यम',
+    paymentStageLabel: 'पेमेंट टप्पा',
+    amountInrLabel: 'रक्कम (₹)',
+    submitPaymentButton: 'पेमेंट सुरू करा',
+    refundTypeLabel: 'परतावा प्रकार',
+    refundReasonLabel: 'कारण',
+    submitRefundButton: 'परतावा विनंती पाठवा',
+    farmerRefundsTitle: 'ऑर्डर परतावा आणि समायोजन स्थिती',
+    payoutVerificationQueueTitle: 'पेआउट खाते पडताळणी',
+    refundGovernanceTitle: 'परतावा प्रशासन',
+    confirmedPaymentsLabel: 'निश्चित पेमेंट',
+    commissionRevenueLabel: 'कमिशन उत्पन्न',
+    outstandingPayablesLabel: 'प्रलंबित शेतकरी देय',
+    verifyButton: 'पडताळणी करा',
+    rejectButton: 'नाकारा',
+    approveButton: 'मंजूर करा',
+    resolveButton: 'निराकरण करा',
+    escalateButton: 'पुढे पाठवा',
+    markReconciledButton: 'ताळमेळ पूर्ण नोंदवा',
+    createSettlementBatchButton: 'सेटलमेंट बॅच तयार करा',
+    markCompletedButton: 'पूर्ण नोंदवा',
+    retryButton: 'पुन्हा प्रयत्न करा',
+    completeReversalButton: 'परतावा पूर्ण करा',
+    noPayoutAccountsEmpty:
+      'अद्याप कोणतेही पडताळलेले बँक किंवा UPI पेआउट खाते जोडलेले नाही. सेटलमेंट मिळवण्यासाठी खाते जोडा.',
+    noPayableOrdersEmpty:
+      'पेमेंटसाठी सध्या कोणतीही सक्रिय ऑर्डर उपलब्ध नाही. प्रथम मंजूर कोटेशनमधून ऑर्डर निश्चित करा.',
+    noCommissionPoliciesEmpty:
+      'अद्याप कोणतेही कमिशन धोरण तयार केलेले नाही. भविष्यातील ऑर्डरसाठी धोरण जोडा.',
+    noReconciliationPaymentsEmpty: 'ताळमेळासाठी कोणतेही पेमेंट प्रलंबित नाही.',
+    noAdminPayoutAccountsEmpty: 'पडताळणीसाठी अद्याप कोणतेही शेतकरी पेआउट खाते आलेले नाही.',
+    immutableLedgerNotice:
+      'पूर्ण झालेले पेमेंट, कमिशन, सेटलमेंट आणि परतावे हे अपरिवर्तनीय आर्थिक नोंदी आहेत व त्या कधीही हटवल्या जात नाहीत.',
   },
 };
 

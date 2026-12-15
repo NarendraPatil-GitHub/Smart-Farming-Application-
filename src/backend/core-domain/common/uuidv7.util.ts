@@ -69,7 +69,13 @@ export function buildPublicDisplayId(
     | 'VEH'
     | 'SHP'
     | 'EXN'
-    | 'TRG',
+    | 'TRG'
+    | 'WBH'
+    | 'RCN'
+    | 'RXP'
+    | 'PAV'
+    | 'PAT'
+    | 'PFE',
   uuidV7: string
 ): string {
   const cleanTenant =

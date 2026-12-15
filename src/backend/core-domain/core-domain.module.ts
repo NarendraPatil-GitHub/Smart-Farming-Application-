@@ -7,6 +7,7 @@ import { FinancialManagementController } from './controllers/financial-managemen
 import { HarvestProduceController } from './controllers/harvest-produce.controller';
 import { LogisticsFulfilmentController } from './controllers/logistics-fulfilment.controller';
 import { MarketplaceController } from './controllers/marketplace.controller';
+import { PaymentWebhooksController } from './controllers/payment-webhooks.controller';
 import { BuyerMarketplaceService } from './services/buyer-marketplace.service';
 import { CommercialOrdersService } from './services/commercial-orders.service';
 import { CoreDomainService } from './services/core-domain.service';
@@ -15,10 +16,11 @@ import { FinancialManagementService } from './services/financial-management.serv
 import { HarvestProduceService } from './services/harvest-produce.service';
 import { LogisticsFulfilmentService } from './services/logistics-fulfilment.service';
 import { MarketplaceService } from './services/marketplace.service';
+import { PaymentGatewayOperationsService } from './services/payment-gateway-operations.service';
 import { GeospatialValidationService } from './spatial/geospatial-validation.service';
 
 /**
- * WU-P0-31, WU-P0-33, WU-P0-34, GC-07, GC-08, GC-09, GC-10 & GC-11 Core Domain & Persistence Module
+ * WU-P0-31, WU-P0-33, WU-P0-34, GC-07, GC-08, GC-09, GC-10, GC-11 & GC-12 Core Domain & Persistence Module
  */
 @Module({
   controllers: [
@@ -29,6 +31,7 @@ import { GeospatialValidationService } from './spatial/geospatial-validation.ser
     BuyerMarketplaceController,
     CommercialOrdersController,
     FinancialManagementController,
+    PaymentWebhooksController,
     LogisticsFulfilmentController,
   ],
   providers: [
@@ -40,6 +43,7 @@ import { GeospatialValidationService } from './spatial/geospatial-validation.ser
     BuyerMarketplaceService,
     CommercialOrdersService,
     FinancialManagementService,
+    PaymentGatewayOperationsService,
     LogisticsFulfilmentService,
   ],
   exports: [
@@ -51,6 +55,7 @@ import { GeospatialValidationService } from './spatial/geospatial-validation.ser
     BuyerMarketplaceService,
     CommercialOrdersService,
     FinancialManagementService,
+    PaymentGatewayOperationsService,
     LogisticsFulfilmentService,
   ],
 })

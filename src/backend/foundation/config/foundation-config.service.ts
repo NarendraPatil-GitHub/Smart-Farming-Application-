@@ -2,6 +2,10 @@ import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { Injectable } from '@nestjs/common';
+import {
+  FinancialLiveConfigError,
+  validateFinancialLiveModeConfiguration,
+} from '../../core-domain/finance/payment-provider.adapter';
 
 export type NodeEnvMode = 'development' | 'test' | 'production';
 export type DeploymentMode = 'SAAS_SHARED' | 'STANDALONE_DEDICATED';
@@ -239,6 +243,16 @@ export class FoundationConfigService {
         'ERR_FATAL_DEV_SECRET_IN_PRODUCTION',
         'SAFE-03 Violation: Local development KMS KEK identifier ("krishisetu-local-dev-mock*") is prohibited when NODE_ENV="production".'
       );
+    }
+
+    // GC-12: Fail-closed live payment/payout activation gate & encryption key separation validation
+    try {
+      validateFinancialLiveModeConfiguration(rawEnv);
+    } catch (err) {
+      if (err instanceof FinancialLiveConfigError) {
+        throw new FoundationConfigError(err.errorCode, err.message);
+      }
+      throw err;
     }
 
     // Optional Internal Diagnostics Token (SECURITY-HARDENING-01)
