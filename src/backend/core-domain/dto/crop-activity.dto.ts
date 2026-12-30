@@ -1,4 +1,4 @@
-import { FarmerFriendlyFeedback } from '../common/farmer-ux-feedback';
+import type { FarmerFriendlyFeedback } from '../common/farmer-ux-feedback';
 
 export type CropCycleLifecycleStatus =
   | 'PLANNED'

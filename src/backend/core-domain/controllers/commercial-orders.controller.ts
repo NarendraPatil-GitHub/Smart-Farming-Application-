@@ -44,8 +44,7 @@ import type { RequestActorContext } from '../dto/core-domain.dto';
 import { CommercialOrdersService } from '../services/commercial-orders.service';
 import { CoreDomainService } from '../services/core-domain.service';
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { extractAuthenticatedActorContext } from '../common/actor-auth';
 
 @Controller('api/v1')
 export class CommercialOrdersController {
@@ -62,41 +61,12 @@ export class CommercialOrdersController {
     localeHeader?: string,
     authorizationHeader?: string
   ): Promise<RequestActorContext> {
-    if (authorizationHeader && authorizationHeader.trim().length > 0) {
-      return this.domainService.verifySessionBearerToken(
-        authorizationHeader,
-        localeHeader
-      );
-    }
-
-    if (!tenantIdHeader || !UUID_REGEX.test(tenantIdHeader.trim())) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNAUTHORIZED,
-        errorCode: 'ERR_AUTH_CONTEXT_MISSING',
-        title: 'Sign-In Required',
-        farmerFriendlyDetail:
-          'Please sign in to your KrishiSetu account to continue.',
-      });
-    }
-    if (!userIdHeader || !UUID_REGEX.test(userIdHeader.trim())) {
-      throwFarmerDomainError({
-        status: HttpStatus.UNAUTHORIZED,
-        errorCode: 'ERR_AUTH_CONTEXT_MISSING',
-        title: 'Sign-In Required',
-        farmerFriendlyDetail:
-          'Please sign in to your KrishiSetu account to continue.',
-      });
-    }
-
-    const rawLocale = (localeHeader ?? 'en').trim().toLowerCase();
-    const locale: SupportedFarmerLocale =
-      rawLocale === 'hi' || rawLocale === 'mr' ? rawLocale : 'en';
-
-    return {
-      tenantId: tenantIdHeader.trim(),
-      userId: userIdHeader.trim(),
-      locale,
-    };
+    return extractAuthenticatedActorContext(this.domainService, {
+      tenantIdHeader,
+      userIdHeader,
+      localeHeader,
+      authorizationHeader,
+    });
   }
 
   // ==========================================================================

@@ -34,7 +34,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { ActionConfirmationModal } from './frontend/components/ActionConfirmationModal';
-import { SupportedFarmerLocale } from './backend/core-domain/common/farmer-ux-feedback';
+import type { SupportedFarmerLocale } from './backend/core-domain/common/farmer-ux-feedback';
 import {
   AuthorizedFarmSummaryDto,
   DomainRole,

@@ -1,4 +1,4 @@
-import {
+import type {
   GeoJsonMultiPolygon,
   GeoJsonPolygon,
 } from '../../backend/core-domain/spatial/geospatial-validation.service';

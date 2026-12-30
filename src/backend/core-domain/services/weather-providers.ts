@@ -25,7 +25,8 @@ export type WeatherProviderErrorCode =
   | 'ERR_WEATHER_PROVIDER_RATE_LIMITED'
   | 'ERR_WEATHER_PROVIDER_UNAVAILABLE'
   | 'ERR_WEATHER_INVALID_RESPONSE'
-  | 'ERR_WEATHER_STALE_DATA';
+  | 'ERR_WEATHER_STALE_DATA'
+  | 'ERR_WEATHER_NOT_MODIFIED';
 
 export class WeatherProviderError extends Error {
   public readonly code: WeatherProviderErrorCode;
@@ -588,8 +589,17 @@ async function fetchJsonWithRetry(
       const response = await fetch(url, {
         method: 'GET',
         headers,
+        redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
       });
+
+      if (response.status === 304) {
+        throw new WeatherProviderError(
+          'ERR_WEATHER_NOT_MODIFIED',
+          'Weather provider returned HTTP 304 Not Modified.',
+          { httpStatus: 304 }
+        );
+      }
 
       if (response.status === 429) {
         const retryHeader = response.headers.get('retry-after');
@@ -633,7 +643,8 @@ async function fetchJsonWithRetry(
         if (
           err.code === 'ERR_WEATHER_PROVIDER_RATE_LIMITED' ||
           err.code === 'ERR_WEATHER_INVALID_RESPONSE' ||
-          err.code === 'ERR_WEATHER_SSRF_BLOCKED'
+          err.code === 'ERR_WEATHER_SSRF_BLOCKED' ||
+          err.code === 'ERR_WEATHER_NOT_MODIFIED'
         ) {
           throw err;
         }
