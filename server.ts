@@ -179,12 +179,17 @@ async function startServer(): Promise<void> {
     (process.env.NODE_ENV ?? 'development').trim() === 'production' ||
     process.env.npm_lifecycle_event === 'start';
 
+  const isExplicitProductionEnv =
+    (process.env.NODE_ENV ?? '').trim() === 'production';
+
   const port = resolveListenPort();
   const app = express();
   app.disable('x-powered-by');
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
+    if (isExplicitProductionEnv) {
+      res.setHeader('X-Frame-Options', 'DENY');
+    }
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader(
       'Permissions-Policy',
@@ -196,9 +201,6 @@ async function startServer(): Promise<void> {
   let activeNestApp: any = null;
   let nestExpressInstance: any = null;
   let nestReadyPromise: Promise<any> | null = null;
-
-  const isExplicitProductionEnv =
-    (process.env.NODE_ENV ?? '').trim() === 'production';
 
   const hasExternalCloudInfra =
     process.env.ADAPTER_MODE === 'cloud_live' ||

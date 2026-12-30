@@ -19,7 +19,7 @@ BEGIN
       NOSUPERUSER
       NOCREATEDB
       NOCREATEROLE
-      NOBYPASSRLS;
+      BYPASSRLS;
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'argon_app_user') THEN

@@ -494,13 +494,6 @@ CREATE POLICY rls_agri_input_categories_read
   ON public.agri_input_categories
   FOR SELECT
   USING (TRUE);
-DROP POLICY IF EXISTS rls_agri_input_categories_migrator_write ON public.agri_input_categories;
-CREATE POLICY rls_agri_input_categories_migrator_write
-  ON public.agri_input_categories
-  FOR ALL
-  TO argon_migrator
-  USING (TRUE)
-  WITH CHECK (TRUE);
 
 ALTER TABLE public.agri_input_compliance_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.agri_input_compliance_rules FORCE ROW LEVEL SECURITY;
@@ -509,13 +502,6 @@ CREATE POLICY rls_agri_input_compliance_rules_read
   ON public.agri_input_compliance_rules
   FOR SELECT
   USING (TRUE);
-DROP POLICY IF EXISTS rls_agri_input_compliance_rules_migrator_write ON public.agri_input_compliance_rules;
-CREATE POLICY rls_agri_input_compliance_rules_migrator_write
-  ON public.agri_input_compliance_rules
-  FOR ALL
-  TO argon_migrator
-  USING (TRUE)
-  WITH CHECK (TRUE);
 
 ALTER TABLE public.agri_input_seller_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.agri_input_seller_profiles FORCE ROW LEVEL SECURITY;
