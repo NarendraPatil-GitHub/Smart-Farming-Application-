@@ -187,7 +187,7 @@ describe.skipIf(!isMinioWormEnabled)(
     it('3. [VERIFICATION-01] rejects versioned deletion of COMPLIANCE-locked object (even with x-amz-bypass-governance-retention) and preserves original version intact', async () => {
       expect(protectedVersionId.length).toBeGreaterThan(0);
 
-      // 1. Standard versioned DELETE attempt must be rejected with 403 AccessDenied
+      // 1. Standard versioned DELETE attempt must be rejected (403 AccessDenied on AWS S3, 400 WORM/ObjectLocked on MinIO/Silo)
       const delRes = await executeS3V4Request({
         method: 'DELETE',
         endpoint,
@@ -196,7 +196,9 @@ describe.skipIf(!isMinioWormEnabled)(
         secretAccessKey,
         pathWithQuery: `/${wormBucket}/${objectKey}?versionId=${encodeURIComponent(protectedVersionId)}`,
       });
-      expect(delRes.status).toBe(403);
+      const delBody = await delRes.text();
+      expect([400, 403]).toContain(delRes.status);
+      expect(delBody).toMatch(/AccessDenied|ObjectLocked|InvalidRequest|WORM|locked/i);
 
       // 2. Governance-bypass versioned DELETE attempt must also be rejected in COMPLIANCE mode
       const bypassDelRes = await executeS3V4Request({
@@ -210,7 +212,11 @@ describe.skipIf(!isMinioWormEnabled)(
           'x-amz-bypass-governance-retention': 'true',
         },
       });
-      expect(bypassDelRes.status).toBe(403);
+      const bypassDelBody = await bypassDelRes.text();
+      expect([400, 403]).toContain(bypassDelRes.status);
+      expect(bypassDelBody).toMatch(
+        /AccessDenied|ObjectLocked|InvalidRequest|WORM|locked/i
+      );
 
       // 3. Original protected version must remain readable and unaltered
       const getRes = await executeS3V4Request({
