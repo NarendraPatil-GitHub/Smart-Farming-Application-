@@ -1,14 +1,14 @@
-import {
+import type {
   FarmerFriendlyFeedback,
   SupportedFarmerLocale,
 } from '../common/farmer-ux-feedback';
-import {
+import type {
   AreaValidationStatus,
   GeoJsonMultiPolygon,
   GeoJsonPolygon,
   SupportedAreaUnit,
   SupportedGeoJsonBoundary,
-} from '../spatial/geospatial-validation.service';
+} from '../../../shared/spatial/area-units';
 
 export type DomainRole =
   | 'LAND_OWNER'

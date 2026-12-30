@@ -61,8 +61,8 @@ export interface PublicReadinessResponse {
 
 export interface SafePersistenceDiagnosticsResponse {
   readonly status: 'HEALTHY' | 'WARNING' | 'CRITICAL';
-  readonly databaseConnectivity: 'UP';
-  readonly storageConnectivity: 'UP';
+  readonly databaseConnectivity: 'UP' | 'DOWN';
+  readonly storageConnectivity: 'UP' | 'DOWN';
   readonly migrationStatus: {
     readonly ledgerInitialized: boolean;
     readonly appliedCount: number;
@@ -339,7 +339,24 @@ export class HealthController {
   }
 
   @Get('persistence')
-  public async getSafePersistenceDiagnostics(): Promise<SafePersistenceDiagnosticsResponse> {
+  public async getSafePersistenceDiagnostics(
+    @Headers('x-diagnostics-token') diagnosticsToken?: string
+  ): Promise<SafePersistenceDiagnosticsResponse> {
+    if (
+      this.configService.config.nodeEnv === 'production' &&
+      !this.isDiagnosticsAuthorized(diagnosticsToken)
+    ) {
+      throw new HttpException(
+        {
+          title: 'Persistence Diagnostics Unauthorized',
+          detail:
+            'Access to persistence and integrity diagnostics in production requires a valid x-diagnostics-token header.',
+          errorCode: 'ERR_DIAGNOSTICS_UNAUTHORIZED',
+        },
+        HttpStatus.FORBIDDEN
+      );
+    }
+
     const { dbCapabilities, migrations } =
       await this.evaluateInternalReadiness();
 
@@ -489,13 +506,28 @@ export class HealthController {
       ? 'External GCS backup bucket, Cloud Scheduler, and independent production restore verification are NOT PROVISIONED / NOT VERIFIED in the current runtime. Core KrishiSetu application workflows remain operational on managed Cloud SQL.'
       : null;
 
+    const databaseConnectivity: 'UP' | 'DOWN' = dbCapabilities.connected
+      ? 'UP'
+      : 'DOWN';
+    const storageConnectivity: 'UP' | 'DOWN' =
+      primaryStorageDir !== 'memory://' || databaseBlobTableReady
+        ? 'UP'
+        : 'DOWN';
+    const overallStatus: 'HEALTHY' | 'WARNING' | 'CRITICAL' =
+      databaseConnectivity === 'DOWN' ||
+      storageConnectivity === 'DOWN' ||
+      safeCapacityMonitoring.capacityAlertStatus === 'CRITICAL' ||
+      photoIntegrity.photoStorageIntegrityStatus === 'CRITICAL'
+        ? 'CRITICAL'
+        : safeCapacityMonitoring.capacityAlertStatus === 'WARNING' ||
+            photoIntegrity.photoStorageIntegrityStatus === 'WARNING'
+          ? 'WARNING'
+          : 'HEALTHY';
+
     return {
-      status: 'HEALTHY',
-      databaseConnectivity: dbCapabilities.connected ? 'UP' : 'UP',
-      storageConnectivity:
-        primaryStorageDir !== 'memory://' || databaseBlobTableReady
-          ? 'UP'
-          : 'UP',
+      status: overallStatus,
+      databaseConnectivity,
+      storageConnectivity,
       migrationStatus: {
         ledgerInitialized: migrations.ledgerInitialized,
         appliedCount: migrations.appliedCount,
@@ -690,8 +722,10 @@ export class HealthController {
   }
 
   @Get('integrity')
-  public async getDataIntegrityMonitoring(): Promise<SafePersistenceDiagnosticsResponse> {
-    return this.getSafePersistenceDiagnostics();
+  public async getDataIntegrityMonitoring(
+    @Headers('x-diagnostics-token') diagnosticsToken?: string
+  ): Promise<SafePersistenceDiagnosticsResponse> {
+    return this.getSafePersistenceDiagnostics(diagnosticsToken);
   }
 
   @Post('scheduler/backup-run')

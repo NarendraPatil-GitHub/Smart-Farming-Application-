@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import {
+import type {
   DomainRole,
   FarmLifecycleStatus,
   FarmResponseDto,
@@ -11,9 +11,9 @@ import {
 import {
   convertAreaToHectares,
   convertHectaresToUnit,
-  GeoJsonPolygon,
-  SupportedAreaUnit,
-} from '../../backend/core-domain/spatial/geospatial-validation.service';
+  type GeoJsonPolygon,
+  type SupportedAreaUnit,
+} from '../../shared/spatial/area-units';
 import {
   FarmerTranslations,
   INDIAN_LOCATION_PRESETS,

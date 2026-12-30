@@ -1154,42 +1154,56 @@ export class WeatherClimateService {
           staleWarning = freshness.staleWarning;
         }
       } catch (err) {
-        const code =
-          err instanceof WeatherProviderError
-            ? err.code
-            : 'ERR_WEATHER_PROVIDER_UNAVAILABLE';
-        const summary = err instanceof Error ? err.message : String(err);
-        const retryAfterSeconds =
-          err instanceof WeatherProviderError ? err.retryAfterSeconds : null;
-
-        providerHealth =
-          code === 'ERR_WEATHER_PROVIDER_RATE_LIMITED'
-            ? 'RATE_LIMITED'
-            : code === 'ERR_WEATHER_PROVIDER_TIMEOUT'
-              ? 'DEGRADED'
-              : 'UNAVAILABLE';
-        providerFailureRecord = { code, summary, retryAfterSeconds };
-        providerError = {
-          code,
-          message: buildProviderErrorMessage(code),
-        };
-
-        // Graceful fallback to last saved PostgreSQL cache snapshot (never fabricate data!)
-        if (phase1.cachedForecast) {
+        if (
+          err instanceof WeatherProviderError &&
+          err.code === 'ERR_WEATHER_NOT_MODIFIED' &&
+          phase1.cachedForecast
+        ) {
           activeBundle = phase1.cachedForecast.payload;
           cacheHit = true;
-          servedFromStaleFallback = true;
-          isStale = true;
-          dataQualityStatus =
-            phase1.cachedForecast.dataQualityStatus === 'STALE'
-              ? 'STALE'
-              : 'DEGRADED';
-          staleWarning = phase1.cachedForecast.staleWarning ?? {
-            en: 'Showing last saved weather forecast while live refresh is temporarily unavailable.',
-            hi: 'लाइव मौसम अपडेट अस्थायी रूप से अनुपलब्ध है; अंतिम सहेजा गया पूर्वानुमान दिखाया जा रहा है।',
-            mr: 'थेट हवामान अपडेट तात्पुरते अनुपलब्ध आहे; शेवटचा जतन केलेला अंदाज दाखवला जात आहे.',
-          };
+          isStale = false;
+          dataQualityStatus = phase1.cachedForecast.dataQualityStatus;
+          staleWarning = null;
           expiresAtIso = phase1.cachedForecast.expiresAtIso;
+          providerHealth = 'HEALTHY';
+        } else {
+          const code =
+            err instanceof WeatherProviderError
+              ? err.code
+              : 'ERR_WEATHER_PROVIDER_UNAVAILABLE';
+          const summary = err instanceof Error ? err.message : String(err);
+          const retryAfterSeconds =
+            err instanceof WeatherProviderError ? err.retryAfterSeconds : null;
+
+          providerHealth =
+            code === 'ERR_WEATHER_PROVIDER_RATE_LIMITED'
+              ? 'RATE_LIMITED'
+              : code === 'ERR_WEATHER_PROVIDER_TIMEOUT'
+                ? 'DEGRADED'
+                : 'UNAVAILABLE';
+          providerFailureRecord = { code, summary, retryAfterSeconds };
+          providerError = {
+            code,
+            message: buildProviderErrorMessage(code),
+          };
+
+          // Graceful fallback to last saved PostgreSQL cache snapshot (never fabricate data!)
+          if (phase1.cachedForecast) {
+            activeBundle = phase1.cachedForecast.payload;
+            cacheHit = true;
+            servedFromStaleFallback = true;
+            isStale = true;
+            dataQualityStatus =
+              phase1.cachedForecast.dataQualityStatus === 'STALE'
+                ? 'STALE'
+                : 'DEGRADED';
+            staleWarning = phase1.cachedForecast.staleWarning ?? {
+              en: 'Showing last saved weather forecast while live refresh is temporarily unavailable.',
+              hi: 'लाइव मौसम अपडेट अस्थायी रूप से अनुपलब्ध है; अंतिम सहेजा गया पूर्वानुमान दिखाया जा रहा है।',
+              mr: 'थेट हवामान अपडेट तात्पुरते अनुपलब्ध आहे; शेवटचा जतन केलेला अंदाज दाखवला जात आहे.',
+            };
+            expiresAtIso = phase1.cachedForecast.expiresAtIso;
+          }
         }
       }
     }

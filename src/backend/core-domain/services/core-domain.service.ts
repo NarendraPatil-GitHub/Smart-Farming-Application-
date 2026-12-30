@@ -777,6 +777,7 @@ export class CoreDomainService {
     const rawSessionToken = `krs_sess_${sessionId.replace(/-/g, '')}_${randomBytes(18).toString('hex')}`;
     const tokenHash = this.hashSessionToken(rawSessionToken);
     const ttlSeconds =
+      process.env.NODE_ENV === 'test' &&
       dto.sessionTtlSeconds !== undefined &&
       Number.isFinite(dto.sessionTtlSeconds)
         ? Math.max(-3600, Math.min(DEFAULT_SESSION_TTL_SECONDS, dto.sessionTtlSeconds))

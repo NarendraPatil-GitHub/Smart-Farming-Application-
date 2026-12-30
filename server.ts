@@ -181,10 +181,24 @@ async function startServer(): Promise<void> {
 
   const port = resolveListenPort();
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(self), geolocation=(self)'
+    );
+    next();
+  });
 
   let activeNestApp: any = null;
   let nestExpressInstance: any = null;
   let nestReadyPromise: Promise<any> | null = null;
+
+  const isExplicitProductionEnv =
+    (process.env.NODE_ENV ?? '').trim() === 'production';
 
   const hasExternalCloudInfra =
     process.env.ADAPTER_MODE === 'cloud_live' ||
@@ -194,8 +208,9 @@ async function startServer(): Promise<void> {
     process.env.SQL_HOST?.trim() || process.env.DB_MIGRATOR_URL?.trim()
   );
 
+  // Never downgrade an explicit NODE_ENV=production deployment to development/mock mode
   const runtimeOverrides: Record<string, string | undefined> | undefined =
-    hasExternalCloudInfra
+    hasExternalCloudInfra || isExplicitProductionEnv
       ? { PORT: String(port) }
       : {
           NODE_ENV: 'development',
@@ -312,7 +327,9 @@ async function startServer(): Promise<void> {
             : rawLocale === 'mr'
               ? 'डेटाबेसशी संपर्क तात्पुरता खंडित झाला होता. कृपया काही सेकंदांनी पुन्हा प्रयत्न करा.'
               : 'The connection to the farm database was briefly interrupted while starting up. Please tap Retry in a moment.'
-          : rawMsg;
+          : isProdRuntime
+            ? 'The service is still initializing. Please try again shortly.'
+            : rawMsg;
         res
           .status(503)
           .setHeader('Retry-After', '2')
@@ -398,9 +415,23 @@ async function startServer(): Promise<void> {
     console.log(
       `[KRISHISETU-FOUNDATION] Received ${signal}, draining HTTP server and closing database pools...`
     );
-    await new Promise<void>((resolveClose) => {
-      httpServer.close(() => resolveClose());
-    });
+    // Close idle keep-alive sockets immediately and cap HTTP drain below Cloud Run's 10s SIGTERM window
+    if (typeof httpServer.closeIdleConnections === 'function') {
+      httpServer.closeIdleConnections();
+    }
+    await Promise.race([
+      new Promise<void>((resolveClose) => {
+        httpServer.close(() => resolveClose());
+      }),
+      new Promise<void>((resolveTimeout) => {
+        setTimeout(() => {
+          if (typeof httpServer.closeAllConnections === 'function') {
+            httpServer.closeAllConnections();
+          }
+          resolveTimeout();
+        }, 7_500);
+      }),
+    ]);
     if (activeNestApp) {
       await activeNestApp.close().catch(() => undefined);
     }

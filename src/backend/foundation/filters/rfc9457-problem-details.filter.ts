@@ -182,7 +182,10 @@ export class Rfc9457ProblemDetailsFilter implements ExceptionFilter {
           : 'ERR_TEMPORARY_CONNECTION_ERROR';
         detail = localizedTransientMessage(isWriteInterrupted);
       } else {
-        detail = errMsg;
+        detail =
+          process.env.NODE_ENV === 'production'
+            ? 'An unexpected internal error occurred.'
+            : errMsg;
       }
     }
 

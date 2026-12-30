@@ -1,8 +1,8 @@
 import React from 'react';
-import {
+import type {
   GeoJsonMultiPolygon,
   GeoJsonPolygon,
-} from '../../backend/core-domain/spatial/geospatial-validation.service';
+} from '../../shared/spatial/area-units';
 import { hectaresToAcres } from '../spatial/farmer-boundary-helper';
 
 export interface PlotOverlayItem {

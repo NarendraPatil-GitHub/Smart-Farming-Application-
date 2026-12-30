@@ -11,7 +11,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { SupportedFarmerLocale } from '../../backend/core-domain/common/farmer-ux-feedback';
+import type { SupportedFarmerLocale } from '../../backend/core-domain/common/farmer-ux-feedback';
 import {
   AuthorizedWorkspaceSummaryDto,
   DomainRole,
