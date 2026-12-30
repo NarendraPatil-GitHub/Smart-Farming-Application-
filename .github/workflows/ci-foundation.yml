@@ -79,7 +79,7 @@ jobs:
             -p 9000:9000 \
             -e MINIO_ROOT_USER=krishisetu_minio_admin \
             -e MINIO_ROOT_PASSWORD=local_dev_minio_admin_only \
-            quay.io/minio/minio:RELEASE.2025-02-07T23-21-09Z server /data
+            pgsty/silo:latest server /data
           for i in $(seq 1 15); do
             if curl -sf http://localhost:9000/minio/health/live >/dev/null; then
               break
@@ -93,7 +93,7 @@ jobs:
             -e MINIO_ROOT_PASSWORD=local_dev_minio_admin_only \
             -v "${GITHUB_WORKSPACE}/infrastructure/docker/minio/init-worm-buckets.sh:/scripts/init-worm-buckets.sh:ro" \
             --entrypoint /bin/sh \
-            quay.io/minio/mc:RELEASE.2025-02-08T19-14-21Z /scripts/init-worm-buckets.sh
+            pgsty/mc:latest /scripts/init-worm-buckets.sh
 
       - name: Install Dependencies Reproducibly (npm ci)
         run: npm ci

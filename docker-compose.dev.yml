@@ -28,7 +28,7 @@ services:
       retries: 10
 
   minio:
-    image: quay.io/minio/minio:RELEASE.2025-02-07T23-21-09Z
+    image: pgsty/silo:latest
     container_name: krishisetu-minio-s3
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -47,7 +47,7 @@ services:
       retries: 10
 
   minio-worm-init:
-    image: quay.io/minio/mc:RELEASE.2025-02-08T19-14-21Z
+    image: pgsty/mc:latest
     container_name: krishisetu-minio-worm-init
     depends_on:
       minio:
