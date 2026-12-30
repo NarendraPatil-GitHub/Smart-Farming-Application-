@@ -1,0 +1,25 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-9c2616c5e5e9",
+  "latencyMs": 0,
+  "tenantId": "01a2bd55-283e-70dd-9ecf-2aac0e7c9ae1",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a2bd55-283e-70dd-9ecf-2aac0e7c9ae1/dispute-evidence/01a2bd55-283e-70dd-9ecf-2aac0e7c9ae1/01a2bd55-2fc2-70e2-8661-895a906e419d/01a2bd55-301d-798a-8585-232b3dfc6ee2_crate-damage.jpg",
+  "sizeBytes": 22,
+  "mimeType": "image/jpeg",
+  "sha256Checksum": "d20f6ffd523b78a86cd2f916fa34af5d1918d75f7b142237c752ad6b254213ab",
+  "eTag": "\"d20f6ffd523b78a86cd2f916fa34af5d\"",
+  "createdAtIso": "2026-12-28 15:46:46.431+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "disputeId": "01a2bd55-2fc2-70e2-8661-895a906e419d",
+    "evidenceId": "01a2bd55-301d-798a-8585-232b3dfc6ee2",
+    "uploadedByRole": "BUYER",
+    "uploadedByUserId": "01a2bd55-283e-70de-93c0-61d730535e7a"
+  }
+}

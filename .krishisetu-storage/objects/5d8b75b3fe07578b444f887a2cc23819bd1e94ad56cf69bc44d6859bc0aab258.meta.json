@@ -1,0 +1,26 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-5d8b75b3fe07",
+  "latencyMs": 0,
+  "tenantId": "01a2bd50-e024-7763-aa88-660cd5e9f7a9",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a2bd50-e024-7763-aa88-660cd5e9f7a9/activities/01a2bd50-e084-7dc9-8202-5748c56a80f0/01a2bd50-e089-72fe-ba14-d88d313ab832-tomato_fertigation_evidence.png",
+  "sizeBytes": 68,
+  "mimeType": "image/png",
+  "sha256Checksum": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
+  "eTag": "\"431ced6916a2a21a156e38701afe55bb\"",
+  "createdAtIso": "2026-12-28 15:42:03.923+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "mediaType": "IMAGE",
+    "activityId": "01a2bd50-e084-7dc9-8202-5748c56a80f0",
+    "uploadStatus": "COMPLETED",
+    "originalFileName": "tomato_fertigation_evidence.png",
+    "uploadedByUserId": "01a2bd50-e024-7764-a351-50603377c691"
+  }
+}

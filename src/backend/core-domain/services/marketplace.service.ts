@@ -13,6 +13,7 @@ import {
   throwFarmerDomainError,
 } from '../common/farmer-ux-feedback';
 import { buildPublicDisplayId, generateUuidV7 } from '../common/uuidv7.util';
+import { SubscriptionEntitlementService } from './subscription-entitlement.service';
 import { DomainRole, RequestActorContext } from '../dto/core-domain.dto';
 import {
   ProduceLotLifecycleStatus,
@@ -53,6 +54,11 @@ import {
   validateActivityMediaFile,
   validateActivityMediaSignature,
 } from '../../../shared/validation/activity-media-validation';
+import type {
+  CertificationSchemeType,
+  OrganicMarketplaceClaimLabel,
+} from '../dto/organic-certification.dto';
+import { OrganicCertificationService } from './organic-certification.service';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -179,6 +185,13 @@ type MarketplaceListingJoinRow = {
   readonly quality_grade: ProduceQualityGrade;
   readonly quality_declaration_type: QualityDeclarationType;
   readonly quality_notes: string | null;
+  readonly organic_claim_label?: OrganicMarketplaceClaimLabel;
+  readonly certification_application_id?: string | null;
+  readonly verified_certificate_number?: string | null;
+  readonly verified_certification_scheme?: CertificationSchemeType | null;
+  readonly verified_certification_authority?: string | null;
+  readonly verified_certificate_valid_until?: string | Date | null;
+  readonly organic_claim_note?: string | null;
   readonly display_title: string;
   readonly description: string | null;
   readonly listing_locale: SupportedFarmerLocale;
@@ -262,7 +275,13 @@ export class MarketplaceService {
     private readonly integrations: IntegrationProviderRegistryService,
     @Optional()
     @Inject(IntegrationsConfigService)
-    private readonly integrationsConfig?: IntegrationsConfigService
+    private readonly integrationsConfig?: IntegrationsConfigService,
+    @Optional()
+    @Inject(OrganicCertificationService)
+    private readonly organicCertification?: OrganicCertificationService,
+    @Optional()
+    @Inject(SubscriptionEntitlementService)
+    private readonly subscriptionEntitlements?: SubscriptionEntitlementService
   ) {
     this.playbackTokenSecret =
       process.env.MEDIA_PLAYBACK_TOKEN_SECRET?.trim() ||
@@ -864,6 +883,15 @@ export class MarketplaceService {
       qualityGrade: row.quality_grade,
       qualityDeclarationType: row.quality_declaration_type,
       qualityNotes: row.quality_notes,
+      organicClaimLabel: row.organic_claim_label ?? 'CONVENTIONAL',
+      certificationApplicationId: row.certification_application_id ?? null,
+      verifiedCertificateNumber: row.verified_certificate_number ?? null,
+      verifiedCertificationScheme: row.verified_certification_scheme ?? null,
+      verifiedCertificationAuthority: row.verified_certification_authority ?? null,
+      verifiedCertificateValidUntil: row.verified_certificate_valid_until
+        ? this.toIsoDateString(row.verified_certificate_valid_until)
+        : null,
+      organicClaimNote: row.organic_claim_note ?? null,
       displayTitle: row.display_title,
       description: row.description,
       listingLocale: row.listing_locale,
@@ -1619,6 +1647,15 @@ export class MarketplaceService {
         };
       }
 
+      if (this.subscriptionEntitlements) {
+        await this.subscriptionEntitlements.assertUsageQuotaInTx(
+          tx,
+          actor,
+          'max_marketplace_listings',
+          1
+        );
+      }
+
       // Lock parent Produce Lot row (`FOR UPDATE`) to prevent concurrent over-allocation!
       const lotRes = await tx.query<ProduceLotLockedRow>(
         `SELECT *
@@ -1704,12 +1741,38 @@ export class MarketplaceService {
         : 'DRAFT';
       const nowIso = new Date().toISOString();
 
+      const verifiedOrganic =
+        this.organicCertification &&
+        (dto.organicClaimLabel !== undefined ||
+          dto.certificationApplicationId !== undefined)
+          ? await this.organicCertification.verifyOrganicClaimForListingTx(tx, {
+              tenantId: actor.tenantId,
+              farmId: lot.farm_id,
+              landParcelId: lot.land_parcel_id,
+              cropName: lot.crop_name,
+              organicClaimLabel: dto.organicClaimLabel,
+              certificationApplicationId: dto.certificationApplicationId,
+            })
+          : {
+              organicClaimLabel: 'CONVENTIONAL' as OrganicMarketplaceClaimLabel,
+              qualityDeclarationType: lot.quality_declaration_type,
+              certificationApplicationId: null,
+              verifiedCertificateNumber: null,
+              verifiedCertificationScheme: null,
+              verifiedCertificationAuthority: null,
+              verifiedCertificateValidUntil: null,
+              organicClaimNote: null,
+            };
+
       await tx.query(
         `INSERT INTO public.marketplace_produce_listings (
           id, tenant_id, farm_id, land_parcel_id, plot_id, crop_cycle_id, harvest_id, produce_lot_id,
           listing_code, public_display_id, client_listing_id,
           crop_name, variety_seed_name, harvest_date,
           quality_grade, quality_declaration_type, quality_notes,
+          organic_claim_label, certification_application_id,
+          verified_certificate_number, verified_certification_scheme,
+          verified_certification_authority, verified_certificate_valid_until, organic_claim_note,
           display_title, description, listing_locale,
           available_quantity, unit, unit_dimension, normalized_base_milli, reserved_base_milli,
           minimum_order_quantity, minimum_order_unit, minimum_order_normalized_base_milli,
@@ -1725,16 +1788,19 @@ export class MarketplaceService {
           $9, $10, $11,
           $12, $13, $14::DATE,
           $15, $16, $17,
-          $18, $19, $20,
-          $21, $22, $23, $24, 0,
+          $18, $19::UUID,
+          $20, $21,
+          $22, $23::DATE, $24,
           $25, $26, $27,
-          $28, $29, $30, $31,
-          $32::DATE, $33::DATE,
-          $34, $35, $36, $37, $38,
-          $39, $40,
-          $41, $42, $43,
-          $44, $45::TIMESTAMPTZ, $46::TIMESTAMPTZ,
-          $47, $48::UUID
+          $28, $29, $30, $31, 0,
+          $32, $33, $34,
+          $35, $36, $37, $38,
+          $39::DATE, $40::DATE,
+          $41, $42, $43, $44, $45,
+          $46, $47,
+          $48, $49, $50,
+          $51, $52::TIMESTAMPTZ, $53::TIMESTAMPTZ,
+          $54, $55::UUID
         )`,
         [
           listingId,
@@ -1752,8 +1818,15 @@ export class MarketplaceService {
           lot.variety_seed_name,
           this.toIsoDateString(lot.harvest_date),
           qualityGrade,
-          lot.quality_declaration_type,
+          verifiedOrganic.qualityDeclarationType,
           qualityNotes,
+          verifiedOrganic.organicClaimLabel,
+          verifiedOrganic.certificationApplicationId,
+          verifiedOrganic.verifiedCertificateNumber,
+          verifiedOrganic.verifiedCertificationScheme,
+          verifiedOrganic.verifiedCertificationAuthority,
+          verifiedOrganic.verifiedCertificateValidUntil,
+          verifiedOrganic.organicClaimNote,
           displayTitle,
           description,
           listingLocale,
@@ -1952,6 +2025,8 @@ export class MarketplaceService {
       const currentRes = await tx.query<{
         id: string;
         farm_id: string;
+        land_parcel_id: string;
+        crop_name: string;
         produce_lot_id: string;
         listing_code: string;
         listing_status: MarketplaceListingStatus;
@@ -1980,6 +2055,8 @@ export class MarketplaceService {
         pickup_location_label: string;
         delivery_option: MarketplaceDeliveryOption;
         contact_preference: MarketplaceContactPreference;
+        organic_claim_label: 'CONVENTIONAL' | 'ORGANIC_PRACTICES_DECLARED' | 'IN_CONVERSION' | 'PGS_CERTIFIED' | 'NPOP_CERTIFIED' | null;
+        certification_application_id: string | null;
         voice_assisted_entry: boolean;
         voice_confirmed_by_farmer: boolean;
         numeric_confirmation_checked: boolean;
@@ -2250,6 +2327,50 @@ export class MarketplaceService {
         qtyNorm.unitDimension,
         qtyNorm.normalizedBaseMilli
       );
+
+      if (
+        this.organicCertification &&
+        (dto.organicClaimLabel !== undefined ||
+          dto.certificationApplicationId !== undefined)
+      ) {
+        const verifiedOrganic =
+          await this.organicCertification.verifyOrganicClaimForListingTx(tx, {
+            tenantId: actor.tenantId,
+            farmId: current.farm_id,
+            landParcelId: current.land_parcel_id,
+            cropName: current.crop_name,
+            organicClaimLabel:
+              dto.organicClaimLabel ?? current.organic_claim_label ?? 'CONVENTIONAL',
+            certificationApplicationId:
+              dto.certificationApplicationId !== undefined
+                ? dto.certificationApplicationId
+                : current.certification_application_id,
+          });
+        await tx.query(
+          `UPDATE public.marketplace_produce_listings
+           SET organic_claim_label = $3,
+               quality_declaration_type = $4,
+               certification_application_id = $5::UUID,
+               verified_certificate_number = $6,
+               verified_certification_scheme = $7,
+               verified_certification_authority = $8,
+               verified_certificate_valid_until = $9::DATE,
+               organic_claim_note = $10
+           WHERE tenant_id = $1::UUID AND id = $2::UUID`,
+          [
+            actor.tenantId,
+            cleanId,
+            verifiedOrganic.organicClaimLabel,
+            verifiedOrganic.qualityDeclarationType,
+            verifiedOrganic.certificationApplicationId,
+            verifiedOrganic.verifiedCertificateNumber,
+            verifiedOrganic.verifiedCertificationScheme,
+            verifiedOrganic.verifiedCertificationAuthority,
+            verifiedOrganic.verifiedCertificateValidUntil,
+            verifiedOrganic.organicClaimNote,
+          ]
+        );
+      }
 
       await tx.query(
         `UPDATE public.marketplace_produce_listings

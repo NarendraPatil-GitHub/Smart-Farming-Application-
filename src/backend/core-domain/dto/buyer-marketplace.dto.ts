@@ -124,7 +124,81 @@ export type InAppNotificationType =
   | 'DELIVERY_CONFIRMED'
   | 'PARTIAL_DELIVERY_RECORDED'
   | 'DELIVERY_FAILED'
-  | 'DELIVERY_DISPUTE_UPDATED';
+  | 'DELIVERY_DISPUTE_UPDATED'
+  | 'CERTIFICATION_DOC_MISSING'
+  | 'CERTIFICATION_APPLICATION_SUBMITTED'
+  | 'CERTIFICATION_INSPECTION_SCHEDULED'
+  | 'CERTIFICATION_CORRECTIVE_ACTION_DUE'
+  | 'CERTIFICATION_DECISION_UPDATED'
+  | 'CERTIFICATION_EXPIRY_REMINDER'
+  | 'CERTIFICATION_RENEWAL_REMINDER'
+  | 'FARMER_GROUP_MEMBERSHIP_UPDATED'
+  | 'GOVERNMENT_SCHEME_DEADLINE_ALERT'
+  | 'INPUT_SELLER_VERIFICATION_UPDATED'
+  | 'INPUT_PRODUCT_REVIEW_UPDATED'
+  | 'INPUT_ORDER_PLACED'
+  | 'INPUT_ORDER_CONFIRMED'
+  | 'INPUT_BULK_RFQ_RECEIVED'
+  | 'INPUT_BULK_QUOTATION_RECEIVED'
+  | 'INPUT_COMPLAINT_UPDATED'
+  | 'FPO_REGISTRATION_UPDATED'
+  | 'FPO_MEMBERSHIP_INVITED'
+  | 'FPO_CONSENT_UPDATED'
+  | 'FPO_PROCUREMENT_DISTRIBUTION_UPDATED'
+  | 'FPO_COLLECTION_SCHEDULED'
+  | 'FPO_PRODUCE_AGGREGATED'
+  | 'FPO_COLLECTIVE_LISTING_PUBLISHED'
+  | 'FPO_FINANCIAL_STATEMENT_PUBLISHED'
+  | 'FPO_GOVERNANCE_APPROVAL_UPDATED'
+  | 'SUBSCRIPTION_TRIAL_STARTED'
+  | 'SUBSCRIPTION_TRIAL_EXPIRY_APPROACHING'
+  | 'SUBSCRIPTION_TRIAL_EXPIRED'
+  | 'SUBSCRIPTION_ACTIVATED'
+  | 'SUBSCRIPTION_PAYMENT_PENDING'
+  | 'SUBSCRIPTION_PAYMENT_SUCCESSFUL'
+  | 'SUBSCRIPTION_PAYMENT_FAILED'
+  | 'SUBSCRIPTION_RENEWAL_APPROACHING'
+  | 'SUBSCRIPTION_RENEWAL_COMPLETED'
+  | 'SUBSCRIPTION_CANCELLED'
+  | 'SUBSCRIPTION_SUSPENDED'
+  | 'SUBSCRIPTION_PLAN_CHANGED'
+  | 'SUBSCRIPTION_USAGE_APPROACHING_LIMIT'
+  | 'SUBSCRIPTION_USAGE_LIMIT_REACHED'
+  | 'DISPUTE_SUBMITTED'
+  | 'DISPUTE_FARMER_RESPONSE_REQUIRED'
+  | 'DISPUTE_FARMER_RESPONSE_RECEIVED'
+  | 'DISPUTE_BUYER_RESPONSE_REQUIRED'
+  | 'DISPUTE_EVIDENCE_REQUESTED'
+  | 'DISPUTE_ESCALATED'
+  | 'DISPUTE_RESOLUTION_PROPOSED'
+  | 'DISPUTE_RESOLUTION_DECIDED'
+  | 'RETURN_REQUEST_DECIDED'
+  | 'RETURN_PICKUP_SCHEDULED'
+  | 'DISPUTE_REFUND_INITIATED'
+  | 'DISPUTE_REFUND_COMPLETED_OR_FAILED'
+  | 'DISPUTE_CLOSED'
+  | 'CROP_CYCLE_CREATED'
+  | 'CROP_CYCLE_STATUS_CHANGED'
+  | 'FARM_ACTIVITY_RECORDED'
+  | 'IRRIGATION_ACTIVITY_RECORDED'
+  | 'FERTILISER_ACTIVITY_RECORDED'
+  | 'PEST_INSPECTION_ACTIVITY_RECORDED'
+  | 'HARVEST_RECORDED'
+  | 'REMINDER_DUE'
+  | 'REMINDER_OVERDUE'
+  | 'REMINDER_SNOOZED'
+  | 'IRRIGATION_REMINDER_DUE'
+  | 'FERTILISER_REMINDER_DUE'
+  | 'PEST_INSPECTION_REMINDER_DUE'
+  | 'HARVEST_READINESS_REMINDER_DUE'
+  | 'FPO_GROUP_ANNOUNCEMENT_POSTED'
+  | 'QUOTA_WARNING_ALERT'
+  | 'ACCOUNT_SECURITY_NOTICE'
+  | 'WEATHER_HEAVY_RAIN_ALERT'
+  | 'WEATHER_HEAT_ALERT'
+  | 'WEATHER_COLD_ALERT'
+  | 'WEATHER_STRONG_WIND_ALERT'
+  | 'WEATHER_SEVERE_STORM_ALERT';
 
 export type SavedListingAvailabilityStatus =
   | 'AVAILABLE'
@@ -333,6 +407,17 @@ export interface BuyerDiscoveryListingCardDto {
   readonly qualityGrade: ProduceQualityGrade;
   readonly qualityDeclarationType: QualityDeclarationType;
   readonly qualityNotes: string | null;
+  readonly organicClaimLabel?:
+    | 'CONVENTIONAL'
+    | 'ORGANIC_PRACTICES_DECLARED'
+    | 'IN_CONVERSION'
+    | 'PGS_CERTIFIED'
+    | 'NPOP_CERTIFIED';
+  readonly verifiedCertificateNumber?: string | null;
+  readonly verifiedCertificationScheme?: 'PGS_INDIA' | 'NPOP' | null;
+  readonly verifiedCertificationAuthority?: string | null;
+  readonly verifiedCertificateValidUntil?: string | null;
+  readonly organicClaimNote?: string | null;
   readonly isVerifiedListing: boolean;
   readonly verificationBasis:
     | 'CERTIFIED_QUALITY'
@@ -576,10 +661,26 @@ export interface EnquiryListResponseDto {
 // ============================================================================
 export interface InAppNotificationDto {
   readonly id: string;
-  readonly recipientRole: 'BUYER' | 'FARMER' | 'MODERATOR';
+  readonly recipientRole:
+    | 'BUYER'
+    | 'FARMER'
+    | 'MODERATOR'
+    | 'FPO_MANAGER'
+    | 'TRANSPORTER'
+    | 'PLATFORM_ADMIN'
+    | 'WORKER';
   readonly notificationType: InAppNotificationType;
+  readonly category?: string;
+  readonly priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  readonly sourceEventType?: string | null;
   readonly entityType: string;
   readonly entityId: string;
+  readonly farmId?: string | null;
+  readonly plotId?: string | null;
+  readonly cropCycleId?: string | null;
+  readonly reminderScheduleId?: string | null;
+  readonly reminderOccurrenceId?: string | null;
+  readonly actionUrl?: string | null;
   readonly titleKey: string;
   readonly bodyKey: string;
   readonly localizedTitle: MultilingualMessage;
@@ -590,6 +691,8 @@ export interface InAppNotificationDto {
   readonly channelDispatchStatus: Record<string, unknown>;
   readonly isRead: boolean;
   readonly readAt: string | null;
+  readonly isArchived?: boolean;
+  readonly syncSource?: 'SERVER_CONFIRMED' | 'LOCAL_QUEUED';
   readonly createdAt: string;
 }
 
@@ -597,4 +700,7 @@ export interface NotificationsListResponseDto {
   readonly items: readonly InAppNotificationDto[];
   readonly unreadCount: number;
   readonly totalCount: number;
+  readonly overdueRemindersCount?: number;
+  readonly unreadByCategory?: Readonly<Record<string, number>>;
+  readonly serverTimeIso?: string;
 }

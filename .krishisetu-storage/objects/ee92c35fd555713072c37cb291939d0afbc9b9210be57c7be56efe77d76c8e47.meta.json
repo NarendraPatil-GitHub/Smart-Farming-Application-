@@ -1,0 +1,24 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-ee92c35fd555",
+  "latencyMs": 0,
+  "tenantId": "01a2a0e4-6ab4-72cf-b79f-8b7b31f858e1",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a2a0e4-6ab4-72cf-b79f-8b7b31f858e1/agri-inputs/01a2a0e4-6ab4-72cf-b79f-8b7b31f858e1/product/01a2a0e4-70ff-719b-8453-77de9fe55e5f_vermi-spec.pdf",
+  "sizeBytes": 84,
+  "mimeType": "application/pdf",
+  "sha256Checksum": "70400e33d3e975f5a7fd48eae0a8fa97bbb4ba3ab19fc4e5907560b5193894b8",
+  "eTag": "\"70400e33d3e975f5a7fd48eae0a8fa97\"",
+  "createdAtIso": "2026-12-23 03:14:15.425+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "documentId": "01a2a0e4-70ff-719b-8453-77de9fe55e5f",
+    "entityType": "PRODUCT",
+    "documentType": "PRODUCT_SPEC_SHEET"
+  }
+}

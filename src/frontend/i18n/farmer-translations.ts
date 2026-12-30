@@ -544,6 +544,11 @@ export interface FarmerTranslations {
 
   // GC-07: Farmer Marketplace Foundation & Produce Listings
   readonly navMarketplace: string;
+  readonly navOrganicCertification: string;
+  readonly navAgriInputs: string;
+  readonly navFpoGroups: string;
+  readonly navSubscriptions: string;
+  readonly navDisputes: string;
   readonly marketplaceHeading: string;
   readonly marketplaceSubheading: string;
   readonly createListingButton: string;
@@ -963,6 +968,155 @@ export interface FarmerTranslations {
   readonly noReconciliationPaymentsEmpty: string;
   readonly noAdminPayoutAccountsEmpty: string;
   readonly immutableLedgerNotice: string;
+  // GC-19 Farmer Notifications, Alerts & Smart Reminders
+  readonly navNotifications: string;
+  readonly gc19Title: string;
+  readonly gc19Subtitle: string;
+  readonly gc19TabNotifications: string;
+  readonly gc19TabReminders: string;
+  readonly gc19TabPreferences: string;
+  readonly gc19OpenNotificationCentre: string;
+  readonly gc19SearchPlaceholder: string;
+  readonly gc19FilterAll: string;
+  readonly gc19FilterUnread: string;
+  readonly gc19FilterOverdue: string;
+  readonly gc19FilterToday: string;
+  readonly gc19FilterUpcoming: string;
+  readonly gc19FilterCompleted: string;
+  readonly gc19MarkRead: string;
+  readonly gc19MarkAllRead: string;
+  readonly gc19UnreadCountLabel: string;
+  readonly gc19OverdueAlertBanner: string;
+  readonly gc19EmptyNotifications: string;
+  readonly gc19EmptyReminders: string;
+  readonly gc19LoadingLabel: string;
+  readonly gc19RetryLoadLabel: string;
+  readonly gc19AddReminderButton: string;
+  readonly gc19EditReminderTitle: string;
+  readonly gc19CreateReminderTitle: string;
+  readonly gc19ReminderTitleLabel: string;
+  readonly gc19ReminderTitlePlaceholder: string;
+  readonly gc19ReminderNotesLabel: string;
+  readonly gc19ReminderNotesPlaceholder: string;
+  readonly gc19ReminderCategoryLabel: string;
+  readonly gc19ReminderPriorityLabel: string;
+  readonly gc19ReminderDateTimeLabel: string;
+  readonly gc19ReminderTimezoneLabel: string;
+  readonly gc19ReminderRecurrenceLabel: string;
+  readonly gc19ReminderCustomDaysLabel: string;
+  readonly gc19ReminderFarmLabel: string;
+  readonly gc19ReminderPlotLabel: string;
+  readonly gc19ReminderCropCycleLabel: string;
+  readonly gc19ReminderOptionalNone: string;
+  readonly gc19SaveReminderButton: string;
+  readonly gc19CancelButton: string;
+  readonly gc19Snooze1HourButton: string;
+  readonly gc19SnoozeTomorrowButton: string;
+  readonly gc19MarkCompleteButton: string;
+  readonly gc19EditButton: string;
+  readonly gc19DeleteButton: string;
+  readonly gc19QuotaUsageLabel: string;
+  readonly gc19QuotaLimitReachedNotice: string;
+  readonly gc19SyncStatusServerConfirmed: string;
+  readonly gc19SyncStatusLocalQueued: string;
+  readonly gc19OfflineBannerText: string;
+  readonly gc19PendingQueueBannerText: string;
+  readonly gc19SyncNowButton: string;
+  readonly gc19SyncingLabel: string;
+  readonly gc19CalendarStripTitle: string;
+  readonly gc19AllDatesButton: string;
+  readonly gc19PreferencesTitle: string;
+  readonly gc19SavePreferencesButton: string;
+  readonly gc19InAppChannelLabel: string;
+  readonly gc19PwaPushChannelLabel: string;
+  readonly gc19PwaEnableButton: string;
+  readonly gc19PwaStatusGranted: string;
+  readonly gc19PwaStatusDenied: string;
+  readonly gc19PwaStatusUnsupported: string;
+  readonly gc19PwaStatusDefault: string;
+  readonly gc19PwaFallbackHint: string;
+  readonly gc19EmailSmsDisabledTitle: string;
+  readonly gc19EmailSmsDisabledNotice: string;
+  readonly gc19QuietHoursLabel: string;
+  readonly gc19QuietHoursStartLabel: string;
+  readonly gc19QuietHoursEndLabel: string;
+  readonly gc19CategoryPreferencesTitle: string;
+  readonly gc19EssentialAlwaysOnLabel: string;
+  readonly gc19RegisteredDevicesTitle: string;
+  readonly gc19NoDevicesRegistered: string;
+  readonly gc19RevokeDeviceButton: string;
+  readonly gc19FpoAnnouncementTitle: string;
+  readonly gc19FpoAnnouncementHeadingPlaceholder: string;
+  readonly gc19FpoAnnouncementBodyPlaceholder: string;
+  readonly gc19SendAnnouncementButton: string;
+  readonly gc19CatCropCycle: string;
+  readonly gc19CatFarmingActivity: string;
+  readonly gc19CatIrrigation: string;
+  readonly gc19CatFertiliser: string;
+  readonly gc19CatPestDisease: string;
+  readonly gc19CatHarvestReadiness: string;
+  readonly gc19CatMarketplace: string;
+  readonly gc19CatOrderDelivery: string;
+  readonly gc19CatPaymentRefund: string;
+  readonly gc19CatFpoGroup: string;
+  readonly gc19CatAccountSubscription: string;
+  readonly gc19CatWeatherClimate: string;
+  readonly gc19PriorityLow: string;
+  // GC-20 Weather & Climate Intelligence
+  readonly navWeather: string;
+  readonly gc20Title: string;
+  readonly gc20Subtitle: string;
+  readonly gc20RefreshButton: string;
+  readonly gc20RefreshingLabel: string;
+  readonly gc20FarmSelectorLabel: string;
+  readonly gc20PlotSelectorLabel: string;
+  readonly gc20AllFarmWeatherOption: string;
+  readonly gc20ManualLocationButton: string;
+  readonly gc20SaveLocationButton: string;
+  readonly gc20ManualLocationNameLabel: string;
+  readonly gc20ManualLatitudeLabel: string;
+  readonly gc20ManualLongitudeLabel: string;
+  readonly gc20AlertsToggleLabel: string;
+  readonly gc20CurrentWeatherTitle: string;
+  readonly gc20FeelsLikeLabel: string;
+  readonly gc20HumidityLabel: string;
+  readonly gc20WindLabel: string;
+  readonly gc20PressureLabel: string;
+  readonly gc20CloudCoverLabel: string;
+  readonly gc20UvIndexLabel: string;
+  readonly gc20Rain1hLabel: string;
+  readonly gc20DataSourceModelLabel: string;
+  readonly gc20DataSourceObservationLabel: string;
+  readonly gc20HourlyForecastTitle: string;
+  readonly gc20DailyForecastTitle: string;
+  readonly gc20RainfallIntelligenceTitle: string;
+  readonly gc20TodayRainLabel: string;
+  readonly gc20Next24hRainLabel: string;
+  readonly gc20WeeklyRainLabel: string;
+  readonly gc20DrySpellLabel: string;
+  readonly gc20LoadHistoricalButton: string;
+  readonly gc20HistoricalTitle: string;
+  readonly gc20WeatherAlertsTitle: string;
+  readonly gc20NoActiveAlertsLabel: string;
+  readonly gc20AgriculturalInsightsTitle: string;
+  readonly gc20NoInsightsLabel: string;
+  readonly gc20SunriseLabel: string;
+  readonly gc20SunsetLabel: string;
+  readonly gc20LastUpdatedLabel: string;
+  readonly gc20CachedSnapshotLabel: string;
+  readonly gc20OfflineBanner: string;
+  readonly gc20MissingCoordsTitle: string;
+  readonly gc20ProviderAttributionTitle: string;
+  readonly gc20LoadingLabel: string;
+  readonly gc19PriorityNormal: string;
+  readonly gc19PriorityHigh: string;
+  readonly gc19PriorityUrgent: string;
+  readonly gc19RecurrenceNone: string;
+  readonly gc19RecurrenceDaily: string;
+  readonly gc19RecurrenceWeekly: string;
+  readonly gc19RecurrenceBiweekly: string;
+  readonly gc19RecurrenceMonthly: string;
+  readonly gc19RecurrenceCustomDays: string;
 }
 
 export const FARMER_TRANSLATIONS: Record<
@@ -1378,6 +1532,11 @@ export const FARMER_TRANSLATIONS: Record<
 
     // GC-07: Farmer Marketplace Foundation & Produce Listings
     navMarketplace: 'Marketplace',
+    navOrganicCertification: 'Organic & Certification',
+    navAgriInputs: 'Agri Inputs',
+    navFpoGroups: 'FPO & Groups',
+    navSubscriptions: 'Plans',
+    navDisputes: 'Disputes & Returns',
     marketplaceHeading: 'Farmer Marketplace & Produce Listings',
     marketplaceSubheading:
       'List your harvested produce lots directly for B2B buyers with verified farm and harvest traceability.',
@@ -1827,6 +1986,161 @@ export const FARMER_TRANSLATIONS: Record<
     noAdminPayoutAccountsEmpty: 'No farmer payout accounts submitted for verification yet.',
     immutableLedgerNotice:
       'Completed payments, commissions, settlements, and refunds are immutable ledger records and are never deleted.',
+    navNotifications: 'Alerts & Reminders',
+    gc19Title: 'Farmer Alerts & Smart Reminders',
+    gc19Subtitle:
+      'Stay on top of irrigation, crop activities, harvest readiness, marketplace enquiries, orders, and payments.',
+    gc19TabNotifications: 'Notifications',
+    gc19TabReminders: 'Reminders & Calendar',
+    gc19TabPreferences: 'Alert Settings',
+    gc19OpenNotificationCentre: 'Open Alert & Reminder Centre',
+    gc19SearchPlaceholder: 'Search alerts, orders, or crop reminders...',
+    gc19FilterAll: 'All',
+    gc19FilterUnread: 'Unread',
+    gc19FilterOverdue: 'Overdue',
+    gc19FilterToday: 'Today',
+    gc19FilterUpcoming: 'Active',
+    gc19FilterCompleted: 'Completed',
+    gc19MarkRead: 'Mark read',
+    gc19MarkAllRead: 'Mark all read',
+    gc19UnreadCountLabel: 'Unread',
+    gc19OverdueAlertBanner: 'Overdue farm reminders need attention',
+    gc19EmptyNotifications:
+      'No notifications match this filter yet. Crop, marketplace, order, and reminder alerts appear here automatically.',
+    gc19EmptyReminders:
+      'No reminders scheduled yet. Create a reminder for irrigation, fertiliser, pest check, or harvest readiness.',
+    gc19LoadingLabel: 'Loading alerts and reminders...',
+    gc19RetryLoadLabel: 'Retry',
+    gc19AddReminderButton: '+ Add Reminder',
+    gc19EditReminderTitle: 'Edit Farm Reminder',
+    gc19CreateReminderTitle: 'New Farm Reminder',
+    gc19ReminderTitleLabel: 'Reminder Title',
+    gc19ReminderTitlePlaceholder: 'e.g., Drip irrigation check on Plot A',
+    gc19ReminderNotesLabel: 'Notes (optional)',
+    gc19ReminderNotesPlaceholder: 'Add dosage, valve number, or inspection instructions',
+    gc19ReminderCategoryLabel: 'Category',
+    gc19ReminderPriorityLabel: 'Priority',
+    gc19ReminderDateTimeLabel: 'Date & Time',
+    gc19ReminderTimezoneLabel: 'Time Zone',
+    gc19ReminderRecurrenceLabel: 'Repeat Schedule',
+    gc19ReminderCustomDaysLabel: 'Repeat every (days)',
+    gc19ReminderFarmLabel: 'Farm (optional)',
+    gc19ReminderPlotLabel: 'Plot (optional)',
+    gc19ReminderCropCycleLabel: 'Crop Cycle (optional)',
+    gc19ReminderOptionalNone: 'None selected',
+    gc19SaveReminderButton: 'Save Reminder',
+    gc19CancelButton: 'Cancel',
+    gc19Snooze1HourButton: 'Snooze 1h',
+    gc19SnoozeTomorrowButton: 'Tomorrow',
+    gc19MarkCompleteButton: 'Mark Done',
+    gc19EditButton: 'Edit',
+    gc19DeleteButton: 'Delete',
+    gc19QuotaUsageLabel: 'Active reminders quota',
+    gc19QuotaLimitReachedNotice:
+      'Active reminder limit reached for your current plan. Complete or delete an existing reminder to add another.',
+    gc19SyncStatusServerConfirmed: 'Saved on server',
+    gc19SyncStatusLocalQueued: 'Queued offline',
+    gc19OfflineBannerText:
+      'You are offline. Showing saved alerts and reminders; new actions will queue safely on this device.',
+    gc19PendingQueueBannerText: 'Offline actions waiting to sync safely',
+    gc19SyncNowButton: 'Sync Now',
+    gc19SyncingLabel: 'Syncing...',
+    gc19CalendarStripTitle: 'Schedule Calendar',
+    gc19AllDatesButton: 'All Dates',
+    gc19PreferencesTitle: 'Notification & Delivery Settings',
+    gc19SavePreferencesButton: 'Save Settings',
+    gc19InAppChannelLabel: 'In-App Notification Centre',
+    gc19PwaPushChannelLabel: 'Browser Push Alerts (Optional)',
+    gc19PwaEnableButton: 'Enable Browser Alerts',
+    gc19PwaStatusGranted: 'Allowed on this browser',
+    gc19PwaStatusDenied: 'Blocked in browser settings (in-app alerts remain active)',
+    gc19PwaStatusUnsupported: 'Not supported on this browser (in-app alerts remain active)',
+    gc19PwaStatusDefault: 'Not enabled yet (optional)',
+    gc19PwaFallbackHint:
+      'Push permission is optional. All farm reminders and order alerts always remain available inside KrishiSetu.',
+    gc19EmailSmsDisabledTitle: 'Email & SMS External Delivery',
+    gc19EmailSmsDisabledNotice:
+      'External SMS and email gateways are disabled by default to avoid messaging charges. Provider interfaces are ready when explicitly configured.',
+    gc19QuietHoursLabel: 'Quiet Hours (non-urgent alerts)',
+    gc19QuietHoursStartLabel: 'Start (HH:MM)',
+    gc19QuietHoursEndLabel: 'End (HH:MM)',
+    gc19CategoryPreferencesTitle: 'Category Preferences',
+    gc19EssentialAlwaysOnLabel: 'Essential transactional alert (always on)',
+    gc19RegisteredDevicesTitle: 'Registered Browser Devices',
+    gc19NoDevicesRegistered: 'No browser push devices registered yet.',
+    gc19RevokeDeviceButton: 'Remove',
+    gc19FpoAnnouncementTitle: 'Post FPO / Workspace Group Announcement',
+    gc19FpoAnnouncementHeadingPlaceholder: 'Announcement title (e.g., Collection centre timing)',
+    gc19FpoAnnouncementBodyPlaceholder: 'Message for workspace or FPO members...',
+    gc19SendAnnouncementButton: 'Send Announcement',
+    gc19CatCropCycle: 'Crop Cycle',
+    gc19CatFarmingActivity: 'Farm Activity',
+    gc19CatIrrigation: 'Irrigation',
+    gc19CatFertiliser: 'Fertiliser & Nutrients',
+    gc19CatPestDisease: 'Pest & Disease Check',
+    gc19CatHarvestReadiness: 'Harvest Readiness',
+    gc19CatMarketplace: 'Marketplace & Quotes',
+    gc19CatOrderDelivery: 'Orders & Delivery',
+    gc19CatPaymentRefund: 'Payments & Refunds',
+    gc19CatFpoGroup: 'FPO & Group',
+    gc19CatAccountSubscription: 'Account & Plan',
+    gc19CatWeatherClimate: 'Weather & Climate Alert',
+    gc19PriorityLow: 'Low',
+    navWeather: 'Weather & Climate',
+    gc20Title: 'Weather & Climate Intelligence',
+    gc20Subtitle:
+      'Verified farm-level forecasts, rainfall planning, and field weather advisories.',
+    gc20RefreshButton: 'Refresh',
+    gc20RefreshingLabel: 'Updating...',
+    gc20FarmSelectorLabel: 'Farm',
+    gc20PlotSelectorLabel: 'Plot',
+    gc20AllFarmWeatherOption: 'Whole Farm',
+    gc20ManualLocationButton: 'Manual GPS',
+    gc20SaveLocationButton: 'Save Location & Settings',
+    gc20ManualLocationNameLabel: 'Location Name',
+    gc20ManualLatitudeLabel: 'Latitude (-90 to 90)',
+    gc20ManualLongitudeLabel: 'Longitude (-180 to 180)',
+    gc20AlertsToggleLabel: 'Send in-app weather alerts to Notification Centre',
+    gc20CurrentWeatherTitle: 'Current Conditions',
+    gc20FeelsLikeLabel: 'Feels like',
+    gc20HumidityLabel: 'Humidity',
+    gc20WindLabel: 'Wind',
+    gc20PressureLabel: 'Pressure',
+    gc20CloudCoverLabel: 'Cloud cover',
+    gc20UvIndexLabel: 'UV index',
+    gc20Rain1hLabel: 'Rain (1h)',
+    gc20DataSourceModelLabel: 'High-resolution model forecast',
+    gc20DataSourceObservationLabel: 'Station observation',
+    gc20HourlyForecastTitle: 'Next 24 Hours',
+    gc20DailyForecastTitle: '7-Day Outlook',
+    gc20RainfallIntelligenceTitle: 'Rainfall Intelligence',
+    gc20TodayRainLabel: 'Today',
+    gc20Next24hRainLabel: 'Next 24h',
+    gc20WeeklyRainLabel: '7-Day Total',
+    gc20DrySpellLabel: 'Dry spell',
+    gc20LoadHistoricalButton: 'Compare Recent Satellite Rainfall',
+    gc20HistoricalTitle: 'Recent 7-Day Satellite Rainfall (NASA POWER)',
+    gc20WeatherAlertsTitle: 'Weather Advisories & Warnings',
+    gc20NoActiveAlertsLabel: 'No severe weather advisories are active for this location right now.',
+    gc20AgriculturalInsightsTitle: 'Field Planning Suggestions',
+    gc20NoInsightsLabel: 'Weather conditions look moderate over the next few days.',
+    gc20SunriseLabel: 'Sunrise',
+    gc20SunsetLabel: 'Sunset',
+    gc20LastUpdatedLabel: 'Updated',
+    gc20CachedSnapshotLabel: 'Saved forecast',
+    gc20OfflineBanner: 'Offline mode — showing your last saved farm weather snapshot.',
+    gc20MissingCoordsTitle: 'Farm GPS Coordinates Needed',
+    gc20ProviderAttributionTitle: 'Data Source & Attribution',
+    gc20LoadingLabel: 'Loading verified farm weather...',
+    gc19PriorityNormal: 'Normal',
+    gc19PriorityHigh: 'High',
+    gc19PriorityUrgent: 'Urgent',
+    gc19RecurrenceNone: 'Does not repeat',
+    gc19RecurrenceDaily: 'Daily',
+    gc19RecurrenceWeekly: 'Weekly',
+    gc19RecurrenceBiweekly: 'Every 2 weeks',
+    gc19RecurrenceMonthly: 'Monthly',
+    gc19RecurrenceCustomDays: 'Custom days',
   },
 
   hi: {
@@ -2236,6 +2550,11 @@ export const FARMER_TRANSLATIONS: Record<
 
     // GC-07: Farmer Marketplace Foundation & Produce Listings
     navMarketplace: 'बाज़ार (बिक्री)',
+    navOrganicCertification: 'जैविक प्रमाणन',
+    navAgriInputs: 'कृषि आदान',
+    navFpoGroups: 'FPO एवं समूह',
+    navSubscriptions: 'योजनाएँ',
+    navDisputes: 'विवाद व वापसी',
     marketplaceHeading: 'किसान बाज़ार और उपज बिक्री लिस्टिंग',
     marketplaceSubheading:
       'अपने खेत और कटाई लॉट की प्रमाणित जानकारी के साथ B2B खरीदारों के लिए सीधे उपज बिक्री पर लगाएँ।',
@@ -2683,6 +3002,161 @@ export const FARMER_TRANSLATIONS: Record<
     noAdminPayoutAccountsEmpty: 'सत्यापन के लिए अभी कोई किसान पेआउट खाता दर्ज नहीं है।',
     immutableLedgerNotice:
       'पूर्ण भुगतान, कमीशन, सेटलमेंट और रिफंड अपरिवर्तनीय वित्तीय बहीखाता हैं और इन्हें कभी हटाया नहीं जाता।',
+    navNotifications: 'सूचनाएं व रिमाइंडर',
+    gc19Title: 'किसान सूचनाएं और स्मार्ट रिमाइंडर',
+    gc19Subtitle:
+      'सिंचाई, कृषि कार्य, कटाई तैयारी, बाज़ार पूछताछ, ऑर्डर और भुगतान की समय पर जानकारी पाएं।',
+    gc19TabNotifications: 'सूचनाएं',
+    gc19TabReminders: 'रिमाइंडर व कैलेंडर',
+    gc19TabPreferences: 'सूचना सेटिंग्स',
+    gc19OpenNotificationCentre: 'सूचना और रिमाइंडर केंद्र खोलें',
+    gc19SearchPlaceholder: 'सूचनाएं, ऑर्डर या फसल रिमाइंडर खोजें...',
+    gc19FilterAll: 'सभी',
+    gc19FilterUnread: 'अपठित',
+    gc19FilterOverdue: 'समय बीता',
+    gc19FilterToday: 'आज',
+    gc19FilterUpcoming: 'सक्रिय',
+    gc19FilterCompleted: 'पूर्ण',
+    gc19MarkRead: 'पढ़ा चिह्नित करें',
+    gc19MarkAllRead: 'सभी पढ़ा चिह्नित करें',
+    gc19UnreadCountLabel: 'अपठित',
+    gc19OverdueAlertBanner: 'समय बीत चुके कृषि रिमाइंडर पर ध्यान दें',
+    gc19EmptyNotifications:
+      'इस फ़िल्टर के लिए अभी कोई सूचना नहीं है। फसल, बाज़ार, ऑर्डर और रिमाइंडर सूचनाएं यहां स्वतः दिखेंगी।',
+    gc19EmptyReminders:
+      'अभी कोई रिमाइंडर निर्धारित नहीं है। सिंचाई, खाद, कीट जांच या कटाई के लिए रिमाइंडर बनाएं।',
+    gc19LoadingLabel: 'सूचनाएं और रिमाइंडर लोड हो रहे हैं...',
+    gc19RetryLoadLabel: 'पुनः प्रयास करें',
+    gc19AddReminderButton: '+ रिमाइंडर जोड़ें',
+    gc19EditReminderTitle: 'कृषि रिमाइंडर संपादित करें',
+    gc19CreateReminderTitle: 'नया कृषि रिमाइंडर',
+    gc19ReminderTitleLabel: 'रिमाइंडर शीर्षक',
+    gc19ReminderTitlePlaceholder: 'जैसे: प्लॉट A में ड्रिप सिंचाई जांच',
+    gc19ReminderNotesLabel: 'नोट्स (वैकल्पिक)',
+    gc19ReminderNotesPlaceholder: 'मात्रा, वाल्व नंबर या निरीक्षण निर्देश लिखें',
+    gc19ReminderCategoryLabel: 'श्रेणी',
+    gc19ReminderPriorityLabel: 'प्राथमिकता',
+    gc19ReminderDateTimeLabel: 'तारीख और समय',
+    gc19ReminderTimezoneLabel: 'समय क्षेत्र',
+    gc19ReminderRecurrenceLabel: 'दोहराव',
+    gc19ReminderCustomDaysLabel: 'हर कितने दिनों में दोहराएं',
+    gc19ReminderFarmLabel: 'खेत (वैकल्पिक)',
+    gc19ReminderPlotLabel: 'प्लॉट (वैकल्पिक)',
+    gc19ReminderCropCycleLabel: 'फसल चक्र (वैकल्पिक)',
+    gc19ReminderOptionalNone: 'कोई चयन नहीं',
+    gc19SaveReminderButton: 'रिमाइंडर सहेजें',
+    gc19CancelButton: 'रद्द करें',
+    gc19Snooze1HourButton: '1 घंटा टालें',
+    gc19SnoozeTomorrowButton: 'कल के लिए टालें',
+    gc19MarkCompleteButton: 'पूर्ण करें',
+    gc19EditButton: 'संपादित करें',
+    gc19DeleteButton: 'हटाएं',
+    gc19QuotaUsageLabel: 'सक्रिय रिमाइंडर सीमा',
+    gc19QuotaLimitReachedNotice:
+      'आपके वर्तमान प्लान की सक्रिय रिमाइंडर सीमा पूरी हो गई है। नया रिमाइंडर जोड़ने के लिए किसी पुराने रिमाइंडर को पूर्ण करें या हटाएं।',
+    gc19SyncStatusServerConfirmed: 'सर्वर पर सुरक्षित',
+    gc19SyncStatusLocalQueued: 'ऑफ़लाइन कतार में',
+    gc19OfflineBannerText:
+      'आप ऑफ़लाइन हैं। सहेजी गई सूचनाएं दिख रही हैं; नए कार्य सुरक्षित रूप से कतार में जुड़ेंगे।',
+    gc19PendingQueueBannerText: 'ऑफ़लाइन कार्य सिंक की प्रतीक्षा में',
+    gc19SyncNowButton: 'अभी सिंक करें',
+    gc19SyncingLabel: 'सिंक हो रहा है...',
+    gc19CalendarStripTitle: 'समय-सारणी कैलेंडर',
+    gc19AllDatesButton: 'सभी तिथियां',
+    gc19PreferencesTitle: 'सूचना और वितरण सेटिंग्स',
+    gc19SavePreferencesButton: 'सेटिंग्स सहेजें',
+    gc19InAppChannelLabel: 'इन-ऐप सूचना केंद्र',
+    gc19PwaPushChannelLabel: 'ब्राउज़र पुश सूचनाएं (वैकल्पिक)',
+    gc19PwaEnableButton: 'ब्राउज़र अलर्ट चालू करें',
+    gc19PwaStatusGranted: 'इस ब्राउज़र पर अनुमति प्राप्त',
+    gc19PwaStatusDenied: 'ब्राउज़र सेटिंग्स में अवरुद्ध (इन-ऐप सूचनाएं चालू रहेंगी)',
+    gc19PwaStatusUnsupported: 'इस ब्राउज़र पर समर्थित नहीं (इन-ऐप सूचनाएं चालू रहेंगी)',
+    gc19PwaStatusDefault: 'अभी चालू नहीं (वैकल्पिक)',
+    gc19PwaFallbackHint:
+      'पुश अनुमति वैकल्पिक है। सभी कृषि रिमाइंडर और ऑर्डर सूचनाएं कृषिसेतु ऐप में हमेशा उपलब्ध रहेंगी।',
+    gc19EmailSmsDisabledTitle: 'ईमेल और SMS बाहरी वितरण',
+    gc19EmailSmsDisabledNotice:
+      'अतिरिक्त शुल्क से बचने के लिए बाहरी SMS और ईमेल सेवाएं डिफ़ॉल्ट रूप से बंद हैं।',
+    gc19QuietHoursLabel: 'शांत समय (गैर-अत्यावश्यक सूचनाएं)',
+    gc19QuietHoursStartLabel: 'प्रारंभ (HH:MM)',
+    gc19QuietHoursEndLabel: 'समाप्ति (HH:MM)',
+    gc19CategoryPreferencesTitle: 'श्रेणी प्राथमिकताएं',
+    gc19EssentialAlwaysOnLabel: 'आवश्यक लेनदेन सूचना (हमेशा चालू)',
+    gc19RegisteredDevicesTitle: 'पंजीकृत ब्राउज़र डिवाइस',
+    gc19NoDevicesRegistered: 'अभी कोई ब्राउज़र पुश डिवाइस पंजीकृत नहीं है।',
+    gc19RevokeDeviceButton: 'हटाएं',
+    gc19FpoAnnouncementTitle: 'FPO / समूह घोषणा भेजें',
+    gc19FpoAnnouncementHeadingPlaceholder: 'घोषणा शीर्षक (जैसे: संग्रहण केंद्र समय)',
+    gc19FpoAnnouncementBodyPlaceholder: 'सदस्यों के लिए संदेश लिखें...',
+    gc19SendAnnouncementButton: 'घोषणा भेजें',
+    gc19CatCropCycle: 'फसल चक्र',
+    gc19CatFarmingActivity: 'कृषि कार्य',
+    gc19CatIrrigation: 'सिंचाई',
+    gc19CatFertiliser: 'खाद व पोषक तत्व',
+    gc19CatPestDisease: 'कीट व रोग जांच',
+    gc19CatHarvestReadiness: 'कटाई तैयारी',
+    gc19CatMarketplace: 'बाज़ार व कोटेशन',
+    gc19CatOrderDelivery: 'ऑर्डर व डिलीवरी',
+    gc19CatPaymentRefund: 'भुगतान व रिफंड',
+    gc19CatFpoGroup: 'FPO व समूह',
+    gc19CatAccountSubscription: 'खाता व प्लान',
+    gc19CatWeatherClimate: 'मौसम व जलवायु चेतावनी',
+    gc19PriorityLow: 'कम',
+    navWeather: 'मौसम व जलवायु',
+    gc20Title: 'मौसम और जलवायु जानकारी',
+    gc20Subtitle:
+      'आपके खेत और प्लॉट के लिए सत्यापित मौसम पूर्वानुमान, वर्षा जानकारी और कृषि सुझाव।',
+    gc20RefreshButton: 'रीफ़्रेश करें',
+    gc20RefreshingLabel: 'अपडेट हो रहा है...',
+    gc20FarmSelectorLabel: 'खेत',
+    gc20PlotSelectorLabel: 'प्लॉट',
+    gc20AllFarmWeatherOption: 'पूरा खेत',
+    gc20ManualLocationButton: 'मैन्युअल GPS',
+    gc20SaveLocationButton: 'स्थान और सेटिंग्स सहेजें',
+    gc20ManualLocationNameLabel: 'स्थान का नाम',
+    gc20ManualLatitudeLabel: 'अक्षांश (-90 से 90)',
+    gc20ManualLongitudeLabel: 'देशांतर (-180 से 180)',
+    gc20AlertsToggleLabel: 'सूचना केंद्र में मौसम अलर्ट भेजें',
+    gc20CurrentWeatherTitle: 'वर्तमान मौसम',
+    gc20FeelsLikeLabel: 'महसूस तापमान',
+    gc20HumidityLabel: 'नमी',
+    gc20WindLabel: 'हवा',
+    gc20PressureLabel: 'वायुदाब',
+    gc20CloudCoverLabel: 'बादल',
+    gc20UvIndexLabel: 'यूवी सूचकांक',
+    gc20Rain1hLabel: 'वर्षा (1 घंटा)',
+    gc20DataSourceModelLabel: 'मॉडल आधारित पूर्वानुमान',
+    gc20DataSourceObservationLabel: 'स्टेशन अवलोकन',
+    gc20HourlyForecastTitle: 'अगले 24 घंटे',
+    gc20DailyForecastTitle: '7-दिन का पूर्वानुमान',
+    gc20RainfallIntelligenceTitle: 'वर्षा विश्लेषण',
+    gc20TodayRainLabel: 'आज',
+    gc20Next24hRainLabel: 'अगले 24 घंटे',
+    gc20WeeklyRainLabel: '7 दिन कुल',
+    gc20DrySpellLabel: 'सूखा दौर',
+    gc20LoadHistoricalButton: 'हालिया उपग्रह वर्षा से तुलना करें',
+    gc20HistoricalTitle: 'पिछले 7 दिनों की उपग्रह वर्षा (NASA POWER)',
+    gc20WeatherAlertsTitle: 'मौसम सलाह और चेतावनियां',
+    gc20NoActiveAlertsLabel: 'इस स्थान के लिए अभी कोई गंभीर मौसम सलाह सक्रिय नहीं है।',
+    gc20AgriculturalInsightsTitle: 'खेत नियोजन सुझाव',
+    gc20NoInsightsLabel: 'आगामी कुछ दिनों में मौसम सामान्य रहने का अनुमान है।',
+    gc20SunriseLabel: 'सूर्योदय',
+    gc20SunsetLabel: 'सूर्यास्त',
+    gc20LastUpdatedLabel: 'अपडेट',
+    gc20CachedSnapshotLabel: 'सहेजा गया डेटा',
+    gc20OfflineBanner: 'ऑफ़लाइन मोड — अंतिम सहेजा गया मौसम पूर्वानुमान दिखाया जा रहा है।',
+    gc20MissingCoordsTitle: 'खेत के GPS निर्देशांक आवश्यक हैं',
+    gc20ProviderAttributionTitle: 'डेटा स्रोत और श्रेय',
+    gc20LoadingLabel: 'सत्यापित खेत मौसम लोड हो रहा है...',
+    gc19PriorityNormal: 'सामान्य',
+    gc19PriorityHigh: 'उच्च',
+    gc19PriorityUrgent: 'अत्यावश्यक',
+    gc19RecurrenceNone: 'दोहराएं नहीं',
+    gc19RecurrenceDaily: 'दैनिक',
+    gc19RecurrenceWeekly: 'साप्ताहिक',
+    gc19RecurrenceBiweekly: 'हर 2 सप्ताह',
+    gc19RecurrenceMonthly: 'मासिक',
+    gc19RecurrenceCustomDays: 'कस्टम दिन',
   },
 
   mr: {
@@ -3092,6 +3566,11 @@ export const FARMER_TRANSLATIONS: Record<
 
     // GC-07: Farmer Marketplace Foundation & Produce Listings
     navMarketplace: 'बाजारपेठ (विक्री)',
+    navOrganicCertification: 'सेंद्रिय प्रमाणन',
+    navAgriInputs: 'कृषी निविष्ठा',
+    navFpoGroups: 'FPO व गट',
+    navSubscriptions: 'योजना',
+    navDisputes: 'तक्रारी व परतफेड',
     marketplaceHeading: 'शेतकरी बाजारपेठ व शेतीमाल विक्री यादी',
     marketplaceSubheading:
       'तुमच्या शेत व काढणी लॉटच्या विश्वासार्ह नोंदींसह B2B खरेदीदारांसाठी थेट शेतीमाल विक्रीस ठेवा.',
@@ -3539,6 +4018,161 @@ export const FARMER_TRANSLATIONS: Record<
     noAdminPayoutAccountsEmpty: 'पडताळणीसाठी अद्याप कोणतेही शेतकरी पेआउट खाते आलेले नाही.',
     immutableLedgerNotice:
       'पूर्ण झालेले पेमेंट, कमिशन, सेटलमेंट आणि परतावे हे अपरिवर्तनीय आर्थिक नोंदी आहेत व त्या कधीही हटवल्या जात नाहीत.',
+    navNotifications: 'सूचना व स्मरणपत्रे',
+    gc19Title: 'शेतकरी सूचना व स्मार्ट स्मरणपत्रे',
+    gc19Subtitle:
+      'सिंचन, शेती कामे, कापणी तयारी, बाजार चौकशी, ऑर्डर आणि पेमेंटची वेळेवर माहिती मिळवा.',
+    gc19TabNotifications: 'सूचना',
+    gc19TabReminders: 'स्मरणपत्रे व दिनदर्शिका',
+    gc19TabPreferences: 'सूचना सेटिंग्ज',
+    gc19OpenNotificationCentre: 'सूचना व स्मरणपत्र केंद्र उघडा',
+    gc19SearchPlaceholder: 'सूचना, ऑर्डर किंवा पीक स्मरणपत्रे शोधा...',
+    gc19FilterAll: 'सर्व',
+    gc19FilterUnread: 'न वाचलेल्या',
+    gc19FilterOverdue: 'मुदत उलटलेली',
+    gc19FilterToday: 'आज',
+    gc19FilterUpcoming: 'सक्रिय',
+    gc19FilterCompleted: 'पूर्ण',
+    gc19MarkRead: 'वाचलेले नोंदवा',
+    gc19MarkAllRead: 'सर्व वाचलेले नोंदवा',
+    gc19UnreadCountLabel: 'न वाचलेल्या',
+    gc19OverdueAlertBanner: 'मुदत उलटलेली शेती स्मरणपत्रे तपासा',
+    gc19EmptyNotifications:
+      'या फिल्टरसाठी अद्याप कोणतीही सूचना नाही. पीक, बाजार, ऑर्डर आणि स्मरणपत्र सूचना येथे आपोआप दिसतील.',
+    gc19EmptyReminders:
+      'अद्याप कोणतेही स्मरणपत्र तयार केलेले नाही. सिंचन, खत, कीड तपासणी किंवा कापणीसाठी स्मरणपत्र तयार करा.',
+    gc19LoadingLabel: 'सूचना आणि स्मरणपत्रे लोड होत आहेत...',
+    gc19RetryLoadLabel: 'पुन्हा प्रयत्न करा',
+    gc19AddReminderButton: '+ स्मरणपत्र जोडा',
+    gc19EditReminderTitle: 'शेती स्मरणपत्र संपादित करा',
+    gc19CreateReminderTitle: 'नवीन शेती स्मरणपत्र',
+    gc19ReminderTitleLabel: 'स्मरणपत्र शीर्षक',
+    gc19ReminderTitlePlaceholder: 'उदा. प्लॉट A मध्ये ठिबक सिंचन तपासणी',
+    gc19ReminderNotesLabel: 'नोंदी (ऐच्छिक)',
+    gc19ReminderNotesPlaceholder: 'प्रमाण, व्हॉल्व क्रमांक किंवा तपासणी सूचना लिहा',
+    gc19ReminderCategoryLabel: 'श्रेणी',
+    gc19ReminderPriorityLabel: 'प्राधान्य',
+    gc19ReminderDateTimeLabel: 'तारीख व वेळ',
+    gc19ReminderTimezoneLabel: 'वेळ क्षेत्र',
+    gc19ReminderRecurrenceLabel: 'पुनरावृत्ती',
+    gc19ReminderCustomDaysLabel: 'दर किती दिवसांनी पुन्हा',
+    gc19ReminderFarmLabel: 'शेत (ऐच्छिक)',
+    gc19ReminderPlotLabel: 'प्लॉट (ऐच्छिक)',
+    gc19ReminderCropCycleLabel: 'पीक चक्र (ऐच्छिक)',
+    gc19ReminderOptionalNone: 'काहीही निवडलेले नाही',
+    gc19SaveReminderButton: 'स्मरणपत्र जतन करा',
+    gc19CancelButton: 'रद्द करा',
+    gc19Snooze1HourButton: '1 तास पुढे ढकला',
+    gc19SnoozeTomorrowButton: 'उद्या ढकला',
+    gc19MarkCompleteButton: 'पूर्ण करा',
+    gc19EditButton: 'बदला',
+    gc19DeleteButton: 'हटवा',
+    gc19QuotaUsageLabel: 'सक्रिय स्मरणपत्र मर्यादा',
+    gc19QuotaLimitReachedNotice:
+      'तुमच्या सध्याच्या प्लॅनची सक्रिय स्मरणपत्र मर्यादा पूर्ण झाली आहे. नवीन जोडण्यासाठी जुने स्मरणपत्र पूर्ण करा किंवा हटवा.',
+    gc19SyncStatusServerConfirmed: 'सर्व्हरवर जतन',
+    gc19SyncStatusLocalQueued: 'ऑफलाइन रांगेत',
+    gc19OfflineBannerText:
+      'तुम्ही ऑफलाइन आहात. जतन केलेल्या सूचना दिसत आहेत; नवीन कामे सुरक्षितपणे रांगेत राहतील.',
+    gc19PendingQueueBannerText: 'ऑफलाइन कामे सिंकसाठी प्रलंबित',
+    gc19SyncNowButton: 'आत्ता सिंक करा',
+    gc19SyncingLabel: 'सिंक होत आहे...',
+    gc19CalendarStripTitle: 'वेळापत्रक दिनदर्शिका',
+    gc19AllDatesButton: 'सर्व तारखा',
+    gc19PreferencesTitle: 'सूचना व वितरण सेटिंग्ज',
+    gc19SavePreferencesButton: 'सेटिंग्ज जतन करा',
+    gc19InAppChannelLabel: 'इन-अ‍ॅप सूचना केंद्र',
+    gc19PwaPushChannelLabel: 'ब्राउझर पुश सूचना (ऐच्छिक)',
+    gc19PwaEnableButton: 'ब्राउझर सूचना सुरू करा',
+    gc19PwaStatusGranted: 'या ब्राउझरवर परवानगी आहे',
+    gc19PwaStatusDenied: 'ब्राउझर सेटिंग्जमध्ये बंद (इन-अ‍ॅप सूचना सुरू राहतील)',
+    gc19PwaStatusUnsupported: 'या ब्राउझरवर समर्थित नाही (इन-अ‍ॅप सूचना सुरू राहतील)',
+    gc19PwaStatusDefault: 'अद्याप सुरू नाही (ऐच्छिक)',
+    gc19PwaFallbackHint:
+      'पुश परवानगी ऐच्छिक आहे. सर्व शेती स्मरणपत्रे आणि ऑर्डर सूचना कृषीसेतू अ‍ॅपमध्ये नेहमी उपलब्ध राहतील.',
+    gc19EmailSmsDisabledTitle: 'ईमेल व SMS बाह्य वितरण',
+    gc19EmailSmsDisabledNotice:
+      'अतिरिक्त खर्च टाळण्यासाठी बाह्य SMS आणि ईमेल सेवा मूळतः बंद ठेवल्या आहेत.',
+    gc19QuietHoursLabel: 'शांत वेळ (अत्यावश्यक नसलेल्या सूचना)',
+    gc19QuietHoursStartLabel: 'सुरुवात (HH:MM)',
+    gc19QuietHoursEndLabel: 'शेवट (HH:MM)',
+    gc19CategoryPreferencesTitle: 'श्रेणी प्राधान्ये',
+    gc19EssentialAlwaysOnLabel: 'अत्यावश्यक व्यवहार सूचना (नेहमी सुरू)',
+    gc19RegisteredDevicesTitle: 'नोंदणीकृत ब्राउझर उपकरणे',
+    gc19NoDevicesRegistered: 'अद्याप कोणतेही ब्राउझर पुश उपकरण नोंदणीकृत नाही.',
+    gc19RevokeDeviceButton: 'काढा',
+    gc19FpoAnnouncementTitle: 'FPO / गट घोषणा पाठवा',
+    gc19FpoAnnouncementHeadingPlaceholder: 'घोषणा शीर्षक (उदा. संकलन केंद्र वेळ)',
+    gc19FpoAnnouncementBodyPlaceholder: 'सदस्यांसाठी संदेश लिहा...',
+    gc19SendAnnouncementButton: 'घोषणा पाठवा',
+    gc19CatCropCycle: 'पीक चक्र',
+    gc19CatFarmingActivity: 'शेती कामे',
+    gc19CatIrrigation: 'सिंचन',
+    gc19CatFertiliser: 'खते व पोषक द्रव्ये',
+    gc19CatPestDisease: 'कीड व रोग तपासणी',
+    gc19CatHarvestReadiness: 'कापणी तयारी',
+    gc19CatMarketplace: 'बाजार व कोटेशन',
+    gc19CatOrderDelivery: 'ऑर्डर व वितरण',
+    gc19CatPaymentRefund: 'पेमेंट व परतावा',
+    gc19CatFpoGroup: 'FPO व गट',
+    gc19CatAccountSubscription: 'खाते व प्लॅन',
+    gc19CatWeatherClimate: 'हवामान व वातावरण इशारा',
+    gc19PriorityLow: 'कमी',
+    navWeather: 'हवामान व अंदाज',
+    gc20Title: 'हवामान व कृषी मार्गदर्शन',
+    gc20Subtitle:
+      'तुमच्या शेत व प्लॉटसाठी प्रमाणित हवामान अंदाज, पाऊस नियोजन आणि शेती सल्ले.',
+    gc20RefreshButton: 'रिफ्रेश करा',
+    gc20RefreshingLabel: 'अपडेट होत आहे...',
+    gc20FarmSelectorLabel: 'शेत',
+    gc20PlotSelectorLabel: 'प्लॉट',
+    gc20AllFarmWeatherOption: 'संपूर्ण शेत',
+    gc20ManualLocationButton: 'मॅन्युअल GPS',
+    gc20SaveLocationButton: 'ठिकाण व सेटिंग्ज जतन करा',
+    gc20ManualLocationNameLabel: 'ठिकाणाचे नाव',
+    gc20ManualLatitudeLabel: 'अक्षांश (-90 ते 90)',
+    gc20ManualLongitudeLabel: 'रेखांश (-180 ते 180)',
+    gc20AlertsToggleLabel: 'सूचना केंद्रात हवामान इशारे पाठवा',
+    gc20CurrentWeatherTitle: 'सध्याचे हवामान',
+    gc20FeelsLikeLabel: 'जाणवणारे तापमान',
+    gc20HumidityLabel: 'आर्द्रता',
+    gc20WindLabel: 'वारा',
+    gc20PressureLabel: 'हवेचा दाब',
+    gc20CloudCoverLabel: 'ढगाळपणा',
+    gc20UvIndexLabel: 'यूव्ही निर्देशांक',
+    gc20Rain1hLabel: 'पाऊस (1 तास)',
+    gc20DataSourceModelLabel: 'मॉडेल आधारित अंदाज',
+    gc20DataSourceObservationLabel: 'स्थानिक केंद्र नोंद',
+    gc20HourlyForecastTitle: 'पुढील 24 तास',
+    gc20DailyForecastTitle: '7 दिवसांचा अंदाज',
+    gc20RainfallIntelligenceTitle: 'पाऊस विश्लेषण',
+    gc20TodayRainLabel: 'आज',
+    gc20Next24hRainLabel: 'पुढील 24 तास',
+    gc20WeeklyRainLabel: '7 दिवस एकूण',
+    gc20DrySpellLabel: 'कोरडा काळ',
+    gc20LoadHistoricalButton: 'अलीकडील उपग्रह पावसाशी तुलना करा',
+    gc20HistoricalTitle: 'मागील 7 दिवसांचा उपग्रह पाऊस (NASA POWER)',
+    gc20WeatherAlertsTitle: 'हवामान सल्ले व इशारे',
+    gc20NoActiveAlertsLabel: 'या ठिकाणासाठी सध्या कोणताही गंभीर हवामान सल्ला सक्रिय नाही.',
+    gc20AgriculturalInsightsTitle: 'शेती नियोजन सूचना',
+    gc20NoInsightsLabel: 'पुढील काही दिवस हवामान सामान्य राहण्याचा अंदाज आहे.',
+    gc20SunriseLabel: 'सूर्योदय',
+    gc20SunsetLabel: 'सूर्यास्त',
+    gc20LastUpdatedLabel: 'अपडेट',
+    gc20CachedSnapshotLabel: 'जतन केलेला अंदाज',
+    gc20OfflineBanner: 'ऑफलाइन मोड — शेवटचा जतन केलेला हवामान अंदाज दाखवला जात आहे.',
+    gc20MissingCoordsTitle: 'शेताचे GPS निर्देशांक आवश्यक आहेत',
+    gc20ProviderAttributionTitle: 'डेटा स्रोत व श्रेय',
+    gc20LoadingLabel: 'प्रमाणित शेत हवामान लोड होत आहे...',
+    gc19PriorityNormal: 'सामान्य',
+    gc19PriorityHigh: 'उच्च',
+    gc19PriorityUrgent: 'तातडीचे',
+    gc19RecurrenceNone: 'पुन्हा नाही',
+    gc19RecurrenceDaily: 'दररोज',
+    gc19RecurrenceWeekly: 'साप्ताहिक',
+    gc19RecurrenceBiweekly: 'दर 2 आठवड्यांनी',
+    gc19RecurrenceMonthly: 'मासिक',
+    gc19RecurrenceCustomDays: 'ठराविक दिवस',
   },
 };
 

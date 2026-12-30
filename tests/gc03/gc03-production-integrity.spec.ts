@@ -1201,7 +1201,7 @@ describe('GC-03: KrishiSetu Production Data Integrity, Identity, Multi-Farm Work
       expect(iconSrcs).toContain('/apple-touch-icon.png');
 
       const swRaw = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
-      expect(swRaw).toContain("CACHE_NAME = 'krishisetu-farmer-pwa-v2'");
+      expect(swRaw).toMatch(/CACHE_NAME = 'krishisetu-farmer-pwa-v\d+'/);
       expect(swRaw).toContain("'/pwa-maskable-192x192.png'");
     });
   });

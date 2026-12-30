@@ -11,6 +11,7 @@ import {
   Edit3,
   Film,
   Image as ImageIcon,
+  Leaf,
   Loader2,
   MapPin,
   Package,
@@ -46,6 +47,10 @@ import type {
   MarketplaceQuantityUnit,
   UpdateMarketplaceListingRequestDto,
 } from '../../backend/core-domain/dto/marketplace.dto';
+import type {
+  CertificationApplicationDto,
+  OrganicMarketplaceClaimLabel,
+} from '../../backend/core-domain/dto/organic-certification.dto';
 import {
   ActiveFarmerSession,
   FarmerApiClientError,
@@ -1020,6 +1025,55 @@ export function MarketplaceDashboardScreen(
                     </span>
                   </div>
 
+                  {/* GC-14: Verified Organic Claim Metadata */}
+                  {listing.organicClaimLabel &&
+                    listing.organicClaimLabel !== 'CONVENTIONAL' && (
+                      <div
+                        data-testid={`farmer-listing-organic-claim-${listing.listingCode}`}
+                        className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs ${
+                          listing.organicClaimLabel === 'PGS_CERTIFIED' ||
+                          listing.organicClaimLabel === 'NPOP_CERTIFIED'
+                            ? 'text-emerald-900 font-semibold'
+                            : 'text-amber-900 font-medium'
+                        }`}
+                      >
+                        <Leaf className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          {listing.organicClaimLabel === 'PGS_CERTIFIED'
+                            ? 'PGS-India Certified (Verified)'
+                            : listing.organicClaimLabel === 'NPOP_CERTIFIED'
+                              ? 'NPOP Certified (Verified)'
+                              : listing.organicClaimLabel === 'IN_CONVERSION'
+                                ? 'In Conversion (External Application)'
+                                : 'Organic Practices Declared (Farmer-Declared)'}
+                        </span>
+                        {listing.verifiedCertificationAuthority && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-normal text-slate-700">
+                              {listing.verifiedCertificationAuthority}
+                            </span>
+                          </>
+                        )}
+                        {listing.verifiedCertificateNumber && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-normal text-slate-700 tabular-nums">
+                              Cert #{listing.verifiedCertificateNumber}
+                            </span>
+                          </>
+                        )}
+                        {listing.verifiedCertificateValidUntil && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-normal text-slate-600 tabular-nums">
+                              Valid until {listing.verifiedCertificateValidUntil}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
+
                   {listing.description && (
                     <p className="text-xs text-slate-700 line-clamp-2">
                       {listing.description}
@@ -1490,6 +1544,35 @@ export function CreateOrEditMarketplaceListingModal(
       editingListing?.contactPreference ?? 'PLATFORM_INQUIRY_ONLY'
     );
 
+  // GC-14: Organic Claim & Verified Certificate Linkage
+  const [organicClaimLabel, setOrganicClaimLabel] =
+    useState<OrganicMarketplaceClaimLabel>(
+      editingListing?.organicClaimLabel ?? 'CONVENTIONAL'
+    );
+  const [certificationApplicationId, setCertificationApplicationId] =
+    useState<string>(editingListing?.certificationApplicationId ?? '');
+  const [certApplications, setCertApplications] = useState<
+    readonly CertificationApplicationDto[]
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    if (!isOnline) return;
+    apiClient
+      .getOrganicCertificationDashboard(session)
+      .then((res) => {
+        if (active && Array.isArray(res.applications)) {
+          setCertApplications(res.applications);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: farmer can still create conventional/declared listing offline or before applying.
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiClient, isOnline, session]);
+
   // Voice & Numeric Confirmation Safeguards
   const [voiceAssistedEntry, setVoiceAssistedEntry] = useState<boolean>(
     editingListing?.voiceAssistedEntry ?? false
@@ -1673,6 +1756,14 @@ export function CreateOrEditMarketplaceListingModal(
       pickupLocationLabel: pickupLocationLabel.trim(),
       deliveryOption,
       contactPreference,
+      organicClaimLabel,
+      certificationApplicationId:
+        organicClaimLabel === 'PGS_CERTIFIED' ||
+        organicClaimLabel === 'NPOP_CERTIFIED' ||
+        (organicClaimLabel === 'IN_CONVERSION' &&
+          certificationApplicationId.trim().length > 0)
+          ? certificationApplicationId.trim() || null
+          : null,
       voiceAssistedEntry,
       voiceConfirmedByFarmer,
       numericConfirmationChecked,
@@ -1707,6 +1798,9 @@ export function CreateOrEditMarketplaceListingModal(
             pickupLocationLabel: payload.pickupLocationLabel,
             deliveryOption: payload.deliveryOption,
             contactPreference: payload.contactPreference,
+            organicClaimLabel: payload.organicClaimLabel,
+            certificationApplicationId:
+              payload.certificationApplicationId ?? null,
             voiceAssistedEntry: payload.voiceAssistedEntry,
             voiceConfirmedByFarmer: payload.voiceConfirmedByFarmer,
             numericConfirmationChecked: payload.numericConfirmationChecked,
@@ -2278,6 +2372,89 @@ export function CreateOrEditMarketplaceListingModal(
                     </div>
                   </div>
                 )}
+
+              {/* GC-14: Organic Claim & Verified Certificate Link */}
+              <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4">
+                <div className="flex items-center gap-2">
+                  <Leaf className="h-4 w-4 text-emerald-800 shrink-0" />
+                  <p className="text-xs font-bold text-slate-900">
+                    Organic Status & Verified Certificate Link
+                  </p>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  Verified PGS-India or NPOP certified labels require an active,
+                  admin-verified external certificate matching this farm and
+                  crop. Without a verified certificate, choose Organic Practices
+                  Declared or Conventional.
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="space-y-1">
+                    <span className="block text-xs font-semibold text-slate-700">
+                      Organic Claim Label
+                    </span>
+                    <select
+                      data-testid="listing-organic-claim-select"
+                      value={organicClaimLabel}
+                      onChange={(e) => {
+                        const next = e.target
+                          .value as OrganicMarketplaceClaimLabel;
+                        setOrganicClaimLabel(next);
+                        if (
+                          next === 'CONVENTIONAL' ||
+                          next === 'ORGANIC_PRACTICES_DECLARED'
+                        ) {
+                          setCertificationApplicationId('');
+                        }
+                      }}
+                      className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                    >
+                      <option value="CONVENTIONAL">Conventional</option>
+                      <option value="ORGANIC_PRACTICES_DECLARED">
+                        Organic Practices Declared (Unverified)
+                      </option>
+                      <option value="IN_CONVERSION">In Conversion</option>
+                      <option value="PGS_CERTIFIED">
+                        PGS-India Certified (Verified Certificate Required)
+                      </option>
+                      <option value="NPOP_CERTIFIED">
+                        NPOP Certified (Verified Certificate Required)
+                      </option>
+                    </select>
+                  </label>
+                  {(organicClaimLabel === 'PGS_CERTIFIED' ||
+                    organicClaimLabel === 'NPOP_CERTIFIED' ||
+                    organicClaimLabel === 'IN_CONVERSION') && (
+                    <label className="space-y-1">
+                      <span className="block text-xs font-semibold text-slate-700">
+                        Linked Certification Record
+                      </span>
+                      <select
+                        data-testid="listing-certification-app-select"
+                        value={certificationApplicationId}
+                        onChange={(e) =>
+                          setCertificationApplicationId(e.target.value)
+                        }
+                        className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                      >
+                        <option value="">
+                          {certApplications.length === 0
+                            ? 'No certification applications found'
+                            : 'Select verified certificate / application'}
+                        </option>
+                        {certApplications.map((app) => (
+                          <option key={app.id} value={app.id}>
+                            {app.applicationReference} · {app.certificationScheme} ·{' '}
+                            {app.applicationStatus}
+                            {app.certificateNumber
+                              ? ` · #${app.certificateNumber}`
+                              : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              </div>
 
               {/* Upload Additional Photos / MP4 Video */}
               <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4">

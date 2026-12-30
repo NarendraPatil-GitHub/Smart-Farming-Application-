@@ -1,0 +1,25 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-29dd2d0afe99",
+  "latencyMs": 0,
+  "tenantId": "01a27f0b-3827-7643-9e05-f290bb4a07f9",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a27f0b-3827-7643-9e05-f290bb4a07f9/organic-certification/01a27f0b-3827-7643-9e05-f290bb4a07f9/land_record/01a27f0b-3d9e-7824-97f2-7e8eef904c1a_v1_gat104-712.pdf",
+  "sizeBytes": 51,
+  "mimeType": "application/pdf",
+  "sha256Checksum": "eadef7418e14af08d4dab416d408d94121199f49e60eed1caa7a6bec3b16ebe0",
+  "eTag": "\"eadef7418e14af08d4dab416d408d941\"",
+  "createdAtIso": "2026-12-16 13:29:32.833+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "category": "LAND_RECORD",
+    "documentId": "01a27f0b-3d9e-7824-97f2-7e8eef904c1a",
+    "versionNumber": "1",
+    "uploadedByUserId": "01a27f0b-3827-7644-b9e9-cdb74f84c7d2"
+  }
+}

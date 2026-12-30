@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import {
   DatabaseFoundationService,
   TenantTransactionClient,
@@ -12,6 +12,7 @@ import {
   throwFarmerDomainError,
 } from '../common/farmer-ux-feedback';
 import { buildPublicDisplayId, generateUuidV7 } from '../common/uuidv7.util';
+import { NotificationsRemindersService } from './notifications-reminders.service';
 import {
   PaginatedListResponse,
   RequestActorContext,
@@ -415,7 +416,10 @@ export class HarvestProduceService {
     @Inject(DatabaseFoundationService)
     private readonly db: DatabaseFoundationService,
     @Inject(IntegrationProviderRegistryService)
-    private readonly integrationRegistry: IntegrationProviderRegistryService
+    private readonly integrationRegistry: IntegrationProviderRegistryService,
+    @Optional()
+    @Inject(NotificationsRemindersService)
+    private readonly notificationsReminders?: NotificationsRemindersService
   ) {}
 
   private assertUuid(value: string | undefined | null, label: string): string {
@@ -1506,6 +1510,45 @@ export class HarvestProduceService {
           if (!savedPhotos.some((p) => p.photoId === saved.photoId)) {
             savedPhotos.push(saved);
           }
+        }
+      }
+
+      if (this.notificationsReminders) {
+        try {
+          await this.notificationsReminders.emitBusinessEventNotificationInTx(
+            tx,
+            {
+              recipientTenantId: actor.tenantId,
+              recipientUserId: actor.userId,
+              recipientRole: 'FARMER',
+              notificationType: 'HARVEST_RECORDED',
+              category: 'HARVEST_READINESS_REMINDER',
+              priority: 'HIGH',
+              entityType: 'HARVEST_RECORD',
+              entityId: harvestId,
+              sourceEventType: 'HARVEST_RECORDED',
+              titleKey: 'gc19.harvest.recorded.title',
+              bodyKey: 'gc19.harvest.recorded.body',
+              localizedTitle: {
+                en: `Harvest recorded: ${cropName} (${normalizedQuantity} ${unit})`,
+                hi: `कटाई दर्ज हुई: ${cropName} (${normalizedQuantity} ${unit})`,
+                mr: `काढणी नोंदवली: ${cropName} (${normalizedQuantity} ${unit})`,
+              },
+              localizedBody: {
+                en: `Harvest ${harvestCode} for ${cropName} (${normalizedQuantity} ${unit}) on ${harvestDate} is ready for produce lot tracking.`,
+                hi: `${harvestDate} को ${cropName} (${normalizedQuantity} ${unit}) की कटाई ${harvestCode} दर्ज की गई है।`,
+                mr: `${harvestDate} रोजी ${cropName} (${normalizedQuantity} ${unit}) ची काढणी ${harvestCode} नोंदवली गेली आहे.`,
+              },
+              previewText: `Harvest ${harvestCode}: ${cropName} (${normalizedQuantity} ${unit}) on ${harvestDate}.`,
+              dedupKey: `gc19:harvest_recorded:${harvestId}`,
+              farmId: cycleInfo.farmId,
+              plotId: cycleInfo.plotId,
+              cropCycleId: cycleInfo.cropCycleId,
+              actionUrl: '/#notifications',
+            }
+          );
+        } catch {
+          // Non-fatal
         }
       }
 

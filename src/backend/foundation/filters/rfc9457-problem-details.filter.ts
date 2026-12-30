@@ -51,6 +51,57 @@ export class Rfc9457ProblemDetailsFilter implements ExceptionFilter {
     let errorCode = 'ERR_INTERNAL_SERVER_ERROR';
     let title = HTTP_STATUS_TITLES[status] ?? 'Internal Server Error';
 
+    const rawLocale = String(request.headers['x-locale'] ?? 'en')
+      .trim()
+      .toLowerCase();
+    const locale: 'en' | 'hi' | 'mr' =
+      rawLocale === 'hi' || rawLocale === 'mr' ? rawLocale : 'en';
+
+    const localizedTransientMessage = (isWriteInterrupted: boolean): string => {
+      if (isWriteInterrupted) {
+        if (locale === 'hi') {
+          return 'आपके बदलाव सहेजते समय डेटाबेस कनेक्शन बाधित हुआ। कृपया दोबारा कोशिश करने से पहले रिफ्रेश करके जांचें।';
+        }
+        if (locale === 'mr') {
+          return 'तुमचे बदल जतन करताना डेटाबेस संपर्क खंडित झाला. पुन्हा प्रयत्न करण्यापूर्वी कृपया रिफ्रेश करून तपासा.';
+        }
+        return 'The database connection was interrupted while saving your changes. Please refresh and check before retrying.';
+      }
+      if (locale === 'hi') {
+        return 'फार्म डेटाबेस से कनेक्शन अस्थायी रूप से बाधित हुआ था। कृपया कुछ पल बाद पुनः प्रयास करें।';
+      }
+      if (locale === 'mr') {
+        return 'शेत डेटाबेसशी संपर्क तात्पुरता खंडित झाला होता. कृपया काही क्षणांनी पुन्हा प्रयत्न करा.';
+      }
+      return 'The connection to the farm database was briefly interrupted. Please tap Retry in a moment.';
+    };
+
+    const isTransientSocketOrDbPattern = (
+      codeStr: string,
+      msgStr: string
+    ): boolean =>
+      [
+        'ECONNRESET',
+        'EPIPE',
+        'ETIMEDOUT',
+        'ECONNREFUSED',
+        '57P01',
+        '57P02',
+        '57P03',
+        '08000',
+        '08003',
+        '08006',
+        '53300',
+        'ERR_DB_COMMIT_INTERRUPTED',
+        'ERR_DB_WRITE_INTERRUPTED',
+      ].includes(codeStr) ||
+      /read ECONNRESET|write EPIPE|Connection terminated|Client has encountered a connection error|timeout expired|cannot connect now|socket hang up/i.test(
+        msgStr
+      );
+
+    let rawCauseCode = '';
+    let rawCauseMessage = '';
+
     if (exception instanceof FoundationConfigError) {
       status = HttpStatus.INTERNAL_SERVER_ERROR;
       detail = exception.message;
@@ -93,6 +144,13 @@ export class Rfc9457ProblemDetailsFilter implements ExceptionFilter {
           title = record.title;
         }
       }
+      if (status >= 500 && isTransientSocketOrDbPattern(errorCode, detail)) {
+        rawCauseMessage = detail;
+        status = HttpStatus.SERVICE_UNAVAILABLE;
+        title = 'Temporary Connection Interruption';
+        errorCode = 'ERR_TEMPORARY_CONNECTION_ERROR';
+        detail = localizedTransientMessage(false);
+      }
     } else if (
       exception &&
       typeof exception === 'object' &&
@@ -104,35 +162,27 @@ export class Rfc9457ProblemDetailsFilter implements ExceptionFilter {
       errorCode = 'ERR_ACTIVITY_MEDIA_TOO_LARGE';
       detail =
         'The uploaded photo or video exceeds the maximum permitted file size. Please choose a smaller file.';
-    } else if (exception instanceof Error) {
-      const errCode = String(
-        (exception as Error & { code?: unknown }).code ?? ''
-      );
-      const isTransientSocketOrDbError =
-        [
-          'ECONNRESET',
-          'EPIPE',
-          'ETIMEDOUT',
-          'ECONNREFUSED',
-          '57P01',
-          '57P02',
-          '57P03',
-          '08000',
-          '08003',
-          '08006',
-          'ERR_DB_COMMIT_INTERRUPTED',
-        ].includes(errCode) ||
-        /read ECONNRESET|write EPIPE|Connection terminated|Client has encountered a connection error|timeout expired|cannot connect now/i.test(
-          exception.message
-        );
-      if (isTransientSocketOrDbError) {
+    } else if (exception && typeof exception === 'object') {
+      const errObj = exception as { code?: unknown; message?: unknown };
+      const errCode = String(errObj.code ?? '');
+      const errMsg =
+        typeof errObj.message === 'string'
+          ? errObj.message
+          : String(exception);
+      rawCauseCode = errCode;
+      rawCauseMessage = errMsg;
+      if (isTransientSocketOrDbPattern(errCode, errMsg)) {
+        const isWriteInterrupted =
+          errCode === 'ERR_DB_COMMIT_INTERRUPTED' ||
+          errCode === 'ERR_DB_WRITE_INTERRUPTED';
         status = HttpStatus.SERVICE_UNAVAILABLE;
         title = 'Temporary Connection Interruption';
-        errorCode = 'ERR_TEMPORARY_CONNECTION_ERROR';
-        detail =
-          'The connection to the farm database was briefly interrupted. Please tap Retry in a moment.';
+        errorCode = isWriteInterrupted
+          ? errCode
+          : 'ERR_TEMPORARY_CONNECTION_ERROR';
+        detail = localizedTransientMessage(isWriteInterrupted);
       } else {
-        detail = exception.message;
+        detail = errMsg;
       }
     }
 
@@ -140,7 +190,25 @@ export class Rfc9457ProblemDetailsFilter implements ExceptionFilter {
     const traceId =
       typeof headerTraceId === 'string' && headerTraceId.trim().length > 0
         ? headerTraceId.trim()
-        : '00000000-0000-4000-8000-000000000000';
+        : `ks-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const timestamp = new Date().toISOString();
+
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      console.error(
+        JSON.stringify({
+          level: 'ERROR',
+          event: 'HTTP_5XX_EXCEPTION',
+          timestamp,
+          traceId,
+          method: request.method,
+          path: request.originalUrl || request.url || '/',
+          status,
+          errorCode,
+          causeCode: rawCauseCode || undefined,
+          causeMessage: (rawCauseMessage || detail).slice(0, 240),
+        })
+      );
+    }
 
     const problem: Rfc9457ProblemDetails = {
       type: `https://krishisetu.gov.in/problems/${errorCode.toLowerCase().replace(/_/g, '-')}`,
@@ -150,8 +218,12 @@ export class Rfc9457ProblemDetailsFilter implements ExceptionFilter {
       errorCode,
       instance: request.originalUrl || request.url || '/',
       traceId,
-      timestamp: new Date().toISOString(),
+      timestamp,
     };
+
+    if (status === HttpStatus.SERVICE_UNAVAILABLE) {
+      response.setHeader('Retry-After', '2');
+    }
 
     response
       .status(status)

@@ -1,28 +1,35 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   Bookmark,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CloudSun,
   Compass,
+  CreditCard,
   Edit3,
   FolderPlus,
   Globe,
   Home,
   Layers,
+  Leaf,
   MapPin,
   MessageSquare,
   Package,
   Plus,
   RefreshCw,
+  Scale,
   Search,
   ShieldCheck,
+  ShoppingBag,
   Sprout,
   Store,
   Tractor,
   Trash2,
   User,
   UserCheck,
+  Users,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -116,6 +123,13 @@ import {
   CreateOrEditMarketplaceListingModal,
   MarketplaceDashboardScreen,
 } from './frontend/components/MarketplaceSection';
+import { OrganicCertificationSection } from './frontend/components/OrganicCertificationSection';
+import { AgriInputsMarketplaceSection } from './frontend/components/AgriInputsMarketplaceSection';
+import { FpoManagementSection } from './frontend/components/FpoManagementSection';
+import { SubscriptionManagementSection } from './frontend/components/SubscriptionManagementSection';
+import { DisputesReturnsSection } from './frontend/components/DisputesReturnsSection';
+import { NotificationsRemindersSection } from './frontend/components/NotificationsRemindersSection';
+import { WeatherClimateSection } from './frontend/components/WeatherClimateSection';
 import {
   BuyerMarketplaceWorkspace,
   BuyerNavTab,
@@ -164,7 +178,14 @@ export type ActiveScreen =
   | 'PARCEL_DETAIL'
   | 'PLOTS_LIST'
   | 'PRODUCE_LOTS'
-  | 'MARKETPLACE';
+  | 'MARKETPLACE'
+  | 'ORGANIC_CERTIFICATION'
+  | 'AGRI_INPUTS'
+  | 'FPO_PLATFORM'
+  | 'SUBSCRIPTIONS'
+  | 'DISPUTES'
+  | 'NOTIFICATIONS'
+  | 'WEATHER';
 
 export type ActiveModal =
   | null
@@ -280,10 +301,14 @@ export function App(props: KrishiSetuAppProps) {
   // UI Feedback & Loading states
   const [isLoadingData, setIsLoadingData] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [failedDashboardPanels, setFailedDashboardPanels] = useState<
+    readonly string[]
+  >([]);
   const [bannerMessage, setBannerMessage] = useState<{
     readonly type: 'success' | 'error' | 'info';
     readonly title: string;
     readonly detail: string;
+    readonly retryAction?: () => void;
   } | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -489,103 +514,262 @@ export function App(props: KrishiSetuAppProps) {
       if (!options?.silent) {
         setIsLoadingData(true);
       }
-      try {
-        await apiClient.ensureSessionReady(activeSession);
-        const [
-          farmsRes,
-          parcelsRes,
-          plotsRes,
-          cropsRes,
-          activitiesRes,
-          harvestsRes,
-          produceLotsRes,
-          inventoryRes,
-        ] = await Promise.all([
-          apiClient.listFarms(activeSession),
-          apiClient.listParcels(activeSession),
-          apiClient.listPlots(activeSession),
-          apiClient.listCropCycles(activeSession),
-          apiClient.listActivities(activeSession),
-          apiClient.listHarvests(activeSession),
-          apiClient.listProduceLots(activeSession),
-          apiClient.getProduceInventoryOverview(activeSession),
-        ]);
-        setFarms(farmsRes.items);
-        setSelectedFarmId((prevSelected) => {
-          if (
-            activeSession.activeFarmId &&
-            farmsRes.items.some((f) => f.farmId === activeSession.activeFarmId)
-          ) {
-            return activeSession.activeFarmId;
-          }
-          if (
-            prevSelected &&
-            farmsRes.items.some((f) => f.farmId === prevSelected)
-          ) {
-            return prevSelected;
-          }
-          if (farmsRes.items.length === 1) {
-            return farmsRes.items[0].farmId;
-          }
-          return farmsRes.items[0]?.farmId ?? null;
+
+      const activeLocale: SupportedFarmerLocale =
+        activeSession.locale ?? locale ?? 'en';
+      const localizedLoadTitles: Record<SupportedFarmerLocale, string> = {
+        en: 'Unable to Load Records',
+        hi: 'रिकॉर्ड लोड नहीं हो सके',
+        mr: 'नोंदी लोड करता आल्या नाहीत',
+      };
+      const localizedPartialTitles: Record<SupportedFarmerLocale, string> = {
+        en: 'Some Farm Sections Could Not Load',
+        hi: 'कुछ फार्म अनुभाग लोड नहीं हो सके',
+        mr: 'काही शेत विभाग लोड होऊ शकले नाहीत',
+      };
+      const localizedFallbackMsg: Record<SupportedFarmerLocale, string> = {
+        en: 'Could not load your farm records right now due to a temporary connection issue. Please tap Retry.',
+        hi: 'अस्थायी कनेक्शन समस्या के कारण आपके फार्म रिकॉर्ड अभी लोड नहीं हो सके। कृपया पुनः प्रयास करें।',
+        mr: 'तात्पुरत्या संपर्क अडचणीमुळे तुमच्या शेत नोंदी सध्या लोड होऊ शकल्या नाहीत. कृपया पुन्हा प्रयत्न करा.',
+      };
+
+      const handleExpiredSession = (err: FarmerApiClientError) => {
+        saveFarmerSession(null);
+        setSession(null);
+        setShowAccountMenu(false);
+        setFarms([]);
+        setParcels([]);
+        setPlots([]);
+        setCropCycles([]);
+        setActivities([]);
+        setHarvests([]);
+        setProduceLots([]);
+        setInventoryOverview(null);
+        setFailedDashboardPanels([]);
+        setBannerMessage({
+          type: 'info',
+          title: err.title,
+          detail: t.sessionExpiredBanner,
         });
-        setParcels(parcelsRes.items);
-        setPlots(plotsRes.items);
-        setCropCycles(cropsRes.items);
-        setActivities(activitiesRes.items);
-        setHarvests(harvestsRes.items);
-        setProduceLots(produceLotsRes.items);
-        setInventoryOverview(inventoryRes);
+      };
+
+      try {
+        // 1. Always restore & verify authentication session BEFORE firing protected record requests
+        const effectiveSession = await apiClient.ensureSessionReady(activeSession);
+        if (
+          effectiveSession.sessionToken &&
+          effectiveSession.expiresAtIso !== activeSession.expiresAtIso
+        ) {
+          saveFarmerSession(effectiveSession);
+        }
+
+        // 2. Load core workspace panels in two bounded concurrency waves (max 4 concurrent GETs)
+        // using Promise.allSettled so one transient panel error never blocks unrelated panels.
+        const [farmsSettled, parcelsSettled, plotsSettled, cropsSettled] =
+          await Promise.allSettled([
+            apiClient.listFarms(effectiveSession),
+            apiClient.listParcels(effectiveSession),
+            apiClient.listPlots(effectiveSession),
+            apiClient.listCropCycles(effectiveSession),
+          ]);
+
+        const [
+          activitiesSettled,
+          harvestsSettled,
+          produceLotsSettled,
+          inventorySettled,
+        ] = await Promise.allSettled([
+          apiClient.listActivities(effectiveSession),
+          apiClient.listHarvests(effectiveSession),
+          apiClient.listProduceLots(effectiveSession),
+          apiClient.getProduceInventoryOverview(effectiveSession),
+        ]);
+
+        const panelOutcomes: readonly {
+          readonly key: string;
+          readonly label: Record<SupportedFarmerLocale, string>;
+          readonly settled: PromiseSettledResult<unknown>;
+        }[] = [
+          {
+            key: 'farms',
+            label: { en: 'Farms', hi: 'खेत', mr: 'शेती' },
+            settled: farmsSettled,
+          },
+          {
+            key: 'parcels',
+            label: { en: 'Land Parcels', hi: 'भूमि खंड', mr: 'जमीन गट' },
+            settled: parcelsSettled,
+          },
+          {
+            key: 'plots',
+            label: { en: 'Plots', hi: 'प्लॉट', mr: 'प्लॉट' },
+            settled: plotsSettled,
+          },
+          {
+            key: 'cropCycles',
+            label: { en: 'Crop Cycles', hi: 'फसल चक्र', mr: 'पीक चक्र' },
+            settled: cropsSettled,
+          },
+          {
+            key: 'activities',
+            label: { en: 'Activities', hi: 'गतिविधियाँ', mr: 'कामे' },
+            settled: activitiesSettled,
+          },
+          {
+            key: 'harvests',
+            label: { en: 'Harvests', hi: 'कटाई', mr: 'काढणी' },
+            settled: harvestsSettled,
+          },
+          {
+            key: 'produceLots',
+            label: { en: 'Produce Lots', hi: 'उपज लॉट', mr: 'शेतमाल लॉट' },
+            settled: produceLotsSettled,
+          },
+          {
+            key: 'inventory',
+            label: { en: 'Inventory', hi: 'भंडार', mr: 'साठा' },
+            settled: inventorySettled,
+          },
+        ];
+
+        // If any panel failed with 401 Unauthorized, trigger clean session-expired flow immediately
+        for (const p of panelOutcomes) {
+          if (
+            p.settled.status === 'rejected' &&
+            p.settled.reason instanceof FarmerApiClientError &&
+            p.settled.reason.status === 401
+          ) {
+            handleExpiredSession(p.settled.reason);
+            return;
+          }
+        }
+
+        // Apply every fulfilled panel independently
+        if (farmsSettled.status === 'fulfilled') {
+          const farmItems = farmsSettled.value.items;
+          setFarms(farmItems);
+          setSelectedFarmId((prevSelected) => {
+            if (
+              effectiveSession.activeFarmId &&
+              farmItems.some((f) => f.farmId === effectiveSession.activeFarmId)
+            ) {
+              return effectiveSession.activeFarmId;
+            }
+            if (prevSelected && farmItems.some((f) => f.farmId === prevSelected)) {
+              return prevSelected;
+            }
+            if (farmItems.length === 1) {
+              return farmItems[0].farmId;
+            }
+            return farmItems[0]?.farmId ?? null;
+          });
+        }
+        if (parcelsSettled.status === 'fulfilled') {
+          setParcels(parcelsSettled.value.items);
+        }
+        if (plotsSettled.status === 'fulfilled') {
+          setPlots(plotsSettled.value.items);
+        }
+        if (cropsSettled.status === 'fulfilled') {
+          setCropCycles(cropsSettled.value.items);
+        }
+        if (activitiesSettled.status === 'fulfilled') {
+          setActivities(activitiesSettled.value.items);
+        }
+        if (harvestsSettled.status === 'fulfilled') {
+          setHarvests(harvestsSettled.value.items);
+        }
+        if (produceLotsSettled.status === 'fulfilled') {
+          setProduceLots(produceLotsSettled.value.items);
+        }
+        if (inventorySettled.status === 'fulfilled') {
+          setInventoryOverview(inventorySettled.value);
+        }
+
         setPendingOfflineActivities(
-          loadPendingOfflineActivities(activeSession.tenantId)
+          loadPendingOfflineActivities(effectiveSession.tenantId)
         );
         setPendingOfflineHarvests(
-          loadPendingOfflineHarvests(activeSession.tenantId)
+          loadPendingOfflineHarvests(effectiveSession.tenantId)
         );
         setOfflineMarketplaceDrafts(
-          loadOfflineMarketplaceDrafts(activeSession.tenantId)
+          loadOfflineMarketplaceDrafts(effectiveSession.tenantId)
         );
-        if (typeof apiClient.getMarketplaceDashboard === 'function') {
-          void Promise.all([
-            apiClient.getMarketplaceDashboard(activeSession),
-            apiClient.getEligibleProduceLots(activeSession),
-          ])
-            .then(([mktDashboard, eligibleLots]) => {
-              if (mktDashboard?.summary) {
-                setMarketplaceDashboard(mktDashboard);
-              }
-              setEligibleProduceLots(
-                Array.isArray(eligibleLots) ? eligibleLots : []
-              );
-            })
-            .catch(() => {
-              // Keep existing marketplace state on transient fetch issue
-            });
-        }
-        void apiClient
-          .getActivityMediaPolicy(activeSession)
-          .then((policy) => setMediaUploadPolicy(policy))
-          .catch(() => {
-            // Keep default client media upload limits if policy fetch fails transiently
+
+        const failedPanels = panelOutcomes.filter(
+          (p) => p.settled.status === 'rejected'
+        );
+        setFailedDashboardPanels(failedPanels.map((p) => p.key));
+
+        if (failedPanels.length > 0) {
+          const firstReason = (
+            failedPanels[0].settled as PromiseRejectedResult
+          ).reason;
+          const isPermissionError =
+            firstReason instanceof FarmerApiClientError &&
+            firstReason.status === 403;
+          const firstMsg =
+            firstReason instanceof FarmerApiClientError
+              ? firstReason.farmerFriendlyMessage
+              : localizedFallbackMsg[activeLocale];
+          const affectedNames = failedPanels
+            .map((p) => p.label[activeLocale])
+            .join(', ');
+          const allFailed = failedPanels.length === panelOutcomes.length;
+          setBannerMessage({
+            type: 'error',
+            title: isPermissionError
+              ? (firstReason as FarmerApiClientError).title ||
+                'Permission Restricted'
+              : allFailed
+                ? localizedLoadTitles[activeLocale]
+                : localizedPartialTitles[activeLocale],
+            detail: allFailed
+              ? firstMsg
+              : `${affectedNames}: ${firstMsg}`,
+            retryAction: isPermissionError
+              ? undefined
+              : () => {
+                  void loadAllWorkspaceData(effectiveSession);
+                },
           });
+        } else if (!options?.silent) {
+          setBannerMessage((prev) =>
+            prev?.type === 'error' &&
+            (prev.title === localizedLoadTitles[activeLocale] ||
+              prev.title === localizedPartialTitles[activeLocale] ||
+              prev.title === 'Unable to Load Records')
+              ? null
+              : prev
+          );
+        }
+
+        // 3. Secondary non-blocking panels run after core waves settle to avoid connection pool spikes
+        if (typeof apiClient.getMarketplaceDashboard === 'function') {
+          void Promise.allSettled([
+            apiClient.getMarketplaceDashboard(effectiveSession),
+            apiClient.getEligibleProduceLots(effectiveSession),
+            apiClient.getActivityMediaPolicy(effectiveSession),
+          ]).then(([mktRes, eligibleRes, policyRes]) => {
+            if (
+              mktRes.status === 'fulfilled' &&
+              mktRes.value?.summary
+            ) {
+              setMarketplaceDashboard(mktRes.value);
+            }
+            if (eligibleRes.status === 'fulfilled') {
+              setEligibleProduceLots(
+                Array.isArray(eligibleRes.value) ? eligibleRes.value : []
+              );
+            }
+            if (policyRes.status === 'fulfilled') {
+              setMediaUploadPolicy(policyRes.value);
+            }
+          });
+        }
       } catch (err) {
         if (err instanceof FarmerApiClientError && err.status === 401) {
-          saveFarmerSession(null);
-          setSession(null);
-          setShowAccountMenu(false);
-          setFarms([]);
-          setParcels([]);
-          setPlots([]);
-          setCropCycles([]);
-          setActivities([]);
-          setHarvests([]);
-          setProduceLots([]);
-          setInventoryOverview(null);
-          setBannerMessage({
-            type: 'info',
-            title: err.title,
-            detail: t.sessionExpiredBanner,
-          });
+          handleExpiredSession(err);
           return;
         }
         if (err instanceof FarmerApiClientError && err.status === 403) {
@@ -601,17 +785,20 @@ export function App(props: KrishiSetuAppProps) {
         const msg =
           err instanceof FarmerApiClientError
             ? err.farmerFriendlyMessage
-            : 'Could not load your farm records right now. Please try refreshing.';
+            : localizedFallbackMsg[activeLocale];
         setBannerMessage({
           type: 'error',
-          title: 'Unable to Load Records',
+          title: localizedLoadTitles[activeLocale],
           detail: msg,
+          retryAction: () => {
+            void loadAllWorkspaceData(activeSession);
+          },
         });
       } finally {
         setIsLoadingData(false);
       }
     },
-    [apiClient, t.sessionExpiredBanner]
+    [apiClient, locale, t.sessionExpiredBanner]
   );
 
   useEffect(() => {
@@ -3314,6 +3501,111 @@ export function App(props: KrishiSetuAppProps) {
                 >
                   {t.navMarketplace}
                 </a>
+                <a
+                  href="#organic-certification"
+                  data-testid="nav-organic-certification"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('ORGANIC_CERTIFICATION');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'ORGANIC_CERTIFICATION'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navOrganicCertification}
+                </a>
+                <a
+                  href="#agri-inputs"
+                  data-testid="nav-agri-inputs"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('AGRI_INPUTS');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'AGRI_INPUTS'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navAgriInputs}
+                </a>
+                <a
+                  href="#fpo-platform"
+                  data-testid="nav-fpo-platform"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('FPO_PLATFORM');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'FPO_PLATFORM'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navFpoGroups}
+                </a>
+                <a
+                  href="#subscriptions"
+                  data-testid="nav-subscriptions"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('SUBSCRIPTIONS');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'SUBSCRIPTIONS'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navSubscriptions}
+                </a>
+                <a
+                  href="#disputes"
+                  data-testid="nav-disputes"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('DISPUTES');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'DISPUTES'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navDisputes}
+                </a>
+                <a
+                  href="#notifications"
+                  data-testid="nav-notifications"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('NOTIFICATIONS');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'NOTIFICATIONS'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navNotifications}
+                </a>
+                <a
+                  href="#weather"
+                  data-testid="nav-weather"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setActiveScreen('WEATHER');
+                  }}
+                  className={`transition-colors whitespace-nowrap shrink-0 ${
+                    activeScreen === 'WEATHER'
+                      ? 'text-emerald-900 font-semibold underline decoration-emerald-700 decoration-2 underline-offset-8'
+                      : 'hover:text-slate-900'
+                  }`}
+                >
+                  {t.navWeather}
+                </a>
               </nav>
 
               <div className="flex items-center gap-2 shrink-0">
@@ -3410,6 +3702,11 @@ export function App(props: KrishiSetuAppProps) {
                   apiClient={apiClient}
                   t={t}
                   locale={locale}
+                  onOpenNotificationCentre={
+                    !isBuyerMode && !isTransporterMode
+                      ? () => setActiveScreen('NOTIFICATIONS')
+                      : undefined
+                  }
                   onSelectNotification={(notif) => {
                     const nType =
                       notif && typeof notif.notificationType === 'string'
@@ -3425,6 +3722,15 @@ export function App(props: KrishiSetuAppProps) {
                       nType.startsWith('RFQ_') ||
                       nType.startsWith('QUOTATION_') ||
                       nType.startsWith('ORDER_');
+                    const isReminderOrCropNotif =
+                      nType.includes('REMINDER') ||
+                      nType.startsWith('CROP_CYCLE_') ||
+                      nType.startsWith('FARM_ACTIVITY_') ||
+                      nType.startsWith('IRRIGATION_') ||
+                      nType.startsWith('FERTILISER_') ||
+                      nType.startsWith('PEST_') ||
+                      nType === 'HARVEST_RECORDED' ||
+                      nType === 'FPO_GROUP_ANNOUNCEMENT_POSTED';
                     if (isTransporterMode) {
                       return;
                     }
@@ -3434,6 +3740,8 @@ export function App(props: KrishiSetuAppProps) {
                           ? 'ORDERS'
                           : 'ENQUIRIES'
                       );
+                    } else if (isReminderOrCropNotif) {
+                      setActiveScreen('NOTIFICATIONS');
                     } else {
                       setFarmerMarketplaceInitialSubTab(
                         isLogisticsNotif
@@ -3599,7 +3907,10 @@ export function App(props: KrishiSetuAppProps) {
       {/* ====================================================================
           MAIN CONTENT CONTAINER
           ==================================================================== */}
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main
+        data-failed-panels={failedDashboardPanels.join(',')}
+        className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8"
+      >
         {bannerMessage && (
           <div
             role="status"
@@ -3629,13 +3940,30 @@ export function App(props: KrishiSetuAppProps) {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setBannerMessage(null)}
-              className="min-h-[36px] min-w-[36px] rounded-lg px-2 text-xs font-semibold hover:bg-black/5 whitespace-nowrap shrink-0"
-            >
-              Close
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {bannerMessage.retryAction && (
+                <button
+                  type="button"
+                  data-testid="retry-load-records-btn"
+                  disabled={isLoadingData}
+                  onClick={bannerMessage.retryAction}
+                  className="min-h-[36px] rounded-lg border border-red-300 bg-white px-3 text-xs font-semibold text-red-900 hover:bg-red-100 disabled:opacity-50 whitespace-nowrap"
+                >
+                  {locale === 'hi'
+                    ? 'पुनः प्रयास करें'
+                    : locale === 'mr'
+                      ? 'पुन्हा प्रयत्न करा'
+                      : 'Retry'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setBannerMessage(null)}
+                className="min-h-[36px] min-w-[36px] rounded-lg px-2 text-xs font-semibold hover:bg-black/5 whitespace-nowrap shrink-0"
+              >
+                {locale === 'hi' ? 'बंद करें' : locale === 'mr' ? 'बंद करा' : 'Close'}
+              </button>
+            </div>
           </div>
         )}
 
@@ -5886,6 +6214,97 @@ export function App(props: KrishiSetuAppProps) {
                 }
               />
             )}
+
+            {/* SCREEN 9 (GC-14): ORGANIC CERTIFICATION, FARM EVIDENCE & SCHEMES */}
+            {activeScreen === 'ORGANIC_CERTIFICATION' && (
+              <OrganicCertificationSection
+                session={session}
+                apiClient={apiClient}
+                locale={locale}
+                isOnline={isOnline}
+                farms={farms}
+                parcels={parcels}
+                plots={plots}
+                onBackToHome={() => setActiveScreen('HOME')}
+              />
+            )}
+
+            {/* SCREEN 10 (GC-15): AGRICULTURAL INPUTS MARKETPLACE */}
+            {activeScreen === 'AGRI_INPUTS' && (
+              <AgriInputsMarketplaceSection
+                session={session}
+                apiClient={apiClient}
+                locale={locale}
+                isOnline={isOnline}
+                farms={farms}
+                parcels={parcels}
+                plots={plots}
+                onBackToHome={() => setActiveScreen('HOME')}
+              />
+            )}
+
+            {/* SCREEN 11 (GC-16): FPO & FARMER GROUP MANAGEMENT PLATFORM */}
+            {activeScreen === 'FPO_PLATFORM' && (
+              <FpoManagementSection
+                session={session}
+                apiClient={apiClient}
+                locale={locale}
+                farms={farms}
+                parcels={parcels}
+                plots={plots}
+                cropCycles={cropCycles}
+                harvests={harvests}
+                produceLots={produceLots}
+                onBackToHome={() => setActiveScreen('HOME')}
+              />
+            )}
+
+            {/* SCREEN 12 (GC-17): SAAS SUBSCRIPTIONS, PLANS, BILLING & ADMIN */}
+            {activeScreen === 'SUBSCRIPTIONS' && (
+              <SubscriptionManagementSection
+                session={session}
+                apiClient={apiClient}
+                locale={locale}
+                onBackToHome={() => setActiveScreen('HOME')}
+              />
+            )}
+
+            {/* SCREEN 13 (GC-18): DISPUTES, RETURNS, CANCELLATIONS & RESOLUTION */}
+            {activeScreen === 'DISPUTES' && (
+              <DisputesReturnsSection
+                session={session}
+                apiClient={apiClient}
+                locale={locale}
+                onBackToHome={() => setActiveScreen('HOME')}
+              />
+            )}
+
+            {/* SCREEN 14 (GC-19): FARMER NOTIFICATIONS, ALERTS & SMART REMINDERS */}
+            {activeScreen === 'NOTIFICATIONS' && (
+              <NotificationsRemindersSection
+                session={session}
+                apiClient={apiClient}
+                t={t}
+                locale={locale}
+                isOnline={isOnline}
+                farms={farms}
+                plots={plots}
+                cropCycles={cropCycles}
+                onBackToHome={() => setActiveScreen('HOME')}
+              />
+            )}
+
+            {/* SCREEN 15 (GC-20): WEATHER & CLIMATE INTELLIGENCE PLATFORM */}
+            {activeScreen === 'WEATHER' && (
+              <WeatherClimateSection
+                session={session}
+                apiClient={apiClient}
+                t={t}
+                locale={locale}
+                isOnline={isOnline}
+                onBackToHome={() => setActiveScreen('HOME')}
+              />
+            )}
           </div>
         )}
       </main>
@@ -5969,7 +6388,7 @@ export function App(props: KrishiSetuAppProps) {
       ) : session ? (
         <nav
           aria-label="Mobile Bottom Navigation"
-          className="fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-6 items-center border-t border-slate-200 bg-white/95 px-1 backdrop-blur-md md:hidden"
+          className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center gap-1 overflow-x-auto border-t border-slate-200 bg-white/95 px-1 backdrop-blur-md md:hidden"
         >
           <button
             type="button"
@@ -6044,6 +6463,97 @@ export function App(props: KrishiSetuAppProps) {
           >
             <Store className="h-5 w-5" />
             <span className="mt-0.5 truncate">{t.navMarketplace}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-nav-organic-certification"
+            onClick={() => setActiveScreen('ORGANIC_CERTIFICATION')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              activeScreen === 'ORGANIC_CERTIFICATION'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Leaf className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navOrganicCertification}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-nav-agri-inputs"
+            onClick={() => setActiveScreen('AGRI_INPUTS')}
+            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              activeScreen === 'AGRI_INPUTS'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <ShoppingBag className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navAgriInputs}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-nav-fpo-platform"
+            onClick={() => setActiveScreen('FPO_PLATFORM')}
+            className={`flex min-h-[44px] min-w-[56px] shrink-0 flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              activeScreen === 'FPO_PLATFORM'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Users className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navFpoGroups}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-nav-subscriptions"
+            onClick={() => setActiveScreen('SUBSCRIPTIONS')}
+            className={`flex min-h-[44px] min-w-[56px] shrink-0 flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              activeScreen === 'SUBSCRIPTIONS'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <CreditCard className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navSubscriptions}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-nav-disputes"
+            onClick={() => setActiveScreen('DISPUTES')}
+            className={`flex min-h-[44px] min-w-[56px] shrink-0 flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              activeScreen === 'DISPUTES'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Scale className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navDisputes}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-nav-notifications"
+            onClick={() => setActiveScreen('NOTIFICATIONS')}
+            className={`flex min-h-[44px] min-w-[56px] shrink-0 flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              activeScreen === 'NOTIFICATIONS'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <Bell className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navNotifications}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-nav-weather"
+            onClick={() => setActiveScreen('WEATHER')}
+            className={`flex min-h-[44px] min-w-[56px] shrink-0 flex-col items-center justify-center rounded-xl text-[10px] font-semibold ${
+              activeScreen === 'WEATHER'
+                ? 'text-emerald-900'
+                : 'text-slate-500'
+            }`}
+          >
+            <CloudSun className="h-5 w-5" />
+            <span className="mt-0.5 truncate">{t.navWeather}</span>
           </button>
         </nav>
       ) : null}

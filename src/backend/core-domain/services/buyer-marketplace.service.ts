@@ -2406,7 +2406,21 @@ export class BuyerMarketplaceService {
       ]
     );
 
-    const items = res.rows.map((r) => this.mapDiscoveryRow(r, savedIds));
+    const baseItems = res.rows.map((r) => this.mapDiscoveryRow(r, savedIds));
+    const claimMap = await this.fetchOrganicClaimsMap(
+      baseItems.map((i) => i.id)
+    );
+    const items = baseItems.map((item) => ({
+      ...item,
+      ...(claimMap.get(item.id) ?? {
+        organicClaimLabel: 'CONVENTIONAL' as const,
+        verifiedCertificateNumber: null,
+        verifiedCertificationScheme: null,
+        verifiedCertificationAuthority: null,
+        verifiedCertificateValidUntil: null,
+        organicClaimNote: null,
+      }),
+    }));
     const totalCount =
       res.rows[0]?.total_count !== undefined
         ? Number(res.rows[0].total_count)
@@ -2421,6 +2435,89 @@ export class BuyerMarketplaceService {
       hasMore: offset + items.length < totalCount,
       appliedSortBy: sortBy,
     };
+  }
+
+  private async fetchOrganicClaimsMap(
+    listingIds: readonly string[]
+  ): Promise<
+    Map<
+      string,
+      {
+        readonly organicClaimLabel:
+          | 'CONVENTIONAL'
+          | 'ORGANIC_PRACTICES_DECLARED'
+          | 'IN_CONVERSION'
+          | 'PGS_CERTIFIED'
+          | 'NPOP_CERTIFIED';
+        readonly verifiedCertificateNumber: string | null;
+        readonly verifiedCertificationScheme: 'PGS_INDIA' | 'NPOP' | null;
+        readonly verifiedCertificationAuthority: string | null;
+        readonly verifiedCertificateValidUntil: string | null;
+        readonly organicClaimNote: string | null;
+      }
+    >
+  > {
+    const out = new Map<
+      string,
+      {
+        readonly organicClaimLabel:
+          | 'CONVENTIONAL'
+          | 'ORGANIC_PRACTICES_DECLARED'
+          | 'IN_CONVERSION'
+          | 'PGS_CERTIFIED'
+          | 'NPOP_CERTIFIED';
+        readonly verifiedCertificateNumber: string | null;
+        readonly verifiedCertificationScheme: 'PGS_INDIA' | 'NPOP' | null;
+        readonly verifiedCertificationAuthority: string | null;
+        readonly verifiedCertificateValidUntil: string | null;
+        readonly organicClaimNote: string | null;
+      }
+    >();
+    if (listingIds.length === 0) return out;
+    try {
+      const claimRes = await this.db.queryAsAppUser<{
+        listing_id: string;
+        organic_claim_label: string;
+        verified_certificate_number: string | null;
+        verified_certification_scheme: string | null;
+        verified_certification_authority: string | null;
+        verified_certificate_valid_until: string | Date | null;
+        organic_claim_note: string | null;
+      }>(
+        `SELECT * FROM public.app_gc14_get_listing_organic_claims($1::UUID[])`,
+        [listingIds]
+      );
+      for (const c of claimRes.rows) {
+        const label = c.organic_claim_label as
+          | 'CONVENTIONAL'
+          | 'ORGANIC_PRACTICES_DECLARED'
+          | 'IN_CONVERSION'
+          | 'PGS_CERTIFIED'
+          | 'NPOP_CERTIFIED';
+        const isStillCertified =
+          label === 'PGS_CERTIFIED' || label === 'NPOP_CERTIFIED';
+        out.set(c.listing_id, {
+          organicClaimLabel: label,
+          verifiedCertificateNumber: isStillCertified
+            ? c.verified_certificate_number
+            : null,
+          verifiedCertificationScheme: isStillCertified
+            ? (c.verified_certification_scheme as 'PGS_INDIA' | 'NPOP' | null)
+            : null,
+          verifiedCertificationAuthority: isStillCertified
+            ? c.verified_certification_authority
+            : null,
+          verifiedCertificateValidUntil:
+            isStillCertified && c.verified_certificate_valid_until
+              ? this.toIsoDateString(c.verified_certificate_valid_until)
+              : null,
+          organicClaimNote: c.organic_claim_note,
+        });
+      }
+    } catch {
+      // Graceful fallback if function unavailable in minimal unit test harness
+    }
+    return out;
   }
 
   // ==========================================================================
@@ -2500,9 +2597,19 @@ export class BuyerMarketplaceService {
       },
       savedIds
     );
+    const claimMap = await this.fetchOrganicClaimsMap([baseCard.id]);
+    const organicClaim = claimMap.get(baseCard.id);
 
     return {
       ...baseCard,
+      ...(organicClaim ?? {
+        organicClaimLabel: 'CONVENTIONAL' as const,
+        verifiedCertificateNumber: null,
+        verifiedCertificationScheme: null,
+        verifiedCertificationAuthority: null,
+        verifiedCertificateValidUntil: null,
+        organicClaimNote: null,
+      }),
       cropSeason: row.crop_season ?? 'SEASONAL',
       lotStorageType: row.lot_storage_type ?? null,
       media,

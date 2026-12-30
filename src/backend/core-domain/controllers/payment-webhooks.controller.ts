@@ -16,13 +16,14 @@ import {
   isPayoutLiveModeEnabled,
 } from '../finance/payment-provider.adapter';
 import { PaymentGatewayOperationsService } from '../services/payment-gateway-operations.service';
+import { SubscriptionBillingService } from '../services/subscription-billing.service';
 
 interface RawBodyExpressRequest extends Request {
   readonly rawBody?: Buffer;
 }
 
 /**
- * GC-12 Signed Provider Webhook Controller
+ * GC-12 & GC-17 Signed Provider Webhook Controller
  *
  * Authentication is strictly cryptographic (HMAC-SHA256 over the exact unmodified raw
  * request body captured by express.json verify hook in bootstrap.ts) using separate secrets
@@ -32,7 +33,9 @@ interface RawBodyExpressRequest extends Request {
 export class PaymentWebhooksController {
   constructor(
     @Inject(PaymentGatewayOperationsService)
-    private readonly gatewayOps: PaymentGatewayOperationsService
+    private readonly gatewayOps: PaymentGatewayOperationsService,
+    @Inject(SubscriptionBillingService)
+    private readonly subscriptionBilling: SubscriptionBillingService
   ) {}
 
   private extractRawBody(req: RawBodyExpressRequest, parsedBody: Record<string, unknown>): Buffer {
@@ -111,6 +114,37 @@ export class PaymentWebhooksController {
       ...result,
       webhookVerificationMode: livePayoutMode ? 'LIVE_GATEWAY_WEBHOOK' : 'SANDBOX_WEBHOOK',
       isLiveVerified: livePayoutMode,
+    };
+  }
+
+  /**
+   * GC-17 SaaS Subscription Payment Webhook Endpoint
+   * Verifies HMAC-SHA256 against PAYMENT_WEBHOOK_SECRET over exact raw body and enforces atomic event deduplication.
+   */
+  @Post('subscriptions/:provider')
+  @HttpCode(HttpStatus.OK)
+  public async handleSubscriptionPaymentWebhook(
+    @Param('provider') provider: string,
+    @Req() req: RawBodyExpressRequest,
+    @Body() body: Record<string, unknown>,
+    @Headers('x-razorpay-signature') razorpaySig: string | undefined,
+    @Headers('x-webhook-signature') genericSig: string | undefined,
+    @Headers('x-razorpay-event-id') razorpayEventId: string | undefined,
+    @Headers('x-webhook-event-id') genericEventId: string | undefined
+  ) {
+    const parsedBody = body && typeof body === 'object' ? body : {};
+    const livePaymentMode = isPaymentLiveModeEnabled(process.env);
+    const result = await this.subscriptionBilling.processSubscriptionPaymentWebhook({
+      provider,
+      rawBody: this.extractRawBody(req, parsedBody),
+      parsedBody,
+      signatureHeader: razorpaySig ?? genericSig,
+      providerEventIdHeader: razorpayEventId ?? genericEventId,
+    });
+    return {
+      ...result,
+      webhookVerificationMode: livePaymentMode ? 'LIVE_GATEWAY_WEBHOOK' : 'SANDBOX_WEBHOOK',
+      isLiveVerified: livePaymentMode,
     };
   }
 }

@@ -1,4 +1,127 @@
 import { SupportedFarmerLocale } from '../../backend/core-domain/common/farmer-ux-feedback';
+import type {
+  AddSellerLicenceRequestDto,
+  AdminGovernanceOverviewDto,
+  AdminReviewLicenceRequestDto,
+  AdminReviewOrganicEligibilityRequestDto,
+  AdminReviewProductRequestDto,
+  AdminReviewSellerRequestDto,
+  AgriInputBulkQuotationDto,
+  AgriInputBulkRfqDto,
+  AgriInputCartSummaryDto,
+  AgriInputCategoryDto,
+  AgriInputComplaintDto,
+  AgriInputComplaintStatus,
+  AgriInputComplianceRuleDto,
+  AgriInputDocumentDto,
+  AgriInputOrderSummaryDto,
+  AgriInputProductDto,
+  AgriInputSellerLicenceDto,
+  AgriInputSellerProfileDto,
+  CheckoutInputOrderRequestDto,
+  CounterBulkQuotationRequestDto,
+  CreateBulkRfqRequestDto,
+  CreateProductComplaintRequestDto,
+  RecordOrganicApplicationFromOrderRequestDto,
+  SubmitBulkQuotationRequestDto,
+  UpdateProductLifecycleRequestDto,
+  UploadAgriInputDocumentRequestDto,
+  UpsertAgriInputCategoryRequestDto,
+  UpsertAgriInputProductRequestDto,
+  UpsertComplianceRuleRequestDto,
+  UpsertSellerProfileRequestDto,
+} from '../../backend/core-domain/dto/agri-inputs.dto';
+import type {
+  AdminApproveTrialExceptionRequestDto,
+  AdminComplimentarySubscriptionRequestDto,
+  AdminCreateOrUpdatePlanRequestDto,
+  AdminCreatePromotionRequestDto,
+  AdminPublishPlanRequestDto,
+  AdminReactivateSubscriptionRequestDto,
+  AdminSubscriptionReportDto,
+  AdminSuspendSubscriptionRequestDto,
+  CancelSubscriptionRequestDto,
+  ChangeBillingFrequencyRequestDto,
+  ChangeSubscriptionPlanRequestDto,
+  ConfirmSandboxSubscriptionPaymentRequestDto,
+  EntitlementEvaluationResultDto,
+  StartTrialRequestDto,
+  SubscriptionCheckoutRequestDto,
+  SubscriptionEventDto,
+  SubscriptionInvoiceDto,
+  SubscriptionPaymentDto,
+  SubscriptionPlanDto,
+  SubscriptionPlanStatus,
+  SubscriptionPromotionDto,
+  TenantSubscriptionDto,
+  TenantSubscriptionUsageResponseDto,
+} from '../../backend/core-domain/dto/subscription.dto';
+import type {
+  BroadcastFpoAnnouncementRequestDto,
+  BroadcastFpoAnnouncementResponseDto,
+  CompleteReminderRequestDto,
+  CreateReminderScheduleRequestDto,
+  DeviceSubscriptionDto,
+  EnhancedNotificationsListResponseDto,
+  ListNotificationsQueryDto,
+  NotificationCategory,
+  OfflineSyncRequestDto,
+  OfflineSyncResponseDto,
+  RegisterDeviceSubscriptionRequestDto,
+  ReminderMutationResponseDto,
+  ReminderScheduleDto,
+  RemindersListResponseDto,
+  SnoozeReminderRequestDto,
+  UpdateNotificationPreferencesRequestDto,
+  UpdateReminderScheduleRequestDto,
+  UserNotificationPreferencesDto,
+} from '../../backend/core-domain/dto/notifications-reminders.dto';
+import type {
+  GetWeatherQueryDto,
+  HistoricalWeatherComparisonDto,
+  ResolvedFarmWeatherLocationDto,
+  UpdateWeatherPreferencesRequestDto,
+  WeatherDashboardResponseDto,
+  WeatherEntitlementSummaryDto,
+  WeatherLocationPreferenceDto,
+  WeatherProviderInfoDto,
+} from '../../backend/core-domain/dto/weather-climate.dto';
+import type { InAppNotificationDto } from '../../backend/core-domain/dto/buyer-marketplace.dto';
+import type {
+  AdminReviewFpoRegistrationRequestDto,
+  CreateCollectionCentreRequestDto,
+  CreateCollectionScheduleRequestDto,
+  CreateCollectiveProduceListingRequestDto,
+  CreateMemberAssetAssociationRequestDto,
+  CreateMemberFinancialAllocationRequestDto,
+  CreateOrUpdateFpoOrganisationRequestDto,
+  DecideGovernanceApprovalRequestDto,
+  FpoCertificationCoordinationDto,
+  FpoCollectionCentreDto,
+  FpoCollectionScheduleDto,
+  FpoCollectiveListingSummaryDto,
+  FpoDashboardFilterQuery,
+  FpoDocumentDto,
+  FpoGovernanceApprovalDto,
+  FpoInputProcurementDistributionDto,
+  FpoMemberAssetAssociationDto,
+  FpoMemberFinancialAllocationDto,
+  FpoMemberPersonalSummaryDto,
+  FpoMemberRecordDto,
+  FpoMembershipHistoryEventDto,
+  FpoOperationsDashboardDto,
+  FpoOrganisationProfileDto,
+  FpoProduceAggregationDto,
+  FpoReportExportDto,
+  InviteFpoMemberRequestDto,
+  JoinFpoRequestDto,
+  ManageFpoMemberRequestDto,
+  RecordInputProcurementDistributionRequestDto,
+  RecordProduceAggregationRequestDto,
+  RequestInventoryMovementOrAdjustmentRequestDto,
+  UpdateAssetAssociationStatusRequestDto,
+  UploadFpoDocumentRequestDto,
+} from '../../backend/core-domain/dto/fpo-management.dto';
 import {
   AddFarmStaffMemberRequestDto,
   AuthenticatedFarmerSessionResponseDto,
@@ -228,6 +351,104 @@ import {
   VerifiedTransporterDirectoryItemDto,
   VerifyTransporterDto,
 } from '../../backend/core-domain/dto/logistics-fulfilment.dto';
+import type {
+  CertificationApplicationDto,
+  CertificationCorrectiveActionDto,
+  CertificationDocumentDto,
+  CertificationInspectionDto,
+  CertificationOrganisationDto,
+  CertificationOrganisationEnquiryDto,
+  CertificationPreparationReportDto,
+  CreateCertificationApplicationRequestDto,
+  CreateCertificationInspectionRequestDto,
+  CreateCorrectiveActionRequestDto,
+  CreateFarmerGroupRequestDto,
+  CreateOrganicInputApplicationRequestDto,
+  CreateOrganisationEnquiryRequestDto,
+  DecideGroupMembershipDto,
+  FarmEvidenceRegisterSummaryDto,
+  FarmerGroupMembershipDto,
+  FarmerGroupProfileDto,
+  GovernmentSchemeDto,
+  OrganicCertificationDashboardDto,
+  OrganicCertificationProfileDto,
+  OrganicInputApplicationDto,
+  RequestGroupMembershipDto,
+  TransitionCertificationApplicationRequestDto,
+  UpdateCertificationInspectionRequestDto,
+  UpdateCorrectiveActionRequestDto,
+  UploadCertificationDocumentRequestDto,
+  UpsertCertificationOrganisationRequestDto,
+  UpsertFarmerSchemeApplicationRequestDto,
+  UpsertOrganicProfileRequestDto,
+} from '../../backend/core-domain/dto/organic-certification.dto';
+import type {
+  AdminCloseDisputeDto,
+  AdminDecideDisputeDto,
+  AdminDisputeSlaSummaryDto,
+  AdminEscalateDisputeDto,
+  AdminRequestDisputeInfoDto,
+  BuyerRespondDisputeRequestDto,
+  CreateDisputeRequestDto,
+  CreateReturnRequestDto,
+  DecideReturnRequestDto,
+  DisputeCategory,
+  DisputeDetailDto,
+  DisputeEventDto,
+  DisputeEvidenceDto,
+  DisputeMessageDto,
+  DisputeResolutionDto,
+  DisputeResolutionType,
+  DisputeSeverity,
+  DisputeStatus,
+  DisputeSummaryDto,
+  EvaluateOrderCancellationDto,
+  FarmerRespondDisputeRequestDto,
+  InspectReturnRequestDto,
+  OrderCancellationEligibilityDto,
+  ReturnDispositionAction,
+  ReturnInspectionStatus,
+  ReturnRequestDto,
+  ReturnRequestStatus,
+  ScheduleReturnPickupRequestDto,
+  TransporterReturnPickupDto,
+  UpdateReturnLogisticsRequestDto,
+  UploadDisputeEvidenceRequestDto,
+} from '../../backend/core-domain/dto/dispute-returns.dto';
+
+export type {
+  AdminCloseDisputeDto,
+  AdminDecideDisputeDto,
+  AdminDisputeSlaSummaryDto,
+  AdminEscalateDisputeDto,
+  AdminRequestDisputeInfoDto,
+  BuyerRespondDisputeRequestDto,
+  CreateDisputeRequestDto,
+  CreateReturnRequestDto,
+  DecideReturnRequestDto,
+  DisputeCategory,
+  DisputeDetailDto,
+  DisputeEventDto,
+  DisputeEvidenceDto,
+  DisputeMessageDto,
+  DisputeResolutionDto,
+  DisputeResolutionType,
+  DisputeSeverity,
+  DisputeStatus,
+  DisputeSummaryDto,
+  EvaluateOrderCancellationDto,
+  FarmerRespondDisputeRequestDto,
+  InspectReturnRequestDto,
+  OrderCancellationEligibilityDto,
+  ReturnDispositionAction,
+  ReturnInspectionStatus,
+  ReturnRequestDto,
+  ReturnRequestStatus,
+  ScheduleReturnPickupRequestDto,
+  TransporterReturnPickupDto,
+  UpdateReturnLogisticsRequestDto,
+  UploadDisputeEvidenceRequestDto,
+};
 
 export type {
   AdminLogisticsDashboardDto,
@@ -420,12 +641,16 @@ export class FarmerApiClientError extends Error {
   public readonly errorCode: string;
   public readonly title: string;
   public readonly farmerFriendlyMessage: string;
+  public readonly traceId?: string;
+  public readonly isTransient: boolean;
 
   constructor(params: {
     status: number;
     errorCode: string;
     title: string;
     farmerFriendlyMessage: string;
+    traceId?: string;
+    isTransient?: boolean;
   }) {
     super(params.farmerFriendlyMessage);
     this.name = 'FarmerApiClientError';
@@ -433,6 +658,8 @@ export class FarmerApiClientError extends Error {
     this.errorCode = params.errorCode;
     this.title = params.title;
     this.farmerFriendlyMessage = params.farmerFriendlyMessage;
+    this.traceId = params.traceId;
+    this.isTransient = Boolean(params.isTransient);
   }
 }
 
@@ -638,7 +865,41 @@ export function removePendingOfflineHarvest(
   }
 }
 
-async function parseApiResponse<T>(res: Response): Promise<T> {
+const RAW_SOCKET_OR_DB_RESET_PATTERN =
+  /read ECONNRESET|write EPIPE|ECONNRESET|ECONNREFUSED|ETIMEDOUT|Connection terminated|Client has encountered a connection error|socket hang up|cannot connect now|Failed to fetch|NetworkError/i;
+
+function localizedTransientConnectionMessage(
+  locale: SupportedFarmerLocale = 'en'
+): { readonly title: string; readonly detail: string } {
+  if (locale === 'hi') {
+    return {
+      title: 'अस्थायी कनेक्शन समस्या',
+      detail:
+        'सर्वर से कनेक्शन अस्थायी रूप से बाधित हुआ था। कृपया कुछ पल बाद पुनः प्रयास करें।',
+    };
+  }
+  if (locale === 'mr') {
+    return {
+      title: 'तात्पुरती संपर्क अडचण',
+      detail:
+        'सर्व्हरशी संपर्क तात्पुरता खंडित झाला होता. कृपया काही क्षणांनी पुन्हा प्रयत्न करा.',
+    };
+  }
+  return {
+    title: 'Temporary Connection Interruption',
+    detail:
+      'The connection to KrishiSetu was briefly interrupted. Please tap Retry in a moment.',
+  };
+}
+
+function generateClientTraceId(): string {
+  return `ks-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function parseApiResponse<T>(
+  res: Response,
+  locale: SupportedFarmerLocale = 'en'
+): Promise<T> {
   const text = await res.text();
   let body: Record<string, unknown> = {};
   let jsonParseFailed = false;
@@ -656,34 +917,61 @@ async function parseApiResponse<T>(res: Response): Promise<T> {
     }
   }
 
+  const traceId =
+    typeof body.traceId === 'string' && body.traceId.trim().length > 0
+      ? body.traceId.trim()
+      : undefined;
+
   if (!res.ok) {
-    const farmerFriendlyMessage =
+    const rawDetail =
       (typeof body.farmerFriendlyDetail === 'string' &&
         body.farmerFriendlyDetail) ||
       (typeof body.detail === 'string' && body.detail) ||
       'Unable to complete this action right now. Please check the information entered and try again.';
 
-    const title =
+    const rawTitle =
       (typeof body.title === 'string' && body.title) || 'Please Check Details';
-    const errorCode =
+    const rawErrorCode =
       (typeof body.errorCode === 'string' && body.errorCode) ||
       'ERR_API_REQUEST';
+
+    const isTransient =
+      res.status === 502 ||
+      res.status === 503 ||
+      res.status === 504 ||
+      rawErrorCode === 'ERR_TEMPORARY_CONNECTION_ERROR' ||
+      RAW_SOCKET_OR_DB_RESET_PATTERN.test(rawDetail);
+
+    const localized = localizedTransientConnectionMessage(locale);
+    const farmerFriendlyMessage = RAW_SOCKET_OR_DB_RESET_PATTERN.test(rawDetail)
+      ? localized.detail
+      : rawDetail;
+    const title = RAW_SOCKET_OR_DB_RESET_PATTERN.test(rawDetail)
+      ? localized.title
+      : rawTitle;
+    const errorCode = RAW_SOCKET_OR_DB_RESET_PATTERN.test(rawDetail)
+      ? 'ERR_TEMPORARY_CONNECTION_ERROR'
+      : rawErrorCode;
 
     throw new FarmerApiClientError({
       status: res.status,
       errorCode,
       title,
       farmerFriendlyMessage,
+      traceId,
+      isTransient,
     });
   }
 
   if (jsonParseFailed) {
+    const localized = localizedTransientConnectionMessage(locale);
     throw new FarmerApiClientError({
       status: res.status || 502,
       errorCode: 'ERR_INVALID_API_RESPONSE',
-      title: 'Temporary Connection Issue',
-      farmerFriendlyMessage:
-        'Received an unexpected response from the server. Please tap Refresh and try again.',
+      title: localized.title,
+      farmerFriendlyMessage: localized.detail,
+      traceId,
+      isTransient: true,
     });
   }
 
@@ -703,11 +991,69 @@ export class KrishiSetuApiClient {
       'x-tenant-id': session.tenantId,
       'x-user-id': session.userId,
       'x-locale': session.locale,
+      'x-trace-id': generateClientTraceId(),
     };
     if (session.sessionToken) {
       headers['Authorization'] = `Bearer ${session.sessionToken}`;
     }
     return headers;
+  }
+
+  /**
+   * Executes an idempotent read-only GET request with bounded exponential backoff
+   * on transient socket/network resets and 502/503/504 responses.
+   * Never used for state-changing or financial POST/PATCH/PUT/DELETE requests.
+   */
+  private async fetchReadOnlyWithRetry(
+    url: string,
+    headers: HeadersInit,
+    locale: SupportedFarmerLocale = 'en',
+    maxRetries = 2
+  ): Promise<Response> {
+    let attempt = 0;
+    let lastNetworkError: unknown = null;
+    while (attempt <= maxRetries) {
+      try {
+        const res = await fetch(url, {
+          method: 'GET',
+          headers,
+        });
+        const retryableStatus =
+          res.status === 502 || res.status === 503 || res.status === 504;
+        if (!retryableStatus || attempt === maxRetries) {
+          return res;
+        }
+      } catch (err) {
+        lastNetworkError = err;
+        if (attempt === maxRetries) {
+          const localized = localizedTransientConnectionMessage(locale);
+          throw new FarmerApiClientError({
+            status: 503,
+            errorCode: 'ERR_TEMPORARY_CONNECTION_ERROR',
+            title: localized.title,
+            farmerFriendlyMessage: localized.detail,
+            traceId: generateClientTraceId(),
+            isTransient: true,
+          });
+        }
+      }
+      attempt += 1;
+      const delayMs = attempt === 1 ? 250 : 600;
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, delayMs));
+    }
+    const localized = localizedTransientConnectionMessage(locale);
+    throw new FarmerApiClientError({
+      status: 503,
+      errorCode: 'ERR_TEMPORARY_CONNECTION_ERROR',
+      title: localized.title,
+      farmerFriendlyMessage:
+        lastNetworkError instanceof Error &&
+        !RAW_SOCKET_OR_DB_RESET_PATTERN.test(lastNetworkError.message)
+          ? lastNetworkError.message
+          : localized.detail,
+      traceId: generateClientTraceId(),
+      isTransient: true,
+    });
   }
 
   // ==========================================================================
@@ -755,15 +1101,20 @@ export class KrishiSetuApiClient {
       typeof sessionOrToken === 'string'
         ? locale
         : (sessionOrToken.locale ?? locale);
-    const res = await fetch(`${this.baseUrl}/api/v1/auth/session`, {
-      method: 'GET',
-      headers: {
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/auth/session`,
+      {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
         'x-locale': effectiveLocale,
+        'x-trace-id': generateClientTraceId(),
       },
-    });
-    return parseApiResponse<AuthenticatedFarmerSessionResponseDto>(res);
+      effectiveLocale
+    );
+    return parseApiResponse<AuthenticatedFarmerSessionResponseDto>(
+      res,
+      effectiveLocale
+    );
   }
 
   public async logoutSession(session: ActiveFarmerSession): Promise<{
@@ -923,11 +1274,15 @@ export class KrishiSetuApiClient {
   public async listFarms(
     session: ActiveFarmerSession
   ): Promise<PaginatedListResponse<FarmResponseDto>> {
-    const res = await fetch(`${this.baseUrl}/api/v1/farms?page=1&pageSize=50`, {
-      method: 'GET',
-      headers: this.buildHeaders(session),
-    });
-    return parseApiResponse<PaginatedListResponse<FarmResponseDto>>(res);
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/farms?page=1&pageSize=50`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    return parseApiResponse<PaginatedListResponse<FarmResponseDto>>(
+      res,
+      session.locale
+    );
   }
 
   public async getFarm(
@@ -988,11 +1343,15 @@ export class KrishiSetuApiClient {
     const query = farmId
       ? `?farmId=${encodeURIComponent(farmId)}&page=1&pageSize=50`
       : '?page=1&pageSize=50';
-    const res = await fetch(`${this.baseUrl}/api/v1/parcels${query}`, {
-      method: 'GET',
-      headers: this.buildHeaders(session),
-    });
-    return parseApiResponse<PaginatedListResponse<LandParcelResponseDto>>(res);
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/parcels${query}`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    return parseApiResponse<PaginatedListResponse<LandParcelResponseDto>>(
+      res,
+      session.locale
+    );
   }
 
   public async getParcel(
@@ -1079,14 +1438,15 @@ export class KrishiSetuApiClient {
     const params = new URLSearchParams({ page: '1', pageSize: '50' });
     if (filters?.farmId) params.set('farmId', filters.farmId);
     if (filters?.parcelId) params.set('parcelId', filters.parcelId);
-    const res = await fetch(
+    const res = await this.fetchReadOnlyWithRetry(
       `${this.baseUrl}/api/v1/plots?${params.toString()}`,
-      {
-        method: 'GET',
-        headers: this.buildHeaders(session),
-      }
+      this.buildHeaders(session),
+      session.locale
     );
-    return parseApiResponse<PaginatedListResponse<PlotResponseDto>>(res);
+    return parseApiResponse<PaginatedListResponse<PlotResponseDto>>(
+      res,
+      session.locale
+    );
   }
 
   public async createPlot(
@@ -1145,14 +1505,15 @@ export class KrishiSetuApiClient {
     if (filters?.plotId) params.set('plotId', filters.plotId);
     if (filters?.status) params.set('status', filters.status);
 
-    const res = await fetch(
+    const res = await this.fetchReadOnlyWithRetry(
       `${this.baseUrl}/api/v1/crop-cycles?${params.toString()}`,
-      {
-        method: 'GET',
-        headers: this.buildHeaders(session),
-      }
+      this.buildHeaders(session),
+      session.locale
     );
-    return parseApiResponse<PaginatedListResponse<CropCycleResponseDto>>(res);
+    return parseApiResponse<PaginatedListResponse<CropCycleResponseDto>>(
+      res,
+      session.locale
+    );
   }
 
   public async getCropCycle(
@@ -1248,14 +1609,15 @@ export class KrishiSetuApiClient {
     if (filters?.fromDate) params.set('fromDate', filters.fromDate);
     if (filters?.toDate) params.set('toDate', filters.toDate);
 
-    const res = await fetch(
+    const res = await this.fetchReadOnlyWithRetry(
       `${this.baseUrl}/api/v1/activities?${params.toString()}`,
-      {
-        method: 'GET',
-        headers: this.buildHeaders(session),
-      }
+      this.buildHeaders(session),
+      session.locale
     );
-    return parseApiResponse<PaginatedListResponse<FarmActivityResponseDto>>(res);
+    return parseApiResponse<PaginatedListResponse<FarmActivityResponseDto>>(
+      res,
+      session.locale
+    );
   }
 
   public async recordActivity(
@@ -1373,11 +1735,15 @@ export class KrishiSetuApiClient {
   public async getActivityMediaPolicy(
     session: ActiveFarmerSession
   ): Promise<ActivityMediaUploadPolicyResponseDto> {
-    const res = await fetch(`${this.baseUrl}/api/v1/activities/media-policy`, {
-      method: 'GET',
-      headers: this.buildHeaders(session),
-    });
-    return parseApiResponse<ActivityMediaUploadPolicyResponseDto>(res);
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/activities/media-policy`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    return parseApiResponse<ActivityMediaUploadPolicyResponseDto>(
+      res,
+      session.locale
+    );
   }
 
   public async uploadActivityPhoto(
@@ -1694,15 +2060,14 @@ export class KrishiSetuApiClient {
     if (filters?.fromDate) params.set('fromDate', filters.fromDate);
     if (filters?.toDate) params.set('toDate', filters.toDate);
 
-    const res = await fetch(
+    const res = await this.fetchReadOnlyWithRetry(
       `${this.baseUrl}/api/v1/harvests?${params.toString()}`,
-      {
-        method: 'GET',
-        headers: this.buildHeaders(session),
-      }
+      this.buildHeaders(session),
+      session.locale
     );
     return parseApiResponse<PaginatedListResponse<HarvestRecordResponseDto>>(
-      res
+      res,
+      session.locale
     );
   }
 
@@ -1755,14 +2120,15 @@ export class KrishiSetuApiClient {
     if (filters?.storageType) params.set('storageType', filters.storageType);
     if (filters?.qualityGrade) params.set('qualityGrade', filters.qualityGrade);
 
-    const res = await fetch(
+    const res = await this.fetchReadOnlyWithRetry(
       `${this.baseUrl}/api/v1/produce-lots?${params.toString()}`,
-      {
-        method: 'GET',
-        headers: this.buildHeaders(session),
-      }
+      this.buildHeaders(session),
+      session.locale
     );
-    return parseApiResponse<PaginatedListResponse<ProduceLotResponseDto>>(res);
+    return parseApiResponse<PaginatedListResponse<ProduceLotResponseDto>>(
+      res,
+      session.locale
+    );
   }
 
   public async getProduceLot(
@@ -1845,14 +2211,12 @@ export class KrishiSetuApiClient {
     if (filters?.cropCycleId) params.set('cropCycleId', filters.cropCycleId);
     const queryStr = params.toString() ? `?${params.toString()}` : '';
 
-    const res = await fetch(
+    const res = await this.fetchReadOnlyWithRetry(
       `${this.baseUrl}/api/v1/produce-inventory/overview${queryStr}`,
-      {
-        method: 'GET',
-        headers: this.buildHeaders(session),
-      }
+      this.buildHeaders(session),
+      session.locale
     );
-    return parseApiResponse<ProduceInventoryOverviewDto>(res);
+    return parseApiResponse<ProduceInventoryOverviewDto>(res, session.locale);
   }
 
   // ==========================================================================
@@ -1863,14 +2227,12 @@ export class KrishiSetuApiClient {
     farmId?: string
   ): Promise<readonly EligibleProduceLotForListingDto[]> {
     const queryStr = farmId ? `?farmId=${encodeURIComponent(farmId)}` : '';
-    const res = await fetch(
+    const res = await this.fetchReadOnlyWithRetry(
       `${this.baseUrl}/api/v1/marketplace/eligible-produce-lots${queryStr}`,
-      {
-        method: 'GET',
-        headers: this.buildHeaders(session),
-      }
+      this.buildHeaders(session),
+      session.locale
     );
-    const data = await parseApiResponse<unknown>(res);
+    const data = await parseApiResponse<unknown>(res, session.locale);
     if (Array.isArray(data)) {
       return data as readonly EligibleProduceLotForListingDto[];
     }
@@ -1898,14 +2260,15 @@ export class KrishiSetuApiClient {
     if (filters?.offset !== undefined) params.set('offset', String(filters.offset));
     const queryStr = params.toString() ? `?${params.toString()}` : '';
 
-    const res = await fetch(
+    const res = await this.fetchReadOnlyWithRetry(
       `${this.baseUrl}/api/v1/marketplace/listings${queryStr}`,
-      {
-        method: 'GET',
-        headers: this.buildHeaders(session),
-      }
+      this.buildHeaders(session),
+      session.locale
     );
-    const data = await parseApiResponse<MarketplaceDashboardResponseDto>(res);
+    const data = await parseApiResponse<MarketplaceDashboardResponseDto>(
+      res,
+      session.locale
+    );
     return {
       ...data,
       items: Array.isArray(data?.items) ? data.items : [],
@@ -2695,17 +3058,58 @@ export class KrishiSetuApiClient {
   }
 
   public async listNotifications(
-    session: ActiveFarmerSession
-  ): Promise<NotificationsListResponseDto> {
-    const res = await fetch(`${this.baseUrl}/api/v1/notifications`, {
-      method: 'GET',
-      headers: this.buildHeaders(session),
-    });
-    const data = await parseApiResponse<NotificationsListResponseDto>(res);
+    session: ActiveFarmerSession,
+    filters?: ListNotificationsQueryDto
+  ): Promise<EnhancedNotificationsListResponseDto> {
+    const params = new URLSearchParams();
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.priority) params.set('priority', filters.priority);
+    if (typeof filters?.isRead === 'boolean') {
+      params.set('isRead', String(filters.isRead));
+    }
+    if (filters?.includeArchived) params.set('includeArchived', 'true');
+    if (filters?.search && filters.search.trim()) {
+      params.set('search', filters.search.trim());
+    }
+    if (filters?.limit !== undefined) params.set('limit', String(filters.limit));
+    if (filters?.offset !== undefined) params.set('offset', String(filters.offset));
+    if (filters?.adminScopeAllTenantUsers) {
+      params.set('adminScopeAllTenantUsers', 'true');
+    }
+    const queryStr = params.toString() ? `?${params.toString()}` : '';
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/notifications${queryStr}`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    const data = await parseApiResponse<EnhancedNotificationsListResponseDto>(
+      res,
+      session.locale
+    );
     return {
       ...data,
       items: Array.isArray(data?.items) ? data.items : [],
+      unreadCount: typeof data?.unreadCount === 'number' ? data.unreadCount : 0,
+      totalCount: typeof data?.totalCount === 'number' ? data.totalCount : 0,
+      overdueRemindersCount:
+        typeof data?.overdueRemindersCount === 'number'
+          ? data.overdueRemindersCount
+          : 0,
+      unreadByCategory: data?.unreadByCategory ?? {},
+      serverTimeIso: data?.serverTimeIso ?? new Date().toISOString(),
     };
+  }
+
+  public async getNotificationById(
+    session: ActiveFarmerSession,
+    notificationId: string
+  ): Promise<InAppNotificationDto> {
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/notifications/${notificationId}`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    return parseApiResponse<InAppNotificationDto>(res, session.locale);
   }
 
   public async markNotificationRead(
@@ -2719,17 +3123,320 @@ export class KrishiSetuApiClient {
         headers: this.buildHeaders(session),
       }
     );
-    return parseApiResponse(res);
+    return parseApiResponse(res, session.locale);
   }
 
   public async markAllNotificationsRead(
-    session: ActiveFarmerSession
+    session: ActiveFarmerSession,
+    category?: NotificationCategory
   ): Promise<{ readonly markedCount: number }> {
     const res = await fetch(`${this.baseUrl}/api/v1/notifications/read-all`, {
       method: 'POST',
       headers: this.buildHeaders(session),
+      body: JSON.stringify(category ? { category } : {}),
     });
-    return parseApiResponse(res);
+    return parseApiResponse(res, session.locale);
+  }
+
+  // ==========================================================================
+  // GC-19: NOTIFICATION PREFERENCES, PWA DEVICES, FPO ANNOUNCEMENTS & REMINDERS
+  // ==========================================================================
+  public async getNotificationPreferences(
+    session: ActiveFarmerSession
+  ): Promise<UserNotificationPreferencesDto> {
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/notifications/preferences`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    return parseApiResponse<UserNotificationPreferencesDto>(res, session.locale);
+  }
+
+  public async updateNotificationPreferences(
+    session: ActiveFarmerSession,
+    dto: UpdateNotificationPreferencesRequestDto
+  ): Promise<UserNotificationPreferencesDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/notifications/preferences`, {
+      method: 'PATCH',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<UserNotificationPreferencesDto>(res, session.locale);
+  }
+
+  public async listNotificationDeviceSubscriptions(
+    session: ActiveFarmerSession
+  ): Promise<readonly DeviceSubscriptionDto[]> {
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/notifications/device-subscriptions`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    const data = await parseApiResponse<
+      readonly DeviceSubscriptionDto[] | { readonly items?: readonly DeviceSubscriptionDto[] }
+    >(res, session.locale);
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === 'object' && 'items' in data && Array.isArray(data.items)) {
+      return data.items;
+    }
+    return [];
+  }
+
+  public async registerNotificationDeviceSubscription(
+    session: ActiveFarmerSession,
+    dto: RegisterDeviceSubscriptionRequestDto
+  ): Promise<DeviceSubscriptionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/notifications/device-subscriptions`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<DeviceSubscriptionDto>(res, session.locale);
+  }
+
+  public async revokeNotificationDeviceSubscription(
+    session: ActiveFarmerSession,
+    subscriptionId: string
+  ): Promise<{ readonly revoked: true }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/notifications/device-subscriptions/${subscriptionId}`,
+      {
+        method: 'DELETE',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<{ readonly revoked: true }>(res, session.locale);
+  }
+
+  public async broadcastFpoAnnouncement(
+    session: ActiveFarmerSession,
+    dto: BroadcastFpoAnnouncementRequestDto
+  ): Promise<BroadcastFpoAnnouncementResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/notifications/announcements`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<BroadcastFpoAnnouncementResponseDto>(
+      res,
+      session.locale
+    );
+  }
+
+  public async listReminders(
+    session: ActiveFarmerSession,
+    filters?: {
+      readonly status?: string;
+      readonly category?: NotificationCategory;
+      readonly farmId?: string;
+      readonly overdueOnly?: boolean;
+      readonly dateFrom?: string;
+      readonly dateTo?: string;
+    }
+  ): Promise<RemindersListResponseDto> {
+    const params = new URLSearchParams();
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.farmId) params.set('farmId', filters.farmId);
+    if (filters?.overdueOnly) params.set('overdueOnly', 'true');
+    if (filters?.dateFrom) params.set('dateFrom', filters.dateFrom);
+    if (filters?.dateTo) params.set('dateTo', filters.dateTo);
+    const queryStr = params.toString() ? `?${params.toString()}` : '';
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/reminders${queryStr}`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    const data = await parseApiResponse<RemindersListResponseDto>(
+      res,
+      session.locale
+    );
+    return {
+      ...data,
+      items: Array.isArray(data?.items) ? data.items : [],
+    };
+  }
+
+  public async createReminder(
+    session: ActiveFarmerSession,
+    dto: CreateReminderScheduleRequestDto
+  ): Promise<ReminderMutationResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/reminders`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<ReminderMutationResponseDto>(res, session.locale);
+  }
+
+  public async updateReminder(
+    session: ActiveFarmerSession,
+    reminderId: string,
+    dto: UpdateReminderScheduleRequestDto
+  ): Promise<ReminderScheduleDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/reminders/${reminderId}`, {
+      method: 'PATCH',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<ReminderScheduleDto>(res, session.locale);
+  }
+
+  public async deleteReminder(
+    session: ActiveFarmerSession,
+    reminderId: string
+  ): Promise<{ readonly deleted: true }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/reminders/${reminderId}`, {
+      method: 'DELETE',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<{ readonly deleted: true }>(res, session.locale);
+  }
+
+  public async snoozeReminder(
+    session: ActiveFarmerSession,
+    reminderId: string,
+    dto: SnoozeReminderRequestDto
+  ): Promise<ReminderScheduleDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/reminders/${reminderId}/snooze`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<ReminderScheduleDto>(res, session.locale);
+  }
+
+  public async completeReminder(
+    session: ActiveFarmerSession,
+    reminderId: string,
+    dto: CompleteReminderRequestDto = {}
+  ): Promise<ReminderMutationResponseDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/reminders/${reminderId}/complete`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<ReminderMutationResponseDto>(res, session.locale);
+  }
+
+  public async syncOfflineReminderOperations(
+    session: ActiveFarmerSession,
+    dto: OfflineSyncRequestDto
+  ): Promise<OfflineSyncResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/reminders/offline-sync`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<OfflineSyncResponseDto>(res, session.locale);
+  }
+
+  // ==========================================================================
+  // GC-20: WEATHER & CLIMATE INTELLIGENCE API METHODS
+  // ==========================================================================
+  private buildWeatherQueryString(
+    query?: GetWeatherQueryDto & {
+      readonly startDate?: string;
+      readonly endDate?: string;
+    }
+  ): string {
+    if (!query) return '';
+    const params = new URLSearchParams();
+    if (query.farmId) params.set('farmId', query.farmId);
+    if (query.plotId) params.set('plotId', query.plotId);
+    if (query.useManualLocation) params.set('useManualLocation', 'true');
+    if (query.forceRefresh) params.set('forceRefresh', 'true');
+    if (query.includeHistorical) params.set('includeHistorical', 'true');
+    if (query.startDate) params.set('startDate', query.startDate);
+    if (query.endDate) params.set('endDate', query.endDate);
+    const str = params.toString();
+    return str ? `?${str}` : '';
+  }
+
+  public async getWeatherDashboard(
+    session: ActiveFarmerSession,
+    query?: GetWeatherQueryDto
+  ): Promise<WeatherDashboardResponseDto> {
+    const qs = this.buildWeatherQueryString(query);
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/weather/dashboard${qs}`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    return parseApiResponse<WeatherDashboardResponseDto>(res, session.locale);
+  }
+
+  public async getHistoricalWeather(
+    session: ActiveFarmerSession,
+    query?: GetWeatherQueryDto & {
+      readonly startDate?: string;
+      readonly endDate?: string;
+    }
+  ): Promise<{
+    readonly location: ResolvedFarmWeatherLocationDto;
+    readonly entitlement: WeatherEntitlementSummaryDto;
+    readonly historical: HistoricalWeatherComparisonDto;
+  }> {
+    const qs = this.buildWeatherQueryString(query);
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/weather/historical${qs}`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    return parseApiResponse<{
+      readonly location: ResolvedFarmWeatherLocationDto;
+      readonly entitlement: WeatherEntitlementSummaryDto;
+      readonly historical: HistoricalWeatherComparisonDto;
+    }>(res, session.locale);
+  }
+
+  public async getWeatherPreferences(
+    session: ActiveFarmerSession
+  ): Promise<WeatherLocationPreferenceDto> {
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/weather/preferences`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    return parseApiResponse<WeatherLocationPreferenceDto>(res, session.locale);
+  }
+
+  public async updateWeatherPreferences(
+    session: ActiveFarmerSession,
+    dto: UpdateWeatherPreferencesRequestDto
+  ): Promise<WeatherLocationPreferenceDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/weather/preferences`, {
+      method: 'PATCH',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<WeatherLocationPreferenceDto>(res, session.locale);
+  }
+
+  public async listWeatherProviders(
+    session: ActiveFarmerSession
+  ): Promise<readonly WeatherProviderInfoDto[]> {
+    const res = await this.fetchReadOnlyWithRetry(
+      `${this.baseUrl}/api/v1/weather/providers`,
+      this.buildHeaders(session),
+      session.locale
+    );
+    return parseApiResponse<readonly WeatherProviderInfoDto[]>(
+      res,
+      session.locale
+    );
   }
 
   // ==========================================================================
@@ -4364,6 +5071,2230 @@ export class KrishiSetuApiClient {
       readonly totalCount: number;
     }>(res);
   }
+
+  // ==========================================================================
+  // GC-14: ORGANIC CERTIFICATION, FARM EVIDENCE & GOVERNMENT SCHEMES
+  // ==========================================================================
+  public async getOrganicCertificationDashboard(
+    session: ActiveFarmerSession
+  ): Promise<OrganicCertificationDashboardDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/dashboard`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<OrganicCertificationDashboardDto>(res);
+  }
+
+  public async listCertificationOrganisations(
+    session: ActiveFarmerSession,
+    filters?: {
+      readonly scheme?: string;
+      readonly state?: string;
+      readonly district?: string;
+      readonly crop?: string;
+      readonly organisationType?: string;
+      readonly includeUnverifiedForAdmin?: boolean;
+    }
+  ): Promise<readonly CertificationOrganisationDto[]> {
+    const params = new URLSearchParams();
+    if (filters?.scheme) params.set('scheme', filters.scheme);
+    if (filters?.state) params.set('state', filters.state);
+    if (filters?.district) params.set('district', filters.district);
+    if (filters?.crop) params.set('crop', filters.crop);
+    if (filters?.organisationType)
+      params.set('organisationType', filters.organisationType);
+    if (filters?.includeUnverifiedForAdmin)
+      params.set('includeUnverifiedForAdmin', 'true');
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/organisations${qs}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<readonly CertificationOrganisationDto[]>(res);
+  }
+
+  public async adminUpsertCertificationOrganisation(
+    session: ActiveFarmerSession,
+    dto: UpsertCertificationOrganisationRequestDto
+  ): Promise<CertificationOrganisationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/admin/organisations`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CertificationOrganisationDto>(res);
+  }
+
+  public async createCertificationOrganisationEnquiry(
+    session: ActiveFarmerSession,
+    dto: CreateOrganisationEnquiryRequestDto
+  ): Promise<CertificationOrganisationEnquiryDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/enquiries`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CertificationOrganisationEnquiryDto>(res);
+  }
+
+  public async listFarmerGroups(
+    session: ActiveFarmerSession,
+    filters?: {
+      readonly state?: string;
+      readonly district?: string;
+      readonly onlyMine?: boolean;
+    }
+  ): Promise<readonly FarmerGroupProfileDto[]> {
+    const params = new URLSearchParams();
+    if (filters?.state) params.set('state', filters.state);
+    if (filters?.district) params.set('district', filters.district);
+    if (filters?.onlyMine) params.set('onlyMine', 'true');
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/groups${qs}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<readonly FarmerGroupProfileDto[]>(res);
+  }
+
+  public async createFarmerGroup(
+    session: ActiveFarmerSession,
+    dto: CreateFarmerGroupRequestDto
+  ): Promise<FarmerGroupProfileDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/groups`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FarmerGroupProfileDto>(res);
+  }
+
+  public async requestFarmerGroupMembership(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: RequestGroupMembershipDto
+  ): Promise<FarmerGroupMembershipDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/groups/${groupId}/membership-requests`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FarmerGroupMembershipDto>(res);
+  }
+
+  public async listFarmerGroupMembers(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<readonly FarmerGroupMembershipDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/groups/${groupId}/members`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<readonly FarmerGroupMembershipDto[]>(res);
+  }
+
+  public async decideFarmerGroupMembership(
+    session: ActiveFarmerSession,
+    groupId: string,
+    membershipId: string,
+    dto: DecideGroupMembershipDto
+  ): Promise<FarmerGroupMembershipDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/groups/${groupId}/members/${membershipId}`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FarmerGroupMembershipDto>(res);
+  }
+
+  public async upsertOrganicCertificationProfile(
+    session: ActiveFarmerSession,
+    dto: UpsertOrganicProfileRequestDto
+  ): Promise<OrganicCertificationProfileDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/profiles`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<OrganicCertificationProfileDto>(res);
+  }
+
+  public async getFarmEvidenceRegister(
+    session: ActiveFarmerSession,
+    farmId?: string
+  ): Promise<FarmEvidenceRegisterSummaryDto> {
+    const qs = farmId ? `?farmId=${encodeURIComponent(farmId)}` : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/evidence-register${qs}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FarmEvidenceRegisterSummaryDto>(res);
+  }
+
+  public async listOrganicInputs(
+    session: ActiveFarmerSession,
+    farmId?: string
+  ): Promise<readonly OrganicInputApplicationDto[]> {
+    const qs = farmId ? `?farmId=${encodeURIComponent(farmId)}` : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/inputs${qs}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<readonly OrganicInputApplicationDto[]>(res);
+  }
+
+  public async createOrganicInput(
+    session: ActiveFarmerSession,
+    dto: CreateOrganicInputApplicationRequestDto
+  ): Promise<OrganicInputApplicationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/inputs`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<OrganicInputApplicationDto>(res);
+  }
+
+  public async listCertificationApplications(
+    session: ActiveFarmerSession,
+    adminAll = false
+  ): Promise<readonly CertificationApplicationDto[]> {
+    const qs = adminAll ? '?adminAll=true' : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/applications${qs}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<readonly CertificationApplicationDto[]>(res);
+  }
+
+  public async createCertificationApplication(
+    session: ActiveFarmerSession,
+    dto: CreateCertificationApplicationRequestDto
+  ): Promise<CertificationApplicationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/applications`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CertificationApplicationDto>(res);
+  }
+
+  public async transitionCertificationApplicationStatus(
+    session: ActiveFarmerSession,
+    applicationId: string,
+    dto: TransitionCertificationApplicationRequestDto
+  ): Promise<CertificationApplicationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/applications/${applicationId}/status`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CertificationApplicationDto>(res);
+  }
+
+  public async getCertificationPreparationReport(
+    session: ActiveFarmerSession,
+    applicationId: string
+  ): Promise<CertificationPreparationReportDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/applications/${applicationId}/evidence-report`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<CertificationPreparationReportDto>(res);
+  }
+
+  public async downloadCertificationPreparationReportHtml(
+    session: ActiveFarmerSession,
+    applicationId: string
+  ): Promise<string> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/applications/${applicationId}/evidence-report/export`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    if (!res.ok) {
+      await parseApiResponse<never>(res);
+    }
+    return res.text();
+  }
+
+  public async uploadCertificationDocument(
+    session: ActiveFarmerSession,
+    dto: UploadCertificationDocumentRequestDto
+  ): Promise<CertificationDocumentDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/documents`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CertificationDocumentDto>(res);
+  }
+
+  public async downloadCertificationDocumentBlob(
+    session: ActiveFarmerSession,
+    documentId: string
+  ): Promise<Blob> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/documents/${documentId}/download`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    if (!res.ok) {
+      await parseApiResponse<never>(res);
+    }
+    return res.blob();
+  }
+
+  public async createCertificationInspection(
+    session: ActiveFarmerSession,
+    dto: CreateCertificationInspectionRequestDto
+  ): Promise<CertificationInspectionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/inspections`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CertificationInspectionDto>(res);
+  }
+
+  public async updateCertificationInspection(
+    session: ActiveFarmerSession,
+    inspectionId: string,
+    dto: UpdateCertificationInspectionRequestDto
+  ): Promise<CertificationInspectionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/inspections/${inspectionId}`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CertificationInspectionDto>(res);
+  }
+
+  public async createCertificationCorrectiveAction(
+    session: ActiveFarmerSession,
+    dto: CreateCorrectiveActionRequestDto
+  ): Promise<CertificationCorrectiveActionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/corrective-actions`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CertificationCorrectiveActionDto>(res);
+  }
+
+  public async updateCertificationCorrectiveAction(
+    session: ActiveFarmerSession,
+    actionId: string,
+    dto: UpdateCorrectiveActionRequestDto
+  ): Promise<CertificationCorrectiveActionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/corrective-actions/${actionId}`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<CertificationCorrectiveActionDto>(res);
+  }
+
+  public async listGovernmentSchemes(
+    session: ActiveFarmerSession,
+    filters?: { readonly state?: string; readonly certificationScheme?: string }
+  ): Promise<readonly GovernmentSchemeDto[]> {
+    const params = new URLSearchParams();
+    if (filters?.state) params.set('state', filters.state);
+    if (filters?.certificationScheme)
+      params.set('certificationScheme', filters.certificationScheme);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/schemes${qs}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<readonly GovernmentSchemeDto[]>(res);
+  }
+
+  public async trackGovernmentScheme(
+    session: ActiveFarmerSession,
+    dto: UpsertFarmerSchemeApplicationRequestDto
+  ): Promise<GovernmentSchemeDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/schemes/track`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<GovernmentSchemeDto>(res);
+  }
+
+  public async evaluateCertificationReminders(
+    session: ActiveFarmerSession
+  ): Promise<{
+    readonly notificationsGenerated: number;
+    readonly summary: readonly string[];
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/organic-certification/reminders/evaluate`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  // ==========================================================================
+  // GC-15: AGRICULTURAL INPUTS MARKETPLACE API CLIENT
+  // ==========================================================================
+
+  public async listAgriInputCategories(
+    includeInactive = false
+  ): Promise<readonly AgriInputCategoryDto[]> {
+    const qs = includeInactive ? '?includeInactive=true' : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/categories${qs}`, {
+      method: 'GET',
+    });
+    return parseApiResponse<readonly AgriInputCategoryDto[]>(res);
+  }
+
+  public async discoverAgriInputProducts(filters?: {
+    categoryCode?: string;
+    search?: string;
+    stateCode?: string;
+    sellerType?: string;
+    pgsStatus?: string;
+    npopStatus?: string;
+    inStockOnly?: boolean;
+  }): Promise<readonly AgriInputProductDto[]> {
+    const params = new URLSearchParams();
+    if (filters?.categoryCode) params.set('categoryCode', filters.categoryCode);
+    if (filters?.search) params.set('search', filters.search);
+    if (filters?.stateCode) params.set('stateCode', filters.stateCode);
+    if (filters?.sellerType) params.set('sellerType', filters.sellerType);
+    if (filters?.pgsStatus) params.set('pgsStatus', filters.pgsStatus);
+    if (filters?.npopStatus) params.set('npopStatus', filters.npopStatus);
+    if (filters?.inStockOnly) params.set('inStockOnly', 'true');
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/products${qs}`, {
+      method: 'GET',
+    });
+    return parseApiResponse<readonly AgriInputProductDto[]>(res);
+  }
+
+  public async getAgriInputProductDetail(
+    session: ActiveFarmerSession,
+    productId: string
+  ): Promise<AgriInputProductDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/products/${productId}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<AgriInputProductDto>(res);
+  }
+
+  public async getAgriInputCart(
+    session: ActiveFarmerSession
+  ): Promise<AgriInputCartSummaryDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/cart`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<AgriInputCartSummaryDto>(res);
+  }
+
+  public async upsertAgriInputCartItem(
+    session: ActiveFarmerSession,
+    dto: { productId: string; quantityPacks: number; notes?: string }
+  ): Promise<AgriInputCartSummaryDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/cart/items`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AgriInputCartSummaryDto>(res);
+  }
+
+  public async removeAgriInputCartItem(
+    session: ActiveFarmerSession,
+    productId: string
+  ): Promise<AgriInputCartSummaryDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/cart/items/${productId}`, {
+      method: 'DELETE',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<AgriInputCartSummaryDto>(res);
+  }
+
+  public async checkoutAgriInputOrder(
+    session: ActiveFarmerSession,
+    dto: CheckoutInputOrderRequestDto
+  ): Promise<readonly AgriInputOrderSummaryDto[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/orders/checkout`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<readonly AgriInputOrderSummaryDto[]>(res);
+  }
+
+  public async listAgriInputOrders(
+    session: ActiveFarmerSession,
+    roleScope: 'BUYER' | 'SELLER' | 'ALL' = 'ALL'
+  ): Promise<readonly AgriInputOrderSummaryDto[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/orders?roleScope=${roleScope}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<readonly AgriInputOrderSummaryDto[]>(res);
+  }
+
+  public async updateAgriInputOrderStatus(
+    session: ActiveFarmerSession,
+    orderId: string,
+    targetStatus: 'PROCESSING' | 'READY_FOR_PICKUP' | 'DISPATCHED' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED',
+    reason?: string
+  ): Promise<AgriInputOrderSummaryDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/orders/${orderId}/status`, {
+      method: 'PATCH',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify({ targetStatus, reason }),
+    });
+    return parseApiResponse<AgriInputOrderSummaryDto>(res);
+  }
+
+  public async recordOrganicApplicationFromInputOrder(
+    session: ActiveFarmerSession,
+    orderId: string,
+    dto: RecordOrganicApplicationFromOrderRequestDto
+  ): Promise<OrganicInputApplicationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/orders/${orderId}/record-organic-application`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<OrganicInputApplicationDto>(res);
+  }
+
+  public async getMyAgriInputSellerProfile(
+    session: ActiveFarmerSession
+  ): Promise<AgriInputSellerProfileDto | null> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/seller/profile`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    const parsed = await parseApiResponse<Partial<AgriInputSellerProfileDto> | null>(res);
+    return parsed && typeof parsed === 'object' && typeof parsed.id === 'string'
+      ? (parsed as AgriInputSellerProfileDto)
+      : null;
+  }
+
+  public async upsertAgriInputSellerProfile(
+    session: ActiveFarmerSession,
+    dto: UpsertSellerProfileRequestDto
+  ): Promise<AgriInputSellerProfileDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/seller/profile`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AgriInputSellerProfileDto>(res);
+  }
+
+  public async addAgriInputSellerLicence(
+    session: ActiveFarmerSession,
+    dto: AddSellerLicenceRequestDto
+  ): Promise<AgriInputSellerLicenceDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/seller/licences`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AgriInputSellerLicenceDto>(res);
+  }
+
+  public async submitAgriInputSellerForVerification(
+    session: ActiveFarmerSession,
+    sellerProfileId: string
+  ): Promise<AgriInputSellerProfileDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/seller/${sellerProfileId}/submit`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<AgriInputSellerProfileDto>(res);
+  }
+
+  public async uploadAgriInputDocument(
+    session: ActiveFarmerSession,
+    dto: UploadAgriInputDocumentRequestDto
+  ): Promise<AgriInputDocumentDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/documents`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AgriInputDocumentDto>(res);
+  }
+
+  public async listMyAgriInputProducts(
+    session: ActiveFarmerSession
+  ): Promise<readonly AgriInputProductDto[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/seller/products`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<readonly AgriInputProductDto[]>(res);
+  }
+
+  public async upsertAgriInputProduct(
+    session: ActiveFarmerSession,
+    dto: UpsertAgriInputProductRequestDto
+  ): Promise<AgriInputProductDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/seller/products`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AgriInputProductDto>(res);
+  }
+
+  public async updateAgriInputProductLifecycle(
+    session: ActiveFarmerSession,
+    productId: string,
+    dto: UpdateProductLifecycleRequestDto
+  ): Promise<AgriInputProductDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/seller/products/${productId}/lifecycle`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<AgriInputProductDto>(res);
+  }
+
+  public async listAgriInputBulkRfqs(
+    session: ActiveFarmerSession
+  ): Promise<readonly AgriInputBulkRfqDto[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/bulk-rfqs`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<readonly AgriInputBulkRfqDto[]>(res);
+  }
+
+  public async createAgriInputBulkRfq(
+    session: ActiveFarmerSession,
+    dto: CreateBulkRfqRequestDto
+  ): Promise<AgriInputBulkRfqDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/bulk-rfqs`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AgriInputBulkRfqDto>(res);
+  }
+
+  public async submitAgriInputBulkQuotation(
+    session: ActiveFarmerSession,
+    bulkRfqId: string,
+    dto: SubmitBulkQuotationRequestDto
+  ): Promise<AgriInputBulkQuotationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/bulk-rfqs/${bulkRfqId}/quotations`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<AgriInputBulkQuotationDto>(res);
+  }
+
+  public async counterAgriInputBulkQuotation(
+    session: ActiveFarmerSession,
+    quotationId: string,
+    dto: CounterBulkQuotationRequestDto
+  ): Promise<AgriInputBulkQuotationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/bulk-quotations/${quotationId}/counter`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<AgriInputBulkQuotationDto>(res);
+  }
+
+  public async acceptAgriInputBulkQuotation(
+    session: ActiveFarmerSession,
+    quotationId: string
+  ): Promise<AgriInputOrderSummaryDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/bulk-quotations/${quotationId}/accept`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<AgriInputOrderSummaryDto>(res);
+  }
+
+  public async listAgriInputComplaints(
+    session: ActiveFarmerSession
+  ): Promise<readonly AgriInputComplaintDto[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/complaints`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<readonly AgriInputComplaintDto[]>(res);
+  }
+
+  public async createAgriInputComplaint(
+    session: ActiveFarmerSession,
+    dto: CreateProductComplaintRequestDto
+  ): Promise<AgriInputComplaintDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/complaints`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AgriInputComplaintDto>(res);
+  }
+
+  public async respondToAgriInputComplaint(
+    session: ActiveFarmerSession,
+    complaintId: string,
+    supplierResponseNotes: string
+  ): Promise<AgriInputComplaintDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/complaints/${complaintId}/supplier-response`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify({ supplierResponseNotes }),
+      }
+    );
+    return parseApiResponse<AgriInputComplaintDto>(res);
+  }
+
+  public async getAgriInputsAdminOverview(
+    session: ActiveFarmerSession
+  ): Promise<AdminGovernanceOverviewDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/admin/overview`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<AdminGovernanceOverviewDto>(res);
+  }
+
+  public async adminUpsertAgriInputCategory(
+    session: ActiveFarmerSession,
+    dto: UpsertAgriInputCategoryRequestDto
+  ): Promise<AgriInputCategoryDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/admin/categories`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AgriInputCategoryDto>(res);
+  }
+
+  public async listAgriInputComplianceRules(
+    categoryId?: string
+  ): Promise<readonly AgriInputComplianceRuleDto[]> {
+    const qs = categoryId ? `?categoryId=${encodeURIComponent(categoryId)}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/compliance-rules${qs}`);
+    return parseApiResponse<readonly AgriInputComplianceRuleDto[]>(res);
+  }
+
+  public async adminUpsertAgriInputComplianceRule(
+    session: ActiveFarmerSession,
+    dto: UpsertComplianceRuleRequestDto
+  ): Promise<AgriInputComplianceRuleDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/agri-inputs/admin/compliance-rules`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<AgriInputComplianceRuleDto>(res);
+  }
+
+  public async adminReviewAgriInputSeller(
+    session: ActiveFarmerSession,
+    sellerProfileId: string,
+    dto: AdminReviewSellerRequestDto
+  ): Promise<AgriInputSellerProfileDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/admin/sellers/${sellerProfileId}/review`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<AgriInputSellerProfileDto>(res);
+  }
+
+  public async adminReviewAgriInputLicence(
+    session: ActiveFarmerSession,
+    licenceId: string,
+    dto: AdminReviewLicenceRequestDto
+  ): Promise<AgriInputSellerLicenceDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/admin/licences/${licenceId}/review`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<AgriInputSellerLicenceDto>(res);
+  }
+
+  public async adminReviewAgriInputProduct(
+    session: ActiveFarmerSession,
+    productId: string,
+    dto: AdminReviewProductRequestDto
+  ): Promise<AgriInputProductDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/admin/products/${productId}/review`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<AgriInputProductDto>(res);
+  }
+
+  public async adminReviewAgriInputOrganicEligibility(
+    session: ActiveFarmerSession,
+    productId: string,
+    dto: AdminReviewOrganicEligibilityRequestDto
+  ): Promise<AgriInputProductDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/admin/products/${productId}/organic-eligibility`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<AgriInputProductDto>(res);
+  }
+
+  public async adminUpdateAgriInputComplaint(
+    session: ActiveFarmerSession,
+    complaintId: string,
+    dto: {
+      investigationStatus: AgriInputComplaintStatus;
+      adminInvestigationNotes?: string;
+      confirmedCounterfeitByAuthority?: boolean;
+    }
+  ): Promise<AgriInputComplaintDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/agri-inputs/admin/complaints/${complaintId}`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<AgriInputComplaintDto>(res);
+  }
+
+  // ============================================================================
+  // GC-16 FPO & FARMER GROUP MANAGEMENT PLATFORM APIs
+  // ============================================================================
+
+  public async createOrUpdateFpoOrganisation(
+    session: ActiveFarmerSession,
+    dto: CreateOrUpdateFpoOrganisationRequestDto
+  ): Promise<FpoOrganisationProfileDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/fpo/organisations`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<FpoOrganisationProfileDto>(res);
+  }
+
+  public async submitFpoForVerification(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoOrganisationProfileDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/submit-verification`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoOrganisationProfileDto>(res);
+  }
+
+  public async listMyFpoOrganisations(
+    session: ActiveFarmerSession
+  ): Promise<FpoOrganisationProfileDto[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/fpo/organisations/mine`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<FpoOrganisationProfileDto[]>(res);
+  }
+
+  public async discoverFpoOrganisations(
+    session: ActiveFarmerSession,
+    filters?: { state?: string; district?: string; groupType?: string; search?: string }
+  ): Promise<FpoOrganisationProfileDto[]> {
+    const qs = new URLSearchParams();
+    if (filters?.state) qs.set('state', filters.state);
+    if (filters?.district) qs.set('district', filters.district);
+    if (filters?.groupType) qs.set('groupType', filters.groupType);
+    if (filters?.search) qs.set('search', filters.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/fpo/organisations/discover${suffix}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<FpoOrganisationProfileDto[]>(res);
+  }
+
+  public async getFpoMemberPersonalSummary(
+    session: ActiveFarmerSession
+  ): Promise<FpoMemberPersonalSummaryDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/fpo/me/summary`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<FpoMemberPersonalSummaryDto>(res);
+  }
+
+  public async adminListFpoOrganisations(
+    session: ActiveFarmerSession,
+    status?: string
+  ): Promise<FpoOrganisationProfileDto[]> {
+    const suffix = status ? `?status=${encodeURIComponent(status)}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/fpo/admin/organisations${suffix}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<FpoOrganisationProfileDto[]>(res);
+  }
+
+  public async adminReviewFpoOrganisation(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: AdminReviewFpoRegistrationRequestDto
+  ): Promise<FpoOrganisationProfileDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/admin/organisations/${groupId}/review`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoOrganisationProfileDto>(res);
+  }
+
+  public async uploadFpoDocument(
+    session: ActiveFarmerSession,
+    dto: UploadFpoDocumentRequestDto
+  ): Promise<FpoDocumentDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/fpo/documents`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<FpoDocumentDto>(res);
+  }
+
+  public async listFpoDocuments(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoDocumentDto[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/fpo/organisations/${groupId}/documents`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<FpoDocumentDto[]>(res);
+  }
+
+  public async inviteFpoMember(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: InviteFpoMemberRequestDto
+  ): Promise<FpoMemberRecordDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/members/invite`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoMemberRecordDto>(res);
+  }
+
+  public async requestToJoinFpo(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: JoinFpoRequestDto
+  ): Promise<FpoMemberRecordDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/members/join-request`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoMemberRecordDto>(res);
+  }
+
+  public async acceptFpoInvitation(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoMemberRecordDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/members/accept-invitation`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoMemberRecordDto>(res);
+  }
+
+  public async exitFpoOrganisation(
+    session: ActiveFarmerSession,
+    groupId: string,
+    reason?: string
+  ): Promise<FpoMemberRecordDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/members/exit`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify({ reason }),
+      }
+    );
+    return parseApiResponse<FpoMemberRecordDto>(res);
+  }
+
+  public async manageFpoMember(
+    session: ActiveFarmerSession,
+    groupId: string,
+    membershipId: string,
+    dto: ManageFpoMemberRequestDto
+  ): Promise<FpoMemberRecordDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/members/${membershipId}`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoMemberRecordDto>(res);
+  }
+
+  public async listFpoMembers(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoMemberRecordDto[]> {
+    const res = await fetch(`${this.baseUrl}/api/v1/fpo/organisations/${groupId}/members`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<FpoMemberRecordDto[]>(res);
+  }
+
+  public async listFpoMembershipHistory(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoMembershipHistoryEventDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/membership-history`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoMembershipHistoryEventDto[]>(res);
+  }
+
+  public async associateFpoMemberAsset(
+    session: ActiveFarmerSession,
+    dto: CreateMemberAssetAssociationRequestDto
+  ): Promise<FpoMemberAssetAssociationDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/fpo/asset-associations`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<FpoMemberAssetAssociationDto>(res);
+  }
+
+  public async updateFpoAssetAssociationStatus(
+    session: ActiveFarmerSession,
+    associationId: string,
+    dto: UpdateAssetAssociationStatusRequestDto
+  ): Promise<FpoMemberAssetAssociationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/asset-associations/${associationId}/status`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoMemberAssetAssociationDto>(res);
+  }
+
+  public async listFpoAssetAssociations(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoMemberAssetAssociationDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/asset-associations`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoMemberAssetAssociationDto[]>(res);
+  }
+
+  public async recordFpoProcurementDistribution(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: RecordInputProcurementDistributionRequestDto
+  ): Promise<FpoInputProcurementDistributionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/procurement-distributions`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoInputProcurementDistributionDto>(res);
+  }
+
+  public async acknowledgeFpoProcurementDistribution(
+    session: ActiveFarmerSession,
+    distributionId: string,
+    notes?: string
+  ): Promise<FpoInputProcurementDistributionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/procurement-distributions/${distributionId}/acknowledge`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify({ notes }),
+      }
+    );
+    return parseApiResponse<FpoInputProcurementDistributionDto>(res);
+  }
+
+  public async listFpoProcurementDistributions(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoInputProcurementDistributionDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/procurement-distributions`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoInputProcurementDistributionDto[]>(res);
+  }
+
+  public async createFpoCollectionCentre(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: CreateCollectionCentreRequestDto
+  ): Promise<FpoCollectionCentreDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/collection-centres`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoCollectionCentreDto>(res);
+  }
+
+  public async listFpoCollectionCentres(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoCollectionCentreDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/collection-centres`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoCollectionCentreDto[]>(res);
+  }
+
+  public async createFpoCollectionSchedule(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: CreateCollectionScheduleRequestDto
+  ): Promise<FpoCollectionScheduleDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/collection-schedules`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoCollectionScheduleDto>(res);
+  }
+
+  public async listFpoCollectionSchedules(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoCollectionScheduleDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/collection-schedules`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoCollectionScheduleDto[]>(res);
+  }
+
+  public async recordFpoProduceAggregation(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: RecordProduceAggregationRequestDto
+  ): Promise<FpoProduceAggregationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/aggregations`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoProduceAggregationDto>(res);
+  }
+
+  public async listFpoProduceAggregations(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoProduceAggregationDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/aggregations`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoProduceAggregationDto[]>(res);
+  }
+
+  public async requestFpoInventoryMovement(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: RequestInventoryMovementOrAdjustmentRequestDto
+  ): Promise<{ status: 'EXECUTED' | 'PENDING_APPROVAL'; governanceApproval?: FpoGovernanceApprovalDto }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/inventory-movements`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<{
+      status: 'EXECUTED' | 'PENDING_APPROVAL';
+      governanceApproval?: FpoGovernanceApprovalDto;
+    }>(res);
+  }
+
+  public async createFpoCollectiveListing(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: CreateCollectiveProduceListingRequestDto
+  ): Promise<FpoCollectiveListingSummaryDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/collective-listings`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoCollectiveListingSummaryDto>(res);
+  }
+
+  public async listFpoCollectiveSalesAndOrders(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<{ listings: FpoCollectiveListingSummaryDto[]; orders: Record<string, unknown>[] }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/collective-sales`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<{
+      listings: FpoCollectiveListingSummaryDto[];
+      orders: Record<string, unknown>[];
+    }>(res);
+  }
+
+  public async createFpoMemberFinancialAllocation(
+    session: ActiveFarmerSession,
+    groupId: string,
+    dto: CreateMemberFinancialAllocationRequestDto
+  ): Promise<{
+    allocation: FpoMemberFinancialAllocationDto;
+    governanceApproval: FpoGovernanceApprovalDto;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/financial-allocations`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<{
+      allocation: FpoMemberFinancialAllocationDto;
+      governanceApproval: FpoGovernanceApprovalDto;
+    }>(res);
+  }
+
+  public async listFpoMemberFinancialAllocations(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoMemberFinancialAllocationDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/financial-allocations`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoMemberFinancialAllocationDto[]>(res);
+  }
+
+  public async listFpoGovernanceApprovals(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoGovernanceApprovalDto[]> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/governance-approvals`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoGovernanceApprovalDto[]>(res);
+  }
+
+  public async decideFpoGovernanceApproval(
+    session: ActiveFarmerSession,
+    groupId: string,
+    approvalId: string,
+    dto: DecideGovernanceApprovalRequestDto
+  ): Promise<FpoGovernanceApprovalDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/governance-approvals/${approvalId}/decide`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<FpoGovernanceApprovalDto>(res);
+  }
+
+  public async getFpoOperationsDashboard(
+    session: ActiveFarmerSession,
+    groupId: string,
+    filters?: FpoDashboardFilterQuery
+  ): Promise<FpoOperationsDashboardDto> {
+    const qs = new URLSearchParams();
+    if (filters?.village) qs.set('village', filters.village);
+    if (filters?.block) qs.set('block', filters.block);
+    if (filters?.district) qs.set('district', filters.district);
+    if (filters?.crop) qs.set('crop', filters.crop);
+    if (filters?.season) qs.set('season', filters.season);
+    if (filters?.memberTenantId) qs.set('memberTenantId', filters.memberTenantId);
+    if (filters?.farmId) qs.set('farmId', filters.farmId);
+    if (filters?.status) qs.set('status', filters.status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/dashboard${suffix}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoOperationsDashboardDto>(res);
+  }
+
+  public async getFpoCertificationCoordination(
+    session: ActiveFarmerSession,
+    groupId: string
+  ): Promise<FpoCertificationCoordinationDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/certification-coordination`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoCertificationCoordinationDto>(res);
+  }
+
+  public async generateFpoReportExport(
+    session: ActiveFarmerSession,
+    groupId: string,
+    reportType: string
+  ): Promise<FpoReportExportDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/fpo/organisations/${groupId}/reports/${encodeURIComponent(reportType)}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<FpoReportExportDto>(res);
+  }
+
+  // ============================================================================
+  // GC-17 SAAS SUBSCRIPTION, PLANS, ENTITLEMENTS, BILLING & ADMIN APIS
+  // ============================================================================
+
+  public async listPublishedSubscriptionPlans(
+    session?: ActiveFarmerSession | null,
+    category?: string
+  ): Promise<{
+    readonly plans: readonly SubscriptionPlanDto[];
+    readonly sandboxModeEnforced: boolean;
+    readonly currency: 'INR';
+  }> {
+    const qs = category ? `?category=${encodeURIComponent(category)}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/subscriptions/plans${qs}`, {
+      method: 'GET',
+      headers: session ? this.buildHeaders(session) : {},
+    });
+    return parseApiResponse(res);
+  }
+
+  public async getCurrentSubscription(session: ActiveFarmerSession): Promise<{
+    readonly subscription: TenantSubscriptionDto;
+    readonly autoProvisionedFreePlan: boolean;
+    readonly trialHistory: readonly {
+      readonly planId: string;
+      readonly planCode: string;
+      readonly trialStartedAt: string;
+      readonly trialEndsAt: string;
+      readonly trialStatus: string;
+      readonly isAdminException: boolean;
+    }[];
+  }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/subscriptions/current`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async getSubscriptionUsage(
+    session: ActiveFarmerSession
+  ): Promise<TenantSubscriptionUsageResponseDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/subscriptions/usage`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse<TenantSubscriptionUsageResponseDto>(res);
+  }
+
+  public async checkSubscriptionFeatureEntitlement(
+    session: ActiveFarmerSession,
+    featureCode: string
+  ): Promise<EntitlementEvaluationResultDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/subscriptions/entitlements/check?featureCode=${encodeURIComponent(featureCode)}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<EntitlementEvaluationResultDto>(res);
+  }
+
+  public async startSubscriptionTrial(
+    session: ActiveFarmerSession,
+    payload: StartTrialRequestDto
+  ): Promise<{
+    readonly subscription: TenantSubscriptionDto;
+    readonly trialDurationDays: number;
+    readonly autoDebitEnabled: false;
+  }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/subscriptions/trial`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(payload),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async checkoutSubscription(
+    session: ActiveFarmerSession,
+    payload: SubscriptionCheckoutRequestDto
+  ): Promise<{
+    readonly subscription: TenantSubscriptionDto;
+    readonly invoice: SubscriptionInvoiceDto | null;
+    readonly payment: SubscriptionPaymentDto | null;
+    readonly checkoutPayload: Record<string, unknown> | null;
+    readonly sandboxModeEnforced: boolean;
+    readonly idempotentReplay: boolean;
+  }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/subscriptions/checkout`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(payload),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async confirmSandboxSubscriptionPayment(
+    session: ActiveFarmerSession,
+    payload: ConfirmSandboxSubscriptionPaymentRequestDto
+  ): Promise<{
+    readonly payment: SubscriptionPaymentDto;
+    readonly invoice: SubscriptionInvoiceDto;
+    readonly subscription: TenantSubscriptionDto;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/subscriptions/payments/sandbox-confirm`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  public async changeSubscriptionPlan(
+    session: ActiveFarmerSession,
+    payload: ChangeSubscriptionPlanRequestDto
+  ): Promise<{
+    readonly subscription: TenantSubscriptionDto;
+    readonly invoice: SubscriptionInvoiceDto | null;
+    readonly payment: SubscriptionPaymentDto | null;
+    readonly existingDataPreserved: true;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/subscriptions/change-plan`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  public async changeSubscriptionBillingFrequency(
+    session: ActiveFarmerSession,
+    payload: ChangeBillingFrequencyRequestDto
+  ): Promise<{
+    readonly subscription: TenantSubscriptionDto;
+    readonly invoice: SubscriptionInvoiceDto | null;
+    readonly payment: SubscriptionPaymentDto | null;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/subscriptions/change-billing-frequency`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  public async cancelSubscription(
+    session: ActiveFarmerSession,
+    payload: CancelSubscriptionRequestDto
+  ): Promise<{
+    readonly subscription: TenantSubscriptionDto;
+    readonly effectiveDateIso: string;
+    readonly immediate: boolean;
+    readonly existingDataPreserved: true;
+  }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/subscriptions/cancel`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(payload),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async listSubscriptionInvoices(
+    session: ActiveFarmerSession
+  ): Promise<{ readonly invoices: readonly SubscriptionInvoiceDto[] }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/subscriptions/invoices`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async listSubscriptionPayments(
+    session: ActiveFarmerSession
+  ): Promise<{ readonly payments: readonly SubscriptionPaymentDto[] }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/subscriptions/payments`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async listSubscriptionEvents(
+    session: ActiveFarmerSession
+  ): Promise<{ readonly events: readonly SubscriptionEventDto[] }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/subscriptions/events`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async adminListSubscriptionPlans(
+    session: ActiveFarmerSession
+  ): Promise<{ readonly plans: readonly SubscriptionPlanDto[] }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/admin/subscription-plans`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async adminCreateSubscriptionPlan(
+    session: ActiveFarmerSession,
+    payload: AdminCreateOrUpdatePlanRequestDto
+  ): Promise<SubscriptionPlanDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/admin/subscription-plans`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(payload),
+    });
+    return parseApiResponse<SubscriptionPlanDto>(res);
+  }
+
+  public async adminUpdateSubscriptionPlan(
+    session: ActiveFarmerSession,
+    planId: string,
+    payload: Partial<AdminCreateOrUpdatePlanRequestDto> & {
+      readonly status?: SubscriptionPlanStatus;
+    }
+  ): Promise<SubscriptionPlanDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscription-plans/${encodeURIComponent(planId)}`,
+      {
+        method: 'PATCH',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload),
+      }
+    );
+    return parseApiResponse<SubscriptionPlanDto>(res);
+  }
+
+  public async adminPublishSubscriptionPlan(
+    session: ActiveFarmerSession,
+    planId: string,
+    payload?: AdminPublishPlanRequestDto
+  ): Promise<SubscriptionPlanDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscription-plans/${encodeURIComponent(planId)}/publish`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload ?? {}),
+      }
+    );
+    return parseApiResponse<SubscriptionPlanDto>(res);
+  }
+
+  public async adminListTenantSubscriptions(
+    session: ActiveFarmerSession,
+    filters?: { readonly status?: string; readonly planCode?: string }
+  ): Promise<{ readonly subscriptions: readonly Record<string, unknown>[] }> {
+    const qs = new URLSearchParams();
+    if (filters?.status) qs.set('status', filters.status);
+    if (filters?.planCode) qs.set('planCode', filters.planCode);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscriptions${suffix}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  public async adminGetSubscriptionDetail(
+    session: ActiveFarmerSession,
+    subscriptionId: string
+  ): Promise<{
+    readonly subscription: TenantSubscriptionDto;
+    readonly invoices: readonly SubscriptionInvoiceDto[];
+    readonly payments: readonly SubscriptionPaymentDto[];
+    readonly events: readonly SubscriptionEventDto[];
+    readonly usageCounters: readonly {
+      readonly featureCode: string;
+      readonly usagePeriod: string;
+      readonly currentUsage: number;
+    }[];
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscriptions/${encodeURIComponent(subscriptionId)}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  public async adminGrantComplimentarySubscription(
+    session: ActiveFarmerSession,
+    subscriptionId: string,
+    payload: AdminComplimentarySubscriptionRequestDto
+  ): Promise<TenantSubscriptionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscriptions/${encodeURIComponent(subscriptionId)}/complimentary`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload),
+      }
+    );
+    return parseApiResponse<TenantSubscriptionDto>(res);
+  }
+
+  public async adminSuspendSubscription(
+    session: ActiveFarmerSession,
+    subscriptionId: string,
+    payload: AdminSuspendSubscriptionRequestDto
+  ): Promise<TenantSubscriptionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscriptions/${encodeURIComponent(subscriptionId)}/suspend`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload),
+      }
+    );
+    return parseApiResponse<TenantSubscriptionDto>(res);
+  }
+
+  public async adminReactivateSubscription(
+    session: ActiveFarmerSession,
+    subscriptionId: string,
+    payload: AdminReactivateSubscriptionRequestDto
+  ): Promise<TenantSubscriptionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscriptions/${encodeURIComponent(subscriptionId)}/reactivate`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload),
+      }
+    );
+    return parseApiResponse<TenantSubscriptionDto>(res);
+  }
+
+  public async adminApproveTrialException(
+    session: ActiveFarmerSession,
+    payload: AdminApproveTrialExceptionRequestDto
+  ): Promise<{
+    readonly exceptionId: string;
+    readonly tenantId: string;
+    readonly planCode: string;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscription-trial-exceptions`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  public async adminListSubscriptionPromotions(
+    session: ActiveFarmerSession
+  ): Promise<{ readonly promotions: readonly SubscriptionPromotionDto[] }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscription-promotions`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  public async adminCreateSubscriptionPromotion(
+    session: ActiveFarmerSession,
+    payload: AdminCreatePromotionRequestDto
+  ): Promise<SubscriptionPromotionDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscription-promotions`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(payload),
+      }
+    );
+    return parseApiResponse<SubscriptionPromotionDto>(res);
+  }
+
+  public async adminListFailedSubscriptionPayments(
+    session: ActiveFarmerSession
+  ): Promise<{ readonly failedPayments: readonly Record<string, unknown>[] }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscription-failed-payments`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  public async adminGetSubscriptionReports(
+    session: ActiveFarmerSession
+  ): Promise<AdminSubscriptionReportDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/subscription-reports`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<AdminSubscriptionReportDto>(res);
+  }
+
+  // ============================================================================
+  // GC-18: DISPUTES, RETURNS, CANCELLATIONS & RESOLUTION API METHODS
+  // ============================================================================
+
+  public async createDispute(
+    session: ActiveFarmerSession,
+    dto: CreateDisputeRequestDto
+  ): Promise<DisputeDetailDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/disputes`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<DisputeDetailDto>(res);
+  }
+
+  public async listMyDisputes(
+    session: ActiveFarmerSession,
+    filters?: { role?: 'BUYER' | 'FARMER' | 'ALL'; status?: string; category?: string }
+  ): Promise<{ readonly disputes: readonly DisputeSummaryDto[] }> {
+    const params = new URLSearchParams();
+    if (filters?.role) params.set('role', filters.role);
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.category) params.set('category', filters.category);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/disputes${qs}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async getDisputeDetail(
+    session: ActiveFarmerSession,
+    disputeId: string
+  ): Promise<DisputeDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/disputes/${encodeURIComponent(disputeId)}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<DisputeDetailDto>(res);
+  }
+
+  public async farmerRespondDispute(
+    session: ActiveFarmerSession,
+    disputeId: string,
+    dto: FarmerRespondDisputeRequestDto
+  ): Promise<DisputeDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/disputes/${encodeURIComponent(disputeId)}/farmer-response`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<DisputeDetailDto>(res);
+  }
+
+  public async buyerRespondDispute(
+    session: ActiveFarmerSession,
+    disputeId: string,
+    dto: BuyerRespondDisputeRequestDto
+  ): Promise<DisputeDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/disputes/${encodeURIComponent(disputeId)}/buyer-response`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<DisputeDetailDto>(res);
+  }
+
+  public async uploadDisputeEvidence(
+    session: ActiveFarmerSession,
+    disputeId: string,
+    dto: UploadDisputeEvidenceRequestDto
+  ): Promise<DisputeEvidenceDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/disputes/${encodeURIComponent(disputeId)}/evidence`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<DisputeEvidenceDto>(res);
+  }
+
+  public async createReturnRequest(
+    session: ActiveFarmerSession,
+    dto: CreateReturnRequestDto
+  ): Promise<ReturnRequestDto> {
+    const res = await fetch(`${this.baseUrl}/api/v1/returns`, {
+      method: 'POST',
+      headers: this.buildHeaders(session),
+      body: JSON.stringify(dto),
+    });
+    return parseApiResponse<ReturnRequestDto>(res);
+  }
+
+  public async listMyReturns(
+    session: ActiveFarmerSession
+  ): Promise<{ readonly returns: readonly ReturnRequestDto[] }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/returns`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async listTransporterReturnPickups(
+    session: ActiveFarmerSession
+  ): Promise<{ readonly pickups: readonly TransporterReturnPickupDto[] }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/returns/transporter-pickups`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async decideReturnRequest(
+    session: ActiveFarmerSession,
+    returnId: string,
+    dto: DecideReturnRequestDto
+  ): Promise<ReturnRequestDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/returns/${encodeURIComponent(returnId)}/decision`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<ReturnRequestDto>(res);
+  }
+
+  public async scheduleReturnPickup(
+    session: ActiveFarmerSession,
+    returnId: string,
+    dto: ScheduleReturnPickupRequestDto
+  ): Promise<ReturnRequestDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/returns/${encodeURIComponent(returnId)}/schedule-pickup`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<ReturnRequestDto>(res);
+  }
+
+  public async updateReturnLogistics(
+    session: ActiveFarmerSession,
+    returnId: string,
+    dto: UpdateReturnLogisticsRequestDto
+  ): Promise<ReturnRequestDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/returns/${encodeURIComponent(returnId)}/logistics-update`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<ReturnRequestDto>(res);
+  }
+
+  public async inspectReturnedProduce(
+    session: ActiveFarmerSession,
+    returnId: string,
+    dto: InspectReturnRequestDto
+  ): Promise<ReturnRequestDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/returns/${encodeURIComponent(returnId)}/inspect`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<ReturnRequestDto>(res);
+  }
+
+  public async getOrderCancellationEligibility(
+    session: ActiveFarmerSession,
+    orderId: string
+  ): Promise<OrderCancellationEligibilityDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/orders/${encodeURIComponent(orderId)}/cancellation-eligibility`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<OrderCancellationEligibilityDto>(res);
+  }
+
+  public async executePolicyOrderCancellation(
+    session: ActiveFarmerSession,
+    orderId: string,
+    dto: EvaluateOrderCancellationDto
+  ): Promise<Record<string, unknown>> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/orders/${encodeURIComponent(orderId)}/policy-cancel`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse(res);
+  }
+
+  public async adminListDisputes(
+    session: ActiveFarmerSession,
+    filters?: { status?: string; category?: string; severity?: string; minAgeHours?: number }
+  ): Promise<{
+    readonly disputes: readonly DisputeSummaryDto[];
+    readonly slaSummary: AdminDisputeSlaSummaryDto;
+  }> {
+    const params = new URLSearchParams();
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.category) params.set('category', filters.category);
+    if (filters?.severity) params.set('severity', filters.severity);
+    if (filters?.minAgeHours !== undefined) params.set('minAgeHours', String(filters.minAgeHours));
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/admin/disputes${qs}`, {
+      method: 'GET',
+      headers: this.buildHeaders(session),
+    });
+    return parseApiResponse(res);
+  }
+
+  public async adminGetDisputeDetail(
+    session: ActiveFarmerSession,
+    disputeId: string
+  ): Promise<DisputeDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/disputes/${encodeURIComponent(disputeId)}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(session),
+      }
+    );
+    return parseApiResponse<DisputeDetailDto>(res);
+  }
+
+  public async adminRequestDisputeInfo(
+    session: ActiveFarmerSession,
+    disputeId: string,
+    dto: AdminRequestDisputeInfoDto
+  ): Promise<DisputeDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/disputes/${encodeURIComponent(disputeId)}/request-info`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<DisputeDetailDto>(res);
+  }
+
+  public async adminEscalateDispute(
+    session: ActiveFarmerSession,
+    disputeId: string,
+    dto: AdminEscalateDisputeDto
+  ): Promise<DisputeDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/disputes/${encodeURIComponent(disputeId)}/escalate`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<DisputeDetailDto>(res);
+  }
+
+  public async adminDecideDispute(
+    session: ActiveFarmerSession,
+    disputeId: string,
+    dto: AdminDecideDisputeDto
+  ): Promise<DisputeDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/disputes/${encodeURIComponent(disputeId)}/decide`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<DisputeDetailDto>(res);
+  }
+
+  public async adminCloseDispute(
+    session: ActiveFarmerSession,
+    disputeId: string,
+    dto: AdminCloseDisputeDto
+  ): Promise<DisputeDetailDto> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/admin/disputes/${encodeURIComponent(disputeId)}/close`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(session),
+        body: JSON.stringify(dto),
+      }
+    );
+    return parseApiResponse<DisputeDetailDto>(res);
+  }
 }
 
 // GC-07 Offline Marketplace Draft Storage (tenant-isolated localStorage)
@@ -4528,6 +7459,82 @@ export function removePendingOfflineLogisticsUpdates(
         )
       : [];
     storage.setItem(OFFLINE_LOGISTICS_QUEUE_KEY, JSON.stringify(updated));
+    return updated.filter((e) => e.tenantId === tenantId);
+  } catch {
+    return [];
+  }
+}
+
+// GC-14 Offline Organic Input Draft Queue (tenant-isolated localStorage)
+export interface PendingOfflineOrganicInputDraft {
+  readonly clientInputId: string;
+  readonly tenantId: string;
+  readonly capturedAtIso: string;
+  readonly payload: CreateOrganicInputApplicationRequestDto;
+}
+
+const OFFLINE_ORGANIC_INPUTS_KEY = 'krishisetu_offline_organic_inputs_v1';
+
+export function loadPendingOfflineOrganicInputs(
+  tenantId: string
+): readonly PendingOfflineOrganicInputDraft[] {
+  const storage = getOfflineDraftStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(OFFLINE_ORGANIC_INPUTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as PendingOfflineOrganicInputDraft[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item && item.tenantId === tenantId);
+  } catch {
+    return [];
+  }
+}
+
+export function enqueuePendingOfflineOrganicInput(
+  item: PendingOfflineOrganicInputDraft
+): readonly PendingOfflineOrganicInputDraft[] {
+  const storage = getOfflineDraftStorage();
+  if (!storage) return [item];
+  try {
+    const raw = storage.getItem(OFFLINE_ORGANIC_INPUTS_KEY);
+    const existing: PendingOfflineOrganicInputDraft[] = raw
+      ? (JSON.parse(raw) as PendingOfflineOrganicInputDraft[])
+      : [];
+    const deduplicated = Array.isArray(existing)
+      ? existing.filter(
+          (e) =>
+            !(
+              e.tenantId === item.tenantId &&
+              e.clientInputId === item.clientInputId
+            )
+        )
+      : [];
+    const updated = [item, ...deduplicated];
+    storage.setItem(OFFLINE_ORGANIC_INPUTS_KEY, JSON.stringify(updated));
+    return updated.filter((e) => e.tenantId === item.tenantId);
+  } catch {
+    return [item];
+  }
+}
+
+export function removePendingOfflineOrganicInput(
+  tenantId: string,
+  clientInputId: string
+): readonly PendingOfflineOrganicInputDraft[] {
+  const storage = getOfflineDraftStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(OFFLINE_ORGANIC_INPUTS_KEY);
+    const existing: PendingOfflineOrganicInputDraft[] = raw
+      ? (JSON.parse(raw) as PendingOfflineOrganicInputDraft[])
+      : [];
+    const updated = Array.isArray(existing)
+      ? existing.filter(
+          (e) => !(e.tenantId === tenantId && e.clientInputId === clientInputId)
+        )
+      : [];
+    storage.setItem(OFFLINE_ORGANIC_INPUTS_KEY, JSON.stringify(updated));
     return updated.filter((e) => e.tenantId === tenantId);
   } catch {
     return [];

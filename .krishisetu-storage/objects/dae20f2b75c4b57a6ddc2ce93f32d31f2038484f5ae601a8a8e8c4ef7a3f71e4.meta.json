@@ -1,0 +1,24 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-dae20f2b75c4",
+  "latencyMs": 0,
+  "tenantId": "01a299c7-c9ce-7bf7-98ec-902ce911a132",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a299c7-c9ce-7bf7-98ec-902ce911a132/agri-inputs/01a299c7-c9ce-7bf7-98ec-902ce911a132/product/01a299c7-cc82-7f70-892f-77620ecf8372_azo-label.jpg",
+  "sizeBytes": 22,
+  "mimeType": "image/jpeg",
+  "sha256Checksum": "d20f6ffd523b78a86cd2f916fa34af5d1918d75f7b142237c752ad6b254213ab",
+  "eTag": "\"d20f6ffd523b78a86cd2f916fa34af5d\"",
+  "createdAtIso": "2026-12-21 18:05:37.795+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "documentId": "01a299c7-cc82-7f70-892f-77620ecf8372",
+    "entityType": "PRODUCT",
+    "documentType": "PACKAGING_LABEL"
+  }
+}

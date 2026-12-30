@@ -1,0 +1,28 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-870833540199",
+  "latencyMs": 0,
+  "tenantId": "01a2bd52-282f-7a7f-9a00-81cc43d43d4c",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a2bd52-282f-7a7f-9a00-81cc43d43d4c/activities/01a2bd52-2924-7d6d-ac02-bea03a271339/01a2bd52-2d16-75e6-8096-0d40926f486b-drip-irrigation-walkthrough.mp4",
+  "sizeBytes": 8240,
+  "mimeType": "video/mp4",
+  "sha256Checksum": "a4451d4693b425a41d1c0f0785af1ba63a26848a4ae9274ec3dccad49293a987",
+  "eTag": "\"a4451d4693b425a41d1c0f0785af1ba6\"",
+  "createdAtIso": "2026-12-28 15:43:29.05+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "mediaType": "VIDEO",
+    "activityId": "01a2bd52-2924-7d6d-ac02-bea03a271339",
+    "uploadStatus": "COMPLETED",
+    "clientUploadId": "gc06-retry-upload-id-001",
+    "durationSeconds": "18.5",
+    "originalFileName": "drip-irrigation-walkthrough.mp4",
+    "uploadedByUserId": "01a2bd52-282f-7a80-850f-81e30f14d04f"
+  }
+}

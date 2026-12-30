@@ -210,6 +210,9 @@ async function startServer(): Promise<void> {
         };
 
   const ensureNestReady = (): Promise<any> => {
+    if (nestExpressInstance) {
+      return Promise.resolve(nestExpressInstance);
+    }
     if (!nestReadyPromise) {
       nestReadyPromise = (async () => {
         try {
@@ -226,9 +229,11 @@ async function startServer(): Promise<void> {
         } catch (err) {
           const initError = err instanceof Error ? err : new Error(String(err));
           console.error(
-            '[KRISHISETU-FOUNDATION] Backend initialization error:',
-            initError
+            `[KRISHISETU-FOUNDATION] Backend initialization error (${new Date().toISOString()}):`,
+            initError.message
           );
+          // Clear rejected promise so subsequent requests can recover once Cloud SQL / proxy is ready
+          nestReadyPromise = null;
           throw initError;
         }
       })();
@@ -251,14 +256,84 @@ async function startServer(): Promise<void> {
         const handler = nestExpressInstance ?? (await ensureNestReady());
         handler(req, res, next);
       } catch (err) {
-        res.status(503).json({
-          status: 503,
-          title: 'Service Initializing',
-          detail:
-            err instanceof Error
-              ? err.message
-              : 'Backend foundation failed to initialize.',
-        });
+        const rawMsg =
+          err instanceof Error
+            ? err.message
+            : 'Backend foundation failed to initialize.';
+        const rawCode =
+          err && typeof err === 'object'
+            ? String((err as { code?: unknown }).code ?? '')
+            : '';
+        const isTransientInitFailure =
+          [
+            'ECONNRESET',
+            'EPIPE',
+            'ETIMEDOUT',
+            'ECONNREFUSED',
+            '57P01',
+            '57P02',
+            '57P03',
+            '08000',
+            '08003',
+            '08006',
+            '53300',
+          ].includes(rawCode) ||
+          /read ECONNRESET|write EPIPE|Connection terminated|Client has encountered a connection error|timeout expired|cannot connect now/i.test(
+            rawMsg
+          );
+        const rawLocale = String(req.headers['x-locale'] ?? 'en')
+          .trim()
+          .toLowerCase();
+        const headerTraceId = req.headers['x-trace-id'];
+        const traceId =
+          typeof headerTraceId === 'string' && headerTraceId.trim().length > 0
+            ? headerTraceId.trim()
+            : `ks-init-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        const timestamp = new Date().toISOString();
+        console.error(
+          JSON.stringify({
+            level: 'ERROR',
+            event: 'API_BOOTSTRAP_UNAVAILABLE',
+            timestamp,
+            traceId,
+            method: req.method,
+            path: req.originalUrl || req.url,
+            status: 503,
+            errorCode: isTransientInitFailure
+              ? 'ERR_TEMPORARY_CONNECTION_ERROR'
+              : 'ERR_SERVICE_INITIALIZING',
+            causeCode: rawCode || undefined,
+            causeMessage: rawMsg.slice(0, 240),
+          })
+        );
+        const localizedDetail = isTransientInitFailure
+          ? rawLocale === 'hi'
+            ? 'डेटाबेस से कनेक्शन अस्थायी रूप से बाधित हुआ था। कृपया कुछ सेकंड बाद पुनः प्रयास करें।'
+            : rawLocale === 'mr'
+              ? 'डेटाबेसशी संपर्क तात्पुरता खंडित झाला होता. कृपया काही सेकंदांनी पुन्हा प्रयत्न करा.'
+              : 'The connection to the farm database was briefly interrupted while starting up. Please tap Retry in a moment.'
+          : rawMsg;
+        res
+          .status(503)
+          .setHeader('Retry-After', '2')
+          .setHeader('Content-Type', 'application/problem+json; charset=utf-8')
+          .json({
+            type: isTransientInitFailure
+              ? 'https://krishisetu.gov.in/problems/err-temporary-connection-error'
+              : 'https://krishisetu.gov.in/problems/err-service-initializing',
+            status: 503,
+            title: isTransientInitFailure
+              ? 'Temporary Connection Interruption'
+              : 'Service Initializing',
+            errorCode: isTransientInitFailure
+              ? 'ERR_TEMPORARY_CONNECTION_ERROR'
+              : 'ERR_SERVICE_INITIALIZING',
+            detail: localizedDetail,
+            farmerFriendlyDetail: localizedDetail,
+            instance: req.originalUrl || req.url || '/',
+            traceId,
+            timestamp,
+          });
       }
       return;
     }
@@ -310,6 +385,9 @@ async function startServer(): Promise<void> {
       void ensureNestReady().catch(() => undefined);
     }, 50);
   });
+  // Align Node HTTP keep-alive above upstream nginx/Cloud Run proxy windows to avoid idle ECONNRESET races
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
 
   let isShuttingDown = false;
   const gracefulShutdown = async (signal: string) => {

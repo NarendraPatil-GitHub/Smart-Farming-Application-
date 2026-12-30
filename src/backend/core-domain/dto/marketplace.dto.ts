@@ -7,6 +7,10 @@ import type {
   ProduceQualityGrade,
   QualityDeclarationType,
 } from './harvest-produce.dto';
+import type {
+  CertificationSchemeType,
+  OrganicMarketplaceClaimLabel,
+} from './organic-certification.dto';
 
 export type MarketplaceQuantityUnit =
   | 'KG'
@@ -169,6 +173,8 @@ export interface CreateMarketplaceListingRequestDto {
   readonly submitForReview?: boolean;
   readonly reuseLotPhotoIds?: readonly string[];
   readonly syncStatus?: 'SYNCHRONIZED' | 'PENDING_SYNC';
+  readonly organicClaimLabel?: OrganicMarketplaceClaimLabel;
+  readonly certificationApplicationId?: string | null;
 }
 
 export interface UpdateMarketplaceListingRequestDto {
@@ -197,6 +203,8 @@ export interface UpdateMarketplaceListingRequestDto {
   readonly voiceConfirmedByFarmer?: boolean;
   readonly numericConfirmationChecked?: boolean;
   readonly reuseLotPhotoIds?: readonly string[];
+  readonly organicClaimLabel?: OrganicMarketplaceClaimLabel;
+  readonly certificationApplicationId?: string | null;
 }
 
 export interface TransitionMarketplaceListingStatusRequestDto {
@@ -238,6 +246,13 @@ export interface MarketplaceListingResponseDto {
   readonly qualityGrade: ProduceQualityGrade;
   readonly qualityDeclarationType: QualityDeclarationType;
   readonly qualityNotes: string | null;
+  readonly organicClaimLabel: OrganicMarketplaceClaimLabel;
+  readonly certificationApplicationId: string | null;
+  readonly verifiedCertificateNumber: string | null;
+  readonly verifiedCertificationScheme: CertificationSchemeType | null;
+  readonly verifiedCertificationAuthority: string | null;
+  readonly verifiedCertificateValidUntil: string | null;
+  readonly organicClaimNote: string | null;
   readonly displayTitle: string;
   readonly description: string | null;
   readonly listingLocale: SupportedFarmerLocale;

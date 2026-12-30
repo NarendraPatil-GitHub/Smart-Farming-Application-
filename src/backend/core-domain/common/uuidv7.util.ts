@@ -75,7 +75,23 @@ export function buildPublicDisplayId(
     | 'RXP'
     | 'PAV'
     | 'PAT'
-    | 'PFE',
+    | 'PFE'
+    | 'GRP'
+    | 'CRT'
+    | 'CAT'
+    | 'SLR'
+    | 'INP'
+    | 'IRF'
+    | 'IQT'
+    | 'CMP'
+    | 'ASS'
+    | 'CTR'
+    | 'SCH'
+    | 'AGG'
+    | 'FST'
+    | 'GOV'
+    | 'DSP'
+    | 'RET',
   uuidV7: string
 ): string {
   const cleanTenant =

@@ -1,0 +1,24 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-6c29301ab76b",
+  "latencyMs": 0,
+  "tenantId": "01a2a0e4-0b37-7fb2-9812-ed6d5c58a729",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a2a0e4-0b37-7fb2-9812-ed6d5c58a729/agri-inputs/01a2a0e4-0b37-7fb2-9812-ed6d5c58a729/seller_licence/01a2a0e4-0cec-77d7-9a91-530ac8d39ecc_fco-bio-licence.pdf",
+  "sizeBytes": 84,
+  "mimeType": "application/pdf",
+  "sha256Checksum": "fdab995ed9a21a15fe628dbd88e77fd0077c27765c6a03566cb1f2238d46cf43",
+  "eTag": "\"fdab995ed9a21a15fe628dbd88e77fd0\"",
+  "createdAtIso": "2026-12-23 03:13:49.807+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "documentId": "01a2a0e4-0cec-77d7-9a91-530ac8d39ecc",
+    "entityType": "SELLER_LICENCE",
+    "documentType": "LICENCE_COPY"
+  }
+}

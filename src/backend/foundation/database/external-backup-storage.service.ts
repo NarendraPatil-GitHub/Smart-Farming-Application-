@@ -111,6 +111,7 @@ interface StoredManifestMetadata {
   readonly totalRelationalRows?: number;
   readonly totalObjectBlobs?: number;
   readonly gcsDiagnosticStatus?: string;
+  readonly gcsEndpointType?: 'LIVE_GCS' | 'MOCK_OR_CUSTOM_ENDPOINT';
 }
 
 /**
@@ -137,6 +138,13 @@ export class ExternalBackupStorageService {
     );
   }
 
+  public isExplicitGcsBucketConfigured(): boolean {
+    return Boolean(
+      process.env.GCS_BACKUP_BUCKET?.trim() ||
+        process.env.GCS_BACKUP_BUCKET_NAME?.trim()
+    );
+  }
+
   public getGcsRegion(): string {
     return process.env.GCS_BACKUP_REGION?.trim() || 'asia-south1';
   }
@@ -145,6 +153,14 @@ export class ExternalBackupStorageService {
     return (
       process.env.GCS_API_ENDPOINT?.trim() || 'https://storage.googleapis.com'
     ).replace(/\/+$/, '');
+  }
+
+  public isLiveGcsEndpointConfigured(): boolean {
+    return this.getGcsApiEndpoint() === 'https://storage.googleapis.com';
+  }
+
+  public isLiveGcsUploadEnforced(): boolean {
+    return process.env.GCS_REQUIRE_LIVE_BUCKET_UPLOAD?.trim() === 'true';
   }
 
   public getLeastPrivilegeServiceAccountEmail(): string {
@@ -529,6 +545,9 @@ export class ExternalBackupStorageService {
       totalRelationalRows: request.totalRelationalRows,
       totalObjectBlobs: request.totalObjectBlobs,
       gcsDiagnosticStatus: gcsResult.diagnosticStatus,
+      gcsEndpointType: this.isLiveGcsEndpointConfigured()
+        ? 'LIVE_GCS'
+        : 'MOCK_OR_CUSTOM_ENDPOINT',
     };
 
     await this.databaseService.queryAsMigrator(
@@ -936,6 +955,287 @@ export class ExternalBackupStorageService {
       uniformBucketLevelAccess: true,
       encryptionAtRest:
         'AES-256-GCM_CLIENT_SIDE_PLUS_GOOGLE_MANAGED_CMEK_READY',
+    };
+  }
+
+  /**
+   * GC-05.3: Downloads an encrypted backup archive directly from Google Cloud Storage
+   * without querying any production database table, enabling fully independent
+   * restore verification inside `krishisetu-restore-verify-job`.
+   */
+  public async downloadObjectDirectFromGcs(params: {
+    readonly bucketName?: string;
+    readonly objectName?: string;
+    readonly backupCodePrefix?: string;
+    readonly prefix?: string;
+    readonly expectedSha256?: string;
+  }): Promise<{
+    readonly gcsBucketName: string;
+    readonly externalObjectKey: string;
+    readonly envelopeJson: string;
+    readonly archiveSizeBytes: number;
+    readonly actualEncryptedSha256: string;
+    readonly downloadedAtIso: string;
+  }> {
+    const gcsBucketName = params.bucketName?.trim() || this.getGcsBucketName();
+    const endpoint = this.getGcsApiEndpoint();
+    const token = await this.resolveGcsAccessToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    let resolvedObjectName = params.objectName?.trim() ?? '';
+    if (!resolvedObjectName) {
+      const listPrefix = params.prefix?.trim() || 'database-backups/';
+      const listUrl = `${endpoint}/storage/v1/b/${encodeURIComponent(
+        gcsBucketName
+      )}/o?prefix=${encodeURIComponent(listPrefix)}`;
+      const listResp = await fetch(listUrl, { method: 'GET', headers });
+      if (!listResp.ok) {
+        const body = await listResp.text().catch(() => '');
+        throw new Error(
+          `ERR_GCS_DIRECT_LIST_FAILED: HTTP ${listResp.status} listing gs://${gcsBucketName}/${listPrefix} (${body.slice(0, 200)})`
+        );
+      }
+      const listJson = (await listResp.json()) as {
+        items?: { name?: string; updated?: string; timeCreated?: string }[];
+      };
+      const candidates = (listJson.items ?? [])
+        .filter((item) => {
+          const name = item.name ?? '';
+          if (!name.endsWith('.enc.json')) return false;
+          if (params.backupCodePrefix) {
+            return name.includes(params.backupCodePrefix);
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          const ta = new Date(a.updated ?? a.timeCreated ?? 0).getTime();
+          const tb = new Date(b.updated ?? b.timeCreated ?? 0).getTime();
+          return tb - ta;
+        });
+
+      const latest = candidates[0];
+      if (!latest?.name) {
+        throw new Error(
+          `ERR_GCS_DIRECT_OBJECT_NOT_FOUND: No matching .enc.json archive found in gs://${gcsBucketName}/${listPrefix}${
+            params.backupCodePrefix ? ` (filter: ${params.backupCodePrefix})` : ''
+          }`
+        );
+      }
+      resolvedObjectName = latest.name;
+    }
+
+    const downloadUrl = `${endpoint}/storage/v1/b/${encodeURIComponent(
+      gcsBucketName
+    )}/o/${encodeURIComponent(resolvedObjectName)}?alt=media`;
+    const downloadResp = await fetch(downloadUrl, { method: 'GET', headers });
+    if (!downloadResp.ok) {
+      const body = await downloadResp.text().catch(() => '');
+      throw new Error(
+        `ERR_GCS_DIRECT_DOWNLOAD_FAILED: HTTP ${downloadResp.status} downloading gs://${gcsBucketName}/${resolvedObjectName} (${body.slice(0, 200)})`
+      );
+    }
+
+    const envelopeJson = await downloadResp.text();
+    const actualEncryptedSha256 = createHash('sha256')
+      .update(envelopeJson, 'utf8')
+      .digest('hex')
+      .toLowerCase();
+
+    if (
+      params.expectedSha256 &&
+      actualEncryptedSha256 !== params.expectedSha256.trim().toLowerCase()
+    ) {
+      throw new Error(
+        `ERR_GCS_DIRECT_CHECKSUM_MISMATCH: Downloaded gs://${gcsBucketName}/${resolvedObjectName} SHA-256 mismatch (expected ${params.expectedSha256}, computed ${actualEncryptedSha256}).`
+      );
+    }
+
+    return {
+      gcsBucketName,
+      externalObjectKey: resolvedObjectName,
+      envelopeJson,
+      archiveSizeBytes: Buffer.byteLength(envelopeJson, 'utf8'),
+      actualEncryptedSha256,
+      downloadedAtIso: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * GC-05.3: Returns real operational evidence from `external_backup_archives` and
+   * `backup_failure_alerts` (without leaking secrets) for `/api/v1/health/persistence`,
+   * strictly separating verified live GCS uploads from local mock-GCS test runs.
+   */
+  public async getExternalBackupOperationalEvidence(): Promise<{
+    readonly gcsBucketName: string;
+    readonly gcsBucketExplicitlyConfigured: boolean;
+    readonly liveGcsUploadEnforced: boolean;
+    readonly liveGcsBackupStatus:
+      | 'NOT_PROVISIONED'
+      | 'PROVISIONED_AWAITING_FIRST_UPLOAD'
+      | 'PROVISIONED_AND_ACTIVE';
+    readonly cloudSchedulerStatus: 'NOT_PROVISIONED' | 'PROVISIONED';
+    readonly independentProductionRestoreStatus: 'NOT_VERIFIED' | 'VERIFIED';
+    readonly gcsUploadedArchivesCount: number;
+    readonly latestGcsUploadedBackupCode: string | null;
+    readonly latestGcsUploadedAtIso: string | null;
+    readonly liveProductionGcsUploadedArchivesCount: number;
+    readonly latestLiveProductionGcsBackupCode: string | null;
+    readonly latestLiveProductionGcsUploadedAtIso: string | null;
+    readonly recentFailureAlertsCount: number;
+    readonly latestFailureAlert: {
+      readonly alertId: string;
+      readonly scheduleSlotKey: string;
+      readonly triggerSource: string;
+      readonly errorCode: string;
+      readonly attemptCount: number;
+      readonly createdAtIso: string;
+    } | null;
+  }> {
+    await this.ensureExternalBackupVaultSchema();
+
+    const gcsRes = await this.databaseService.queryAsMigrator<{
+      gcs_uploaded_count: string;
+      latest_backup_code: string | null;
+      latest_uploaded_at: string | null;
+      live_gcs_uploaded_count: string;
+      latest_live_backup_code: string | null;
+      latest_live_uploaded_at: string | null;
+    }>(`
+      SELECT
+        COUNT(*) FILTER (WHERE gcs_object_uploaded = TRUE)::TEXT AS gcs_uploaded_count,
+        (
+          SELECT backup_code
+          FROM public.external_backup_archives
+          WHERE gcs_object_uploaded = TRUE
+          ORDER BY uploaded_at DESC
+          LIMIT 1
+        ) AS latest_backup_code,
+        (
+          SELECT uploaded_at::TEXT
+          FROM public.external_backup_archives
+          WHERE gcs_object_uploaded = TRUE
+          ORDER BY uploaded_at DESC
+          LIMIT 1
+        ) AS latest_uploaded_at,
+        COUNT(*) FILTER (
+          WHERE gcs_object_uploaded = TRUE
+            AND manifest_metadata->>'gcsEndpointType' = 'LIVE_GCS'
+        )::TEXT AS live_gcs_uploaded_count,
+        (
+          SELECT backup_code
+          FROM public.external_backup_archives
+          WHERE gcs_object_uploaded = TRUE
+            AND manifest_metadata->>'gcsEndpointType' = 'LIVE_GCS'
+          ORDER BY uploaded_at DESC
+          LIMIT 1
+        ) AS latest_live_backup_code,
+        (
+          SELECT uploaded_at::TEXT
+          FROM public.external_backup_archives
+          WHERE gcs_object_uploaded = TRUE
+            AND manifest_metadata->>'gcsEndpointType' = 'LIVE_GCS'
+          ORDER BY uploaded_at DESC
+          LIMIT 1
+        ) AS latest_live_uploaded_at
+      FROM public.external_backup_archives
+    `);
+
+    const alertCountRes = await this.databaseService.queryAsMigrator<{
+      cnt: string;
+    }>(`SELECT COUNT(*)::TEXT AS cnt FROM public.backup_failure_alerts`);
+
+    const latestAlertRes = await this.databaseService.queryAsMigrator<{
+      alert_id: string;
+      schedule_slot_key: string;
+      trigger_source: string;
+      error_code: string;
+      attempt_count: number;
+      created_at: string;
+    }>(`
+      SELECT
+        alert_id,
+        schedule_slot_key,
+        trigger_source,
+        error_code,
+        attempt_count,
+        created_at::TEXT AS created_at
+      FROM public.backup_failure_alerts
+      ORDER BY created_at DESC
+      LIMIT 1
+    `);
+
+    const gcsBucketExplicitlyConfigured = this.isExplicitGcsBucketConfigured();
+    const liveGcsEndpointConfigured = this.isLiveGcsEndpointConfigured();
+    const liveGcsUploadEnforced = this.isLiveGcsUploadEnforced();
+    const liveProductionGcsUploadedArchivesCount = Number.parseInt(
+      gcsRes.rows[0]?.live_gcs_uploaded_count ?? '0',
+      10
+    );
+
+    const liveGcsBackupStatus:
+      | 'NOT_PROVISIONED'
+      | 'PROVISIONED_AWAITING_FIRST_UPLOAD'
+      | 'PROVISIONED_AND_ACTIVE' =
+      gcsBucketExplicitlyConfigured &&
+      liveGcsEndpointConfigured &&
+      liveGcsUploadEnforced
+        ? liveProductionGcsUploadedArchivesCount > 0
+          ? 'PROVISIONED_AND_ACTIVE'
+          : 'PROVISIONED_AWAITING_FIRST_UPLOAD'
+        : 'NOT_PROVISIONED';
+
+    const cloudSchedulerStatus: 'NOT_PROVISIONED' | 'PROVISIONED' =
+      process.env.CLOUD_SCHEDULER_PROVISIONED?.trim() === 'true' &&
+      liveGcsBackupStatus !== 'NOT_PROVISIONED'
+        ? 'PROVISIONED'
+        : 'NOT_PROVISIONED';
+
+    const independentProductionRestoreStatus: 'NOT_VERIFIED' | 'VERIFIED' =
+      process.env.INDEPENDENT_PRODUCTION_RESTORE_VERIFIED?.trim() === 'true' &&
+      liveProductionGcsUploadedArchivesCount > 0
+        ? 'VERIFIED'
+        : 'NOT_VERIFIED';
+
+    const latestAlertRow = latestAlertRes.rows[0];
+    return {
+      gcsBucketName: this.getGcsBucketName(),
+      gcsBucketExplicitlyConfigured,
+      liveGcsUploadEnforced,
+      liveGcsBackupStatus,
+      cloudSchedulerStatus,
+      independentProductionRestoreStatus,
+      gcsUploadedArchivesCount: Number.parseInt(
+        gcsRes.rows[0]?.gcs_uploaded_count ?? '0',
+        10
+      ),
+      latestGcsUploadedBackupCode: gcsRes.rows[0]?.latest_backup_code ?? null,
+      latestGcsUploadedAtIso: gcsRes.rows[0]?.latest_uploaded_at
+        ? new Date(gcsRes.rows[0].latest_uploaded_at).toISOString()
+        : null,
+      liveProductionGcsUploadedArchivesCount,
+      latestLiveProductionGcsBackupCode:
+        gcsRes.rows[0]?.latest_live_backup_code ?? null,
+      latestLiveProductionGcsUploadedAtIso: gcsRes.rows[0]
+        ?.latest_live_uploaded_at
+        ? new Date(gcsRes.rows[0].latest_live_uploaded_at).toISOString()
+        : null,
+      recentFailureAlertsCount: Number.parseInt(
+        alertCountRes.rows[0]?.cnt ?? '0',
+        10
+      ),
+      latestFailureAlert: latestAlertRow
+        ? {
+            alertId: latestAlertRow.alert_id,
+            scheduleSlotKey: latestAlertRow.schedule_slot_key,
+            triggerSource: latestAlertRow.trigger_source,
+            errorCode: latestAlertRow.error_code,
+            attemptCount: Number(latestAlertRow.attempt_count),
+            createdAtIso: new Date(latestAlertRow.created_at).toISOString(),
+          }
+        : null,
     };
   }
 

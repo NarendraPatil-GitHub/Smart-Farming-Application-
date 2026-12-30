@@ -13,6 +13,8 @@ import {
   throwFarmerDomainError,
 } from '../common/farmer-ux-feedback';
 import { buildPublicDisplayId, generateUuidV7 } from '../common/uuidv7.util';
+import { SubscriptionEntitlementService } from './subscription-entitlement.service';
+import { NotificationsRemindersService } from './notifications-reminders.service';
 import {
   PaginatedListResponse,
   RequestActorContext,
@@ -289,7 +291,13 @@ export class CropActivityService {
     private readonly integrationRegistry: IntegrationProviderRegistryService,
     @Optional()
     @Inject(IntegrationsConfigService)
-    private readonly integrationsConfig?: IntegrationsConfigService
+    private readonly integrationsConfig?: IntegrationsConfigService,
+    @Optional()
+    @Inject(SubscriptionEntitlementService)
+    private readonly subscriptionEntitlements?: SubscriptionEntitlementService,
+    @Optional()
+    @Inject(NotificationsRemindersService)
+    private readonly notificationsReminders?: NotificationsRemindersService
   ) {
     this.fallbackPlaybackSigningKey = randomBytes(32);
   }
@@ -734,6 +742,15 @@ export class CropActivityService {
       dto.initialStatus === 'PLANNED' ? 'PLANNED' : 'ACTIVE';
 
     return this.db.withTenantTransaction(actor.tenantId, async (tx) => {
+      if (this.subscriptionEntitlements && initialStatus === 'ACTIVE') {
+        await this.subscriptionEntitlements.assertUsageQuotaInTx(
+          tx,
+          actor,
+          'max_active_crop_cycles',
+          1
+        );
+      }
+
       const plotRes = await tx.query<{
         id: string;
         farm_id: string;
@@ -878,6 +895,54 @@ export class CropActivityService {
           expectedHarvestDate,
         },
       });
+
+      if (this.notificationsReminders) {
+        try {
+          const harvestNoteEn = expectedHarvestDate
+            ? ` Expected harvest date: ${expectedHarvestDate}.`
+            : '';
+          const harvestNoteHi = expectedHarvestDate
+            ? ` संभावित कटाई तिथि: ${expectedHarvestDate}।`
+            : '';
+          const harvestNoteMr = expectedHarvestDate
+            ? ` अपेक्षित काढणी तारीख: ${expectedHarvestDate}.`
+            : '';
+          await this.notificationsReminders.emitBusinessEventNotificationInTx(
+            tx,
+            {
+              recipientTenantId: actor.tenantId,
+              recipientUserId: actor.userId,
+              recipientRole: 'FARMER',
+              notificationType: 'CROP_CYCLE_CREATED',
+              category: 'CROP_CYCLE_REMINDER',
+              priority: 'NORMAL',
+              entityType: 'CROP_CYCLE',
+              entityId: cropCycleId,
+              sourceEventType: 'CROP_CYCLE_CREATED',
+              titleKey: 'gc19.crop_cycle.created.title',
+              bodyKey: 'gc19.crop_cycle.created.body',
+              localizedTitle: {
+                en: `New crop cycle started: ${cropName}`,
+                hi: `नया फसल चक्र शुरू हुआ: ${cropName}`,
+                mr: `नवीन पीक चक्र सुरू झाले: ${cropName}`,
+              },
+              localizedBody: {
+                en: `${cropName} (${season}) has been recorded with sowing date ${sowingDate}.${harvestNoteEn}`,
+                hi: `${cropName} (${season}) की बुवाई तिथि ${sowingDate} दर्ज की गई है।${harvestNoteHi}`,
+                mr: `${cropName} (${season}) ची पेरणी तारीख ${sowingDate} नोंदवली गेली आहे.${harvestNoteMr}`,
+              },
+              previewText: `Started ${cropName} (${season}) on ${sowingDate}.${harvestNoteEn}`,
+              dedupKey: `gc19:crop_cycle_created:${cropCycleId}`,
+              farmId: plot.farm_id,
+              plotId: cleanPlotId,
+              cropCycleId,
+              actionUrl: '/#notifications',
+            }
+          );
+        } catch {
+          // Non-fatal notification error must never roll back crop cycle persistence
+        }
+      }
 
       const mapped = this.mapCropCycleRowToDto(insertRes.rows[0], actor.locale);
       return {
@@ -1227,6 +1292,51 @@ export class CropActivityService {
           nextActualHarvest,
         },
       });
+
+      if (
+        this.notificationsReminders &&
+        nextStatus !== curr.lifecycle_status
+      ) {
+        try {
+          await this.notificationsReminders.emitBusinessEventNotificationInTx(
+            tx,
+            {
+              recipientTenantId: actor.tenantId,
+              recipientUserId: actor.userId,
+              recipientRole: 'FARMER',
+              notificationType: 'CROP_CYCLE_STATUS_CHANGED',
+              category:
+                nextStatus === 'COMPLETED'
+                  ? 'HARVEST_READINESS_REMINDER'
+                  : 'CROP_CYCLE_REMINDER',
+              priority: nextStatus === 'COMPLETED' ? 'HIGH' : 'NORMAL',
+              entityType: 'CROP_CYCLE',
+              entityId: curr.id,
+              sourceEventType: 'CROP_CYCLE_STATUS_CHANGED',
+              titleKey: 'gc19.crop_cycle.status_changed.title',
+              bodyKey: 'gc19.crop_cycle.status_changed.body',
+              localizedTitle: {
+                en: `Crop stage updated: ${nextCropName} (${nextStatus})`,
+                hi: `फसल अवस्था अपडेट हुई: ${nextCropName} (${nextStatus})`,
+                mr: `पीक अवस्था अद्यतनित झाली: ${nextCropName} (${nextStatus})`,
+              },
+              localizedBody: {
+                en: `Crop cycle "${nextCropName}" moved from ${curr.lifecycle_status} to ${nextStatus}.`,
+                hi: `फसल चक्र "${nextCropName}" की स्थिति ${curr.lifecycle_status} से ${nextStatus} हो गई है।`,
+                mr: `"${nextCropName}" पीक चक्राची स्थिती ${curr.lifecycle_status} वरून ${nextStatus} झाली आहे.`,
+              },
+              previewText: `Crop "${nextCropName}" status changed to ${nextStatus}.`,
+              dedupKey: `gc19:crop_cycle_status:${curr.id}:${curr.lifecycle_status}:${nextStatus}`,
+              farmId: curr.farm_id,
+              plotId: curr.plot_id,
+              cropCycleId: curr.id,
+              actionUrl: '/#notifications',
+            }
+          );
+        } catch {
+          // Non-fatal
+        }
+      }
 
       let feedbackKey:
         | 'CROP_CYCLE_UPDATED_SUCCESS'
@@ -1801,6 +1911,75 @@ export class CropActivityService {
           photoCount: savedPhotos.length,
         },
       });
+
+      if (this.notificationsReminders) {
+        try {
+          const actLabel = ACTIVITY_TYPE_LABELS[dto.activityType] ?? {
+            en: dto.activityType,
+            hi: dto.activityType,
+            mr: dto.activityType,
+          };
+          const mappedCategory =
+            dto.activityType === 'IRRIGATION'
+              ? 'IRRIGATION_REMINDER'
+              : dto.activityType === 'FERTILIZER_APPLICATION' ||
+                  dto.activityType === 'ORGANIC_MANURE_APPLICATION'
+                ? 'FERTILISER_NUTRIENT_REMINDER'
+                : dto.activityType === 'PEST_CONTROL' ||
+                    dto.activityType === 'DISEASE_MANAGEMENT' ||
+                    dto.activityType === 'CROP_INSPECTION'
+                  ? 'PEST_DISEASE_INSPECTION_REMINDER'
+                  : dto.activityType === 'HARVEST'
+                    ? 'HARVEST_READINESS_REMINDER'
+                    : 'FARMING_ACTIVITY_REMINDER';
+          const mappedType =
+            dto.activityType === 'IRRIGATION'
+              ? 'IRRIGATION_ACTIVITY_RECORDED'
+              : dto.activityType === 'FERTILIZER_APPLICATION' ||
+                  dto.activityType === 'ORGANIC_MANURE_APPLICATION'
+                ? 'FERTILISER_ACTIVITY_RECORDED'
+                : dto.activityType === 'PEST_CONTROL' ||
+                    dto.activityType === 'DISEASE_MANAGEMENT' ||
+                    dto.activityType === 'CROP_INSPECTION'
+                  ? 'PEST_INSPECTION_ACTIVITY_RECORDED'
+                  : 'FARM_ACTIVITY_RECORDED';
+
+          await this.notificationsReminders.emitBusinessEventNotificationInTx(
+            tx,
+            {
+              recipientTenantId: actor.tenantId,
+              recipientUserId: actor.userId,
+              recipientRole: 'FARMER',
+              notificationType: mappedType,
+              category: mappedCategory,
+              priority: 'NORMAL',
+              entityType: 'FARM_ACTIVITY',
+              entityId: activityId,
+              sourceEventType: 'FARM_ACTIVITY_RECORDED',
+              titleKey: 'gc19.farm_activity.recorded.title',
+              bodyKey: 'gc19.farm_activity.recorded.body',
+              localizedTitle: {
+                en: `Activity recorded: ${actLabel.en}`,
+                hi: `कार्य दर्ज किया गया: ${actLabel.hi}`,
+                mr: `शेतकाम नोंदवले: ${actLabel.mr}`,
+              },
+              localizedBody: {
+                en: `${actLabel.en} was recorded on ${activityDate} (${auditTargetLabel}).`,
+                hi: `${activityDate} को ${actLabel.hi} दर्ज किया गया (${auditTargetLabel})।`,
+                mr: `${activityDate} रोजी ${actLabel.mr} नोंदवले गेले (${auditTargetLabel}).`,
+              },
+              previewText: `Recorded ${actLabel.en} on ${activityDate}.`,
+              dedupKey: `gc19:farm_activity:${activityId}`,
+              farmId: resolvedFarmId,
+              plotId: resolvedPlotId,
+              cropCycleId: resolvedCropCycleId,
+              actionUrl: '/#notifications',
+            }
+          );
+        } catch {
+          // Non-fatal
+        }
+      }
 
       const mapped = this.mapFarmActivityRowToDto(
         insertRes.rows[0],

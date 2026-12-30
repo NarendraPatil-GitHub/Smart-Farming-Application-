@@ -24,6 +24,7 @@
     "test:gc04": "vitest run tests/gc04",
     "test:gc05": "vitest run tests/gc05/gc05-production-reliability-and-dr.spec.ts",
     "backup:export": "tsx scripts/run-scheduled-backup.mjs",
+    "backup:local-export": "tsx scripts/export-local-encrypted-backup.mjs",
     "test:all": "vitest run tests/foundation tests/integrations tests/core-domain tests/frontend tests/crop-activity tests/harvest-produce tests/gc01 tests/gc02 tests/gc04 tests/gc05"
   },
   "dependencies": {

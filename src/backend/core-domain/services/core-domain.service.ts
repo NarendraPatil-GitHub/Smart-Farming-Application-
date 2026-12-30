@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import {
   DatabaseFoundationService,
   TenantTransactionClient,
@@ -15,6 +15,7 @@ import {
   buildPublicDisplayId,
   generateUuidV7,
 } from '../common/uuidv7.util';
+import { SubscriptionEntitlementService } from './subscription-entitlement.service';
 import {
   AddFarmStaffMemberRequestDto,
   AddLandRelationshipRequestDto,
@@ -214,7 +215,10 @@ export class CoreDomainService {
     @Inject(GeospatialValidationService)
     private readonly spatialValidator: GeospatialValidationService,
     @Inject(IntegrationProviderRegistryService)
-    private readonly integrations: IntegrationProviderRegistryService
+    private readonly integrations: IntegrationProviderRegistryService,
+    @Optional()
+    @Inject(SubscriptionEntitlementService)
+    private readonly subscriptionEntitlements?: SubscriptionEntitlementService
   ) {}
 
   private async withParcelSerializationLock<T>(
@@ -2123,6 +2127,15 @@ export class CoreDomainService {
         });
       }
 
+      if (this.subscriptionEntitlements) {
+        await this.subscriptionEntitlements.assertUsageQuotaInTx(
+          tx,
+          actor,
+          'max_farms',
+          1
+        );
+      }
+
       const tenantRes = await tx.query<{ tenant_code: string }>(
         'SELECT tenant_code FROM public.tenants WHERE id = $1::UUID',
         [actor.tenantId]
@@ -3340,6 +3353,15 @@ export class CoreDomainService {
         'MANAGE_FARM_STAFF'
       );
 
+      if (this.subscriptionEntitlements) {
+        await this.subscriptionEntitlements.assertUsageQuotaInTx(
+          tx,
+          actor,
+          'max_worker_accounts',
+          1
+        );
+      }
+
       const farmRes = await tx.query<{
         id: string;
         display_alias: string;
@@ -3903,6 +3925,15 @@ export class CoreDomainService {
         cleanFarmId,
         'MODIFY_OPERATIONAL'
       );
+
+      if (this.subscriptionEntitlements) {
+        await this.subscriptionEntitlements.assertUsageQuotaInTx(
+          tx,
+          actor,
+          'max_parcels',
+          1
+        );
+      }
 
       // Duplicate Survey / Gat Number guard within the same farm and village
       const duplicateSurveyRes = await tx.query<{
@@ -5054,6 +5085,15 @@ export class CoreDomainService {
             cleanFarmId,
             'MODIFY_OPERATIONAL'
           );
+
+          if (this.subscriptionEntitlements) {
+            await this.subscriptionEntitlements.assertUsageQuotaInTx(
+              tx,
+              actor,
+              'max_plots',
+              1
+            );
+          }
 
           // 2. Lock parent LandParcel row (FOR UPDATE) to serialize concurrent plot creations across transactions
           const parcelRes = await tx.query<{

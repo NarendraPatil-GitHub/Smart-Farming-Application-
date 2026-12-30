@@ -1,0 +1,25 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-286903bedb77",
+  "latencyMs": 0,
+  "tenantId": "01a27a93-4651-78b8-98e9-2b5dbb3cc616",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a27a93-4651-78b8-98e9-2b5dbb3cc616/organic-certification/01a27a93-4651-78b8-98e9-2b5dbb3cc616/organic_certificate/01a27a93-4992-74d3-9318-82b1a3505c14_v1_pgs-certificate.jpg",
+  "sizeBytes": 22,
+  "mimeType": "image/jpeg",
+  "sha256Checksum": "d20f6ffd523b78a86cd2f916fa34af5d1918d75f7b142237c752ad6b254213ab",
+  "eTag": "\"d20f6ffd523b78a86cd2f916fa34af5d\"",
+  "createdAtIso": "2026-12-15 16:40:02.709+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "category": "ORGANIC_CERTIFICATE",
+    "documentId": "01a27a93-4992-74d3-9318-82b1a3505c14",
+    "versionNumber": "1",
+    "uploadedByUserId": "01a27a93-4651-78b9-8b0b-ba02e95be116"
+  }
+}

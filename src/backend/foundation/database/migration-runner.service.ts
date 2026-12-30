@@ -8,7 +8,8 @@ import { DatabaseFoundationService } from './database-foundation.service';
 export type MigrationExecutionStatus =
   | 'APPLIED'
   | 'ALREADY_APPLIED'
-  | 'SKIPPED_REQUIRES_NATIVE_POSTGIS';
+  | 'SKIPPED_REQUIRES_NATIVE_POSTGIS'
+  | 'PENDING_ADMIN_MIGRATION';
 
 export interface MigrationRecord {
   readonly version: string;
@@ -174,6 +175,35 @@ export class MigrationRunnerService implements OnModuleInit {
           filename,
           checksumSha256,
           status: 'ALREADY_APPLIED',
+          requiresPostgis,
+        });
+        continue;
+      }
+
+      const isNonOwnerCloudSqlRuntime =
+        this.configService.config.dbEngineMode === 'postgres_native' &&
+        !this.configService.config.dbMigratorUrl &&
+        Boolean(this.configService.config.sqlAppUser) &&
+        this.configService.config.sqlAdminUser ===
+          this.configService.config.sqlAppUser;
+
+      if (isNonOwnerCloudSqlRuntime) {
+        console.warn(
+          JSON.stringify({
+            level: 'WARN',
+            event: 'PENDING_ADMIN_MIGRATION_REQUIRES_SCHEMA_OWNER',
+            version,
+            filename,
+            currentRole: this.configService.config.sqlAppUser,
+            detail:
+              'Skipping DDL migration on non-owner runtime connection. Apply this migration using the schema-owner admin role (SQL_ADMIN_USER / DB_MIGRATOR_URL).',
+          })
+        );
+        records.push({
+          version,
+          filename,
+          checksumSha256,
+          status: 'PENDING_ADMIN_MIGRATION',
           requiresPostgis,
         });
         continue;

@@ -1,0 +1,24 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-e736ab376fff",
+  "latencyMs": 0,
+  "tenantId": "01a27efe-fb90-7c05-a5c9-610f2ff4e4d0",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a27efe-fb90-7c05-a5c9-610f2ff4e4d0/agri-inputs/01a27efe-fb90-7c05-a5c9-610f2ff4e4d0/product/01a27efe-fec8-7098-a8c6-993d80c39c03_azo-lab-report.pdf",
+  "sizeBytes": 84,
+  "mimeType": "application/pdf",
+  "sha256Checksum": "fdab995ed9a21a15fe628dbd88e77fd0077c27765c6a03566cb1f2238d46cf43",
+  "eTag": "\"fdab995ed9a21a15fe628dbd88e77fd0\"",
+  "createdAtIso": "2026-12-16 13:16:10.314+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "documentId": "01a27efe-fec8-7098-a8c6-993d80c39c03",
+    "entityType": "PRODUCT",
+    "documentType": "LAB_TEST_REPORT"
+  }
+}

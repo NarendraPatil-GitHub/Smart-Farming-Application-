@@ -1,0 +1,24 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-8e5a1d5a8589",
+  "latencyMs": 0,
+  "tenantId": "01a27f89-01b5-7135-b9a7-a63586c44c9b",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a27f89-01b5-7135-b9a7-a63586c44c9b/fpo-docs/01a27f89-01b5-7135-b9a7-a63586c44c9b/01a27f89-039e-7092-b2c4-13ee02a34724/01a27f89-040e-7c60-b5e1-de5f278125c3_sahyadri_coi.pdf",
+  "sizeBytes": 84,
+  "mimeType": "application/pdf",
+  "sha256Checksum": "70400e33d3e975f5a7fd48eae0a8fa97bbb4ba3ab19fc4e5907560b5193894b8",
+  "eTag": "\"70400e33d3e975f5a7fd48eae0a8fa97\"",
+  "createdAtIso": "2026-12-16 15:46:55.638+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "uploadedBy": "01a27f89-01b5-7136-8e18-329f365c2bec",
+    "documentType": "REGISTRATION_CERTIFICATE",
+    "farmerGroupId": "01a27f89-039e-7092-b2c4-13ee02a34724"
+  }
+}

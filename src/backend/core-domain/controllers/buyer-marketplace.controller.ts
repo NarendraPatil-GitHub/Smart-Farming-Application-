@@ -38,7 +38,6 @@ import type {
   MarketplaceEnquiryDetailDto,
   MarketplaceEnquiryStatus,
   ModerateBuyerOrEnquiryRequestDto,
-  NotificationsListResponseDto,
   RegisterBuyerWithOtpDto,
   RequestBuyerOtpDto,
   RequestBuyerOtpResponseDto,
@@ -851,63 +850,5 @@ export class BuyerMarketplaceController {
       enquiryId,
       dto ?? ({} as DeclineEnquiryRequestDto)
     );
-  }
-
-  // ==========================================================================
-  // 7. IN-APP NOTIFICATIONS (BUYER & FARMER)
-  // ==========================================================================
-  @Get('notifications')
-  public async listNotifications(
-    @Headers('x-tenant-id') tenantId?: string,
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-locale') locale?: string,
-    @Headers('authorization') authorization?: string,
-    @Query('limit') limit?: string
-  ): Promise<NotificationsListResponseDto> {
-    const actor = await this.extractActorContext(
-      tenantId,
-      userId,
-      locale,
-      authorization
-    );
-    return this.buyerService.listNotifications(
-      actor,
-      limit ? Number.parseInt(limit, 10) : 30
-    );
-  }
-
-  @Post('notifications/:notificationId/read')
-  @HttpCode(HttpStatus.OK)
-  public async markNotificationRead(
-    @Param('notificationId') notificationId: string,
-    @Headers('x-tenant-id') tenantId?: string,
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-locale') locale?: string,
-    @Headers('authorization') authorization?: string
-  ) {
-    const actor = await this.extractActorContext(
-      tenantId,
-      userId,
-      locale,
-      authorization
-    );
-    return this.buyerService.markNotificationRead(actor, notificationId);
-  }
-
-  @Post('notifications/read-all')
-  @HttpCode(HttpStatus.OK)
-  public async markAllNotificationsRead(
-    @Headers('x-tenant-id') tenantId?: string,
-    @Headers('x-user-id') userId?: string,
-    @Headers('x-locale') locale?: string,
-    @Headers('authorization') authorization?: string
-  ) {
-    const actor = await this.extractActorContext(
-      tenantId,
-      userId,
-      locale,
-      authorization
-    );
-    return this.buyerService.markAllNotificationsRead(actor);
   }
 }

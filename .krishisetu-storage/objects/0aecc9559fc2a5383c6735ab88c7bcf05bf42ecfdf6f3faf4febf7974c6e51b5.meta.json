@@ -1,0 +1,24 @@
+{
+  "provider": "MockFileObjectStorageAdapter",
+  "category": "FILE_OBJECT_STORAGE",
+  "contractId": "INT-11",
+  "adapterMode": "LOCAL_DETERMINISTIC_MOCK",
+  "correlationId": "restored-0aecc9559fc2",
+  "latencyMs": 0,
+  "tenantId": "01a2a0e4-0b5c-7382-8d04-11a19a8b4ec6",
+  "bucketName": "krishisetu-media",
+  "bucketPurpose": "MEDIA_EVIDENCE",
+  "scopedObjectKey": "krishisetu-media/01a2a0e4-0b5c-7382-8d04-11a19a8b4ec6/agri-inputs/01a2a0e4-0b5c-7382-8d04-11a19a8b4ec6/complaint/01a2a0e4-0f95-797f-8c73-427ea9528965_seal-broken.jpg",
+  "sizeBytes": 22,
+  "mimeType": "image/jpeg",
+  "sha256Checksum": "d20f6ffd523b78a86cd2f916fa34af5d1918d75f7b142237c752ad6b254213ab",
+  "eTag": "\"d20f6ffd523b78a86cd2f916fa34af5d\"",
+  "createdAtIso": "2026-12-23 03:13:50.487+00",
+  "wormComplianceLocked": false,
+  "wormRetainUntilEpochMs": null,
+  "customMetadata": {
+    "documentId": "01a2a0e4-0f95-797f-8c73-427ea9528965",
+    "entityType": "COMPLAINT",
+    "documentType": "COMPLAINT_EVIDENCE"
+  }
+}

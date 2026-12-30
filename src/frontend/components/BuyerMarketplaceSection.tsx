@@ -19,6 +19,7 @@ import {
   Heart,
   Image as ImageIcon,
   Inbox,
+  Leaf,
   Loader2,
   MapPin,
   MessageSquare,
@@ -375,8 +376,16 @@ export function InAppNotificationBell(props: {
   readonly t: FarmerTranslations;
   readonly locale: SupportedFarmerLocale;
   readonly onSelectNotification?: (n: InAppNotificationDto) => void;
+  readonly onOpenNotificationCentre?: () => void;
 }) {
-  const { session, apiClient, t, locale, onSelectNotification } = props;
+  const {
+    session,
+    apiClient,
+    t,
+    locale,
+    onSelectNotification,
+    onOpenNotificationCentre,
+  } = props;
   const [open, setOpen] = useState<boolean>(false);
   const [data, setData] = useState<NotificationsListResponseDto | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -546,6 +555,21 @@ export function InAppNotificationBell(props: {
               })
             )}
           </div>
+          {onOpenNotificationCentre && (
+            <div className="mt-3 border-t border-slate-100 pt-2.5">
+              <button
+                type="button"
+                data-testid="notifications-open-centre-btn"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenNotificationCentre();
+                }}
+                className="flex min-h-[40px] w-full items-center justify-center rounded-xl bg-emerald-800 px-3 text-xs font-semibold text-white hover:bg-emerald-900"
+              >
+                {t.gc19OpenNotificationCentre}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -2015,6 +2039,38 @@ export function BuyerMarketplaceWorkspace(
             <span>{getQualityGradeLabel(card.qualityGrade, t)}</span>
           </div>
 
+          {card.organicClaimLabel &&
+            card.organicClaimLabel !== 'CONVENTIONAL' && (
+              <div
+                data-testid={`buyer-card-organic-claim-${card.publicDisplayId}`}
+                className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] ${
+                  card.organicClaimLabel === 'PGS_CERTIFIED' ||
+                  card.organicClaimLabel === 'NPOP_CERTIFIED'
+                    ? 'font-semibold text-emerald-900'
+                    : 'font-medium text-amber-900'
+                }`}
+              >
+                <Leaf className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {card.organicClaimLabel === 'PGS_CERTIFIED'
+                    ? 'PGS-India Certified'
+                    : card.organicClaimLabel === 'NPOP_CERTIFIED'
+                      ? 'NPOP Certified'
+                      : card.organicClaimLabel === 'IN_CONVERSION'
+                        ? 'In Conversion'
+                        : 'Organic Practices Declared'}
+                </span>
+                {card.verifiedCertificateValidUntil && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-normal text-slate-600 tabular-nums">
+                      Valid till {card.verifiedCertificateValidUntil}
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+
           <p className="flex items-center gap-1 text-xs text-slate-600">
             <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             <span className="truncate">{card.pickupLocationLabel}</span>
@@ -2169,6 +2225,65 @@ export function BuyerMarketplaceWorkspace(
                     )}
                   </div>
                 </div>
+
+                {/* GC-14: Verified Organic Certification & Declaration Strip */}
+                {detail.organicClaimLabel &&
+                  detail.organicClaimLabel !== 'CONVENTIONAL' && (
+                    <div
+                      data-testid="buyer-detail-organic-claim"
+                      className={`rounded-2xl border p-4 text-xs ${
+                        detail.organicClaimLabel === 'PGS_CERTIFIED' ||
+                        detail.organicClaimLabel === 'NPOP_CERTIFIED'
+                          ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
+                          : 'border-amber-200 bg-amber-50/70 text-amber-950'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2 font-bold">
+                        <Leaf className="h-4 w-4 shrink-0" />
+                        <span>
+                          {detail.organicClaimLabel === 'PGS_CERTIFIED'
+                            ? 'Verified PGS-India Organic Certified'
+                            : detail.organicClaimLabel === 'NPOP_CERTIFIED'
+                              ? 'Verified NPOP Organic Certified'
+                              : detail.organicClaimLabel === 'IN_CONVERSION'
+                                ? 'In Organic Conversion'
+                                : 'Organic Practices Declared (Farmer-Declared, Not Externally Certified)'}
+                        </span>
+                      </div>
+                      {(detail.verifiedCertificationAuthority ||
+                        detail.verifiedCertificateNumber ||
+                        detail.verifiedCertificateValidUntil) && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-700 tabular-nums">
+                          {detail.verifiedCertificationAuthority && (
+                            <span>
+                              Authority: {detail.verifiedCertificationAuthority}
+                            </span>
+                          )}
+                          {detail.verifiedCertificateNumber && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                Certificate #{detail.verifiedCertificateNumber}
+                              </span>
+                            </>
+                          )}
+                          {detail.verifiedCertificateValidUntil && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                Valid until {detail.verifiedCertificateValidUntil}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {detail.organicClaimNote && (
+                        <p className="mt-1 text-[11px] text-slate-600">
+                          {detail.organicClaimNote}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                 {/* Authenticated Media Gallery (Photos + MP4 Video) */}
                 {detail.media.length > 0 && (
